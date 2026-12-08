@@ -276,6 +276,13 @@ async function installedVersions() {
   return new Map([[cliLabel, cli.output.split(' ')[0]], ...pluginVersions]);
 }
 
+async function marketplacePluginIds(names) {
+  const marketplaces = await runClaude(['plugin', 'marketplace', 'list', '--json']);
+  if (!marketplaces.ok) throw new VersionsUnreadableError(`claude plugin marketplace list: ${marketplaces.output}`);
+  const marketplaceNames = new Set(JSON.parse(marketplaces.output).map((marketplace) => marketplace.name));
+  return names.filter((name) => marketplaceNames.has(name.split('@').pop()));
+}
+
 function versionChanges(before, after) {
   return [...after]
     .filter(([name, version]) => before.get(name) !== version)
@@ -293,7 +300,7 @@ async function updateToolsReportingUnreadableVersions() {
 
 async function updateTools() {
   const before = await installedVersions();
-  const pluginIds = [...before.keys()].filter((name) => name !== cliLabel);
+  const pluginIds = await marketplacePluginIds([...before.keys()]);
   const steps = [
     [cliLabel, ['update']],
     ['Marketplaces', ['plugin', 'marketplace', 'update']],
