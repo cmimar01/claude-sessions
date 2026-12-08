@@ -29,6 +29,7 @@ const toolCommandTimeoutMs = 5 * 60 * 1000;
 const cliLabel = 'Claude Code';
 const loadedToolsGeneration = new Map();
 let toolsGeneration = 0;
+const restartAfterReply = new Set();
 let hookUrlBase;
 let store;
 let win;
@@ -187,10 +188,13 @@ function handleHookEvent(entryId, body) {
       setBusy(entryId, false);
       if (event.notification_type === 'elicitation_dialog') setPendingPermission(entryId, 'Rückfrage', event.message ?? '');
       return;
-    case 'Stop':
+    case 'Stop': {
       clearPendingPermission(entryId);
       setBusy(entryId, false);
+      const restartQueued = restartAfterReply.delete(entryId) && outdatedIds().includes(entryId);
+      if (restartQueued) restartInBackground(entryId);
       return;
+    }
   }
 }
 
@@ -316,35 +320,41 @@ async function updateTools() {
     toolsGeneration++;
     sendOutdated();
   }
-  const idleCount = idleOutdatedIds().length;
-  const engagedCount = outdatedIds().length - idleCount;
+  const outdatedCount = outdatedIds().length;
   const detail = [
     ...(changes.length ? ['Aktualisiert:', ...changes] : ['Alles war schon aktuell.']),
-    ...(idleCount ? ['', `${idleCount} wartende Sessions haben den alten Stand.`] : []),
-    ...(engagedCount
-      ? ['', `${engagedCount} Sessions arbeiten oder brauchen eine Freigabe und haben den alten Stand. Sie bleiben mit ↻ markiert.`]
+    ...(outdatedCount
+      ? [
+          '',
+          `${outdatedCount} laufende Sessions haben den alten Stand.`,
+          'Wartende starten sofort neu, arbeitende und solche mit offener Freigabe, sobald Claude die Antwort beendet hat.',
+        ]
       : []),
     ...(failures.length ? ['', 'Fehlgeschlagen:', ...failures] : []),
   ].join('\n');
   const { response } = await dialog.showMessageBox(win, {
     type: failures.length ? 'warning' : 'info',
-    buttons: idleCount ? ['Wartende jetzt neu starten', 'Später'] : ['OK'],
+    buttons: outdatedCount ? ['Alle neu starten', 'Später'] : ['OK'],
     defaultId: 0,
-    cancelId: idleCount ? 1 : 0,
+    cancelId: outdatedCount ? 1 : 0,
     message: 'Claude Code und Plugins aktualisiert',
     detail,
   });
-  const restartConfirmed = idleCount > 0 && response === 0;
-  if (restartConfirmed) restartIdleOutdated();
+  const restartConfirmed = outdatedCount > 0 && response === 0;
+  if (restartConfirmed) restartOutdated();
 }
 
-const idleOutdatedIds = () => outdatedIds().filter((id) => !busyIds.has(id) && !pendingPermissions.has(id));
-
-function restartIdleOutdated() {
-  idleOutdatedIds().forEach((id) => {
-    kill(id);
-    send('background-restart-requested', id);
+function restartOutdated() {
+  outdatedIds().forEach((id) => {
+    const isIdle = !busyIds.has(id) && !pendingPermissions.has(id);
+    if (isIdle) restartInBackground(id);
+    else restartAfterReply.add(id);
   });
+}
+
+function restartInBackground(id) {
+  kill(id);
+  send('background-restart-requested', id);
 }
 
 // Setup commands such as "git worktree add" fail when repeated, so they run once and are dropped before the result is known.
@@ -519,9 +529,9 @@ function showContextMenu(id) {
     { label: 'Arbeitsverzeichnis ändern…', click: () => changeWorkingDirectory(session) },
     { label: 'Als neue Session forken', enabled: isActive, click: () => fork(session) },
     {
-      label: `Veraltete Sessions neu starten (${idleOutdatedIds().length})`,
-      enabled: idleOutdatedIds().length > 0,
-      click: restartIdleOutdated,
+      label: `Veraltete Sessions neu starten (${outdatedIds().length})`,
+      enabled: outdatedIds().length > 0,
+      click: restartOutdated,
     },
     { type: 'separator' },
     session.archived
