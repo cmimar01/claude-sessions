@@ -1,6 +1,7 @@
 const terminals = new Map();
 const running = new Set();
 let busyIds = new Set();
+let outdatedIds = new Set();
 const attentionIds = new Set();
 let permissions = new Map();
 let store;
@@ -143,7 +144,10 @@ function listItem(session) {
   li.classList.toggle('selected', session.id === selectedId);
   const state = sessionState(session.id);
   if (state) li.classList.add(state);
-  li.title = session.archived ? session.cwd : `${STATE_LABELS[state ?? 'stopped']}\n${session.cwd}`;
+  const isOutdated = outdatedIds.has(session.id);
+  li.classList.toggle('outdated', isOutdated);
+  const outdatedNote = isOutdated ? '\nAlter Stand von Claude Code oder Plugins, "Neu starten" lädt den neuen' : '';
+  li.title = session.archived ? session.cwd : `${STATE_LABELS[state ?? 'stopped']}${outdatedNote}\n${session.cwd}`;
   const name = document.createElement('span');
   name.className = 'name';
   name.textContent = session.name;
@@ -446,6 +450,14 @@ window.api.onPermissionsChanged(onPermissionsChanged);
 setInterval(() => {
   if (permissions.size && store) renderPermissions();
 }, 30000);
+window.api.onBackgroundRestartRequested((id) => {
+  running.delete(id);
+  start(id);
+});
+window.api.onOutdatedChanged((ids) => {
+  outdatedIds = new Set(ids);
+  renderList();
+});
 window.addEventListener('focus', () => {
   if (selectedId) clearAttention(selectedId);
 });
@@ -458,6 +470,19 @@ $('pick-default').addEventListener('click', async () => {
 });
 
 $('launch-selection').addEventListener('click', launchSelection);
+
+$('update-tools').addEventListener('click', async (e) => {
+  const button = e.currentTarget;
+  const label = button.textContent;
+  button.disabled = true;
+  button.textContent = 'Aktualisiere…';
+  try {
+    await window.api.updateTools();
+  } finally {
+    button.disabled = false;
+    button.textContent = label;
+  }
+});
 
 $('bypass-permissions').addEventListener('change', (e) => window.api.setBypassPermissions(e.target.checked));
 

@@ -119,6 +119,11 @@ li.selected {
   color: #ce9178;
 }
 
+#sessions li.outdated .name::after {
+  content: " ↻";
+  color: #569cd6;
+}
+
 #sessions li.attention .name {
   font-weight: bold;
   color: #fff;
