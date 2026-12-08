@@ -49,6 +49,7 @@ Node.js-Version laut `.nvmrc`: 22.
 | Neue Zeile im Prompt | Strg+Enter oder Shift+Enter |
 | Frühere Prompts der Session | Alt+Pfeil hoch / Alt+Pfeil runter |
 | Status «arbeitet» zurücksetzen | Esc oder Strg+C |
+| Claude Code und Plugins aktualisieren | Knopf oben in der Seitenleiste. Führt nacheinander `claude update`, `claude plugin marketplace update` und `claude plugin update` für jedes installierte Plugin aus. Ein Dialog zeigt danach die geänderten Versionen und, was fehlgeschlagen ist. Laufende Sessions bekommen ein ↻ hinter dem Namen und übernehmen den neuen Stand mit «Neu starten». «Wartende jetzt neu starten» im Dialog oder «Veraltete Sessions neu starten» im Kontextmenü startet alle markierten Sessions neu, die weder arbeiten noch eine Freigabe brauchen, ohne die Ansicht zu wechseln. Die übrigen bleiben markiert. Text, der im Eingabefeld steht, aber nicht abgeschickt ist, geht beim Neustart verloren |
 
 ## Status in der Liste
 
@@ -62,13 +63,15 @@ Die Liste ist nach der letzten eigenen Nachricht sortiert, ein Statuswechsel ver
 | grüner Punkt, gedämpft | Läuft | Prozess läuft, wartet auf Eingabe, bereits gesehen |
 | kein Symbol | Nicht gestartet | Kein Prozess |
 
+Ein blaues ↻ hinter dem Namen heisst: Die Session läuft noch mit dem Stand von Claude Code und Plugins vor der letzten Aktualisierung über den Knopf. Aktualisierungen ausserhalb der App erkennt die Markierung nicht.
+
 «Wartet auf dich» erlischt, sobald die Session geöffnet wird. «Braucht Freigabe» bleibt dagegen stehen, bis die Freigabe beantwortet ist: Claude führt das Werkzeug aus, du schickst einen Prompt, brichst mit Esc ab, oder Claude beendet die Antwort.
 
 Offene Freigaben aller Sessions sammelt der rot umrandete Block «Freigaben» über der Liste, die älteste zuoberst. Jede Zeile nennt Session, Werkzeug, den Befehl oder Pfad und die Wartezeit; ein Klick öffnet das Terminal der Session, dort beantwortest du die Freigabe. Liegt das Fenster im Hintergrund, meldet Windows jede neue Freigabe zusätzlich als Benachrichtigung, ein Klick darauf öffnet die Session. Fragt Claude in einer Session mehrmals hintereinander, zeigt der Block die jüngste Frage.
 
 Der Fenstertitel zeigt die Zahl der offenen Freigaben und der wartenden Sessions, etwa «(1 Freigabe · 2 neu)», und liegt das Fenster im Hintergrund, blinkt der Taskleisten-Knopf, wenn eine Session hinzukommt. Ein roter Zähler am App-Icon in der Taskleiste zeigt die Summe beider Zahlen. Unter Linux erscheint er nur, wenn die Desktop-Umgebung Zähler am Icon unterstützt.
 
-Das Kontextmenü (Rechtsklick auf einen Eintrag) bietet: Umbenennen, Tags bearbeiten, Resume-Befehl kopieren, Ordner öffnen, Neu starten, Session beenden, Arbeitsverzeichnis ändern, Als neue Session forken, Archivieren/Wiederherstellen und Endgültig entfernen. «Entfernen» löscht nur den Listeneintrag; das Transcript von Claude Code bleibt erhalten und ist mit `claude --resume <id>` weiter erreichbar.
+Das Kontextmenü (Rechtsklick auf einen Eintrag) bietet: Umbenennen, Tags bearbeiten, Resume-Befehl kopieren, Ordner öffnen, Neu starten, Session beenden, Arbeitsverzeichnis ändern, Als neue Session forken, Veraltete Sessions neu starten, Archivieren/Wiederherstellen und Endgültig entfernen. «Entfernen» löscht nur den Listeneintrag; das Transcript von Claude Code bleibt erhalten und ist mit `claude --resume <id>` weiter erreichbar.
 
 ## Wo die App Daten ablegt
 

@@ -4,6 +4,8 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const http = require('http');
+const { execFile } = require('child_process');
+const { promisify } = require('util');
 const pty = require('node-pty');
 const { autoUpdater } = require('electron-updater');
 const { launchPlan, setupShell } = require('./launch-plan');
@@ -22,6 +24,11 @@ const autoNameLength = 40;
 const ptys = new Map();
 const busyIds = new Set();
 const pendingPermissions = new Map();
+const execFileAsync = promisify(execFile);
+const toolCommandTimeoutMs = 5 * 60 * 1000;
+const cliLabel = 'Claude Code';
+const loadedToolsGeneration = new Map();
+let toolsGeneration = 0;
 let hookUrlBase;
 let store;
 let win;
@@ -234,7 +241,102 @@ function attach(id, cols, rows) {
   spawnTracked(id, claudeExecutable, claudeArgs(session), { cwd: session.cwd, cols, rows }, () => {
     setBusy(id, false);
     clearPendingPermission(id);
+    sendOutdated();
     send('pty-exit', id);
+  });
+  loadedToolsGeneration.set(id, toolsGeneration);
+  sendOutdated();
+}
+
+const outdatedIds = () => [...ptys.keys()].filter((id) => loadedToolsGeneration.get(id) < toolsGeneration);
+
+function sendOutdated() {
+  send('outdated-changed', outdatedIds());
+}
+
+class VersionsUnreadableError extends Error {}
+
+async function runClaude(args) {
+  try {
+    const options = { cwd: os.homedir(), env: sessionEnv(), timeout: toolCommandTimeoutMs, windowsHide: true };
+    const { stdout } = await execFileAsync(claudeExecutable, args, options);
+    return { ok: true, output: stdout.trim() };
+  } catch (error) {
+    const isCommandFailure = 'code' in error;
+    if (!isCommandFailure) throw error;
+    return { ok: false, output: (error.stderr || error.message).trim() };
+  }
+}
+
+async function installedVersions() {
+  const [cli, plugins] = await Promise.all([runClaude(['--version']), runClaude(['plugin', 'list', '--json'])]);
+  if (!cli.ok) throw new VersionsUnreadableError(`claude --version: ${cli.output}`);
+  if (!plugins.ok) throw new VersionsUnreadableError(`claude plugin list: ${plugins.output}`);
+  const pluginVersions = JSON.parse(plugins.output).map((plugin) => [plugin.id, plugin.version]);
+  return new Map([[cliLabel, cli.output.split(' ')[0]], ...pluginVersions]);
+}
+
+function versionChanges(before, after) {
+  return [...after]
+    .filter(([name, version]) => before.get(name) !== version)
+    .map(([name, version]) => `${name}: ${before.get(name) ?? 'neu'} → ${version}`);
+}
+
+async function updateToolsReportingUnreadableVersions() {
+  try {
+    await updateTools();
+  } catch (error) {
+    if (!(error instanceof VersionsUnreadableError)) throw error;
+    await dialog.showMessageBox(win, { type: 'error', message: 'Versionen nicht lesbar', detail: error.message });
+  }
+}
+
+async function updateTools() {
+  const before = await installedVersions();
+  const pluginIds = [...before.keys()].filter((name) => name !== cliLabel);
+  const steps = [
+    [cliLabel, ['update']],
+    ['Marketplaces', ['plugin', 'marketplace', 'update']],
+    ...pluginIds.map((pluginId) => [pluginId, ['plugin', 'update', pluginId]]),
+  ];
+  const failures = [];
+  for (const [label, args] of steps) {
+    const result = await runClaude(args);
+    if (!result.ok) failures.push(`${label}: ${result.output}`);
+  }
+  const changes = versionChanges(before, await installedVersions());
+  if (changes.length) {
+    toolsGeneration++;
+    sendOutdated();
+  }
+  const idleCount = idleOutdatedIds().length;
+  const engagedCount = outdatedIds().length - idleCount;
+  const detail = [
+    ...(changes.length ? ['Aktualisiert:', ...changes] : ['Alles war schon aktuell.']),
+    ...(idleCount ? ['', `${idleCount} wartende Sessions haben den alten Stand.`] : []),
+    ...(engagedCount
+      ? ['', `${engagedCount} Sessions arbeiten oder brauchen eine Freigabe und haben den alten Stand. Sie bleiben mit ↻ markiert.`]
+      : []),
+    ...(failures.length ? ['', 'Fehlgeschlagen:', ...failures] : []),
+  ].join('\n');
+  const { response } = await dialog.showMessageBox(win, {
+    type: failures.length ? 'warning' : 'info',
+    buttons: idleCount ? ['Wartende jetzt neu starten', 'Später'] : ['OK'],
+    defaultId: 0,
+    cancelId: idleCount ? 1 : 0,
+    message: 'Claude Code und Plugins aktualisiert',
+    detail,
+  });
+  const restartConfirmed = idleCount > 0 && response === 0;
+  if (restartConfirmed) restartIdleOutdated();
+}
+
+const idleOutdatedIds = () => outdatedIds().filter((id) => !busyIds.has(id) && !pendingPermissions.has(id));
+
+function restartIdleOutdated() {
+  idleOutdatedIds().forEach((id) => {
+    kill(id);
+    send('background-restart-requested', id);
   });
 }
 
@@ -291,6 +393,7 @@ function kill(id) {
   ptys.delete(id);
   setBusy(id, false);
   clearPendingPermission(id);
+  sendOutdated();
 }
 
 async function confirmRemove(session) {
@@ -408,6 +511,11 @@ function showContextMenu(id) {
     { label: 'Session beenden', enabled: ptys.has(id), click: () => stop(id) },
     { label: 'Arbeitsverzeichnis ändern…', click: () => changeWorkingDirectory(session) },
     { label: 'Als neue Session forken', enabled: isActive, click: () => fork(session) },
+    {
+      label: `Veraltete Sessions neu starten (${idleOutdatedIds().length})`,
+      enabled: idleOutdatedIds().length > 0,
+      click: restartIdleOutdated,
+    },
     { type: 'separator' },
     session.archived
       ? { label: 'Wiederherstellen', click: () => setArchived(id, false) }
@@ -453,6 +561,7 @@ ipcMain.handle('pick-folder', async (_e, startPath) => {
   const result = await dialog.showOpenDialog(win, { defaultPath: startPath, properties: ['openDirectory'] });
   return result.canceled ? null : result.filePaths[0];
 });
+ipcMain.handle('update-tools', () => updateToolsReportingUnreadableVersions());
 ipcMain.on('context-menu', (_e, id) => showContextMenu(id));
 ipcMain.on('launch-from-selection', (_e, sourceId, text) => launchFromSelection(sourceId, text));
 ipcMain.on('attach', (_e, id, cols, rows) => attach(id, cols, rows));
