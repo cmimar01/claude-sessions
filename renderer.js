@@ -253,6 +253,24 @@ function createTerminal(id) {
     },
     { capture: true },
   );
+  host.addEventListener(
+    'mousedown',
+    (e) => {
+      if (e.button !== 0) return;
+      const cell = clickedCell(term, e);
+      const isDoubleClick = e.detail === 2 && !e.ctrlKey;
+      if (!cell || !(e.ctrlKey || isDoubleClick)) return;
+      const { text, indexByCol } = rowText(term, cell.row);
+      const candidates = filePathCandidatesAt(term, cell);
+      const hitsUrl = isDoubleClick && urlAt(text, indexByCol[cell.col]);
+      if (candidates.length === 0 && !hitsUrl) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (isDoubleClick) selectPathOrUrl(id, term, e);
+      else window.api.openFile(id, candidates.map((c) => c.text));
+    },
+    { capture: true },
+  );
   host.addEventListener('mousedown', (e) => {
     if (e.button === 0 && term.modes.mouseTrackingMode !== 'none') watchAppSelection(id);
   });
@@ -318,6 +336,103 @@ async function replaceInput(id, term, text) {
 // xterm.js sends a plain CR for Ctrl+Enter, which Claude Code treats as submit; LF (Ctrl+J) inserts a line break.
 function insertNewline(id) {
   if (running.has(id)) window.api.write(id, '\n');
+}
+
+const absolutePathStart = /[A-Za-z]:[\\/]|~[\\/]/g;
+const tokenBoundary = /[\s"'`<>|()\[\]]/;
+const trailingPunctuation = /[.,;:!?'"`)\]>]+$/;
+const maxPathEndsPerStart = 8;
+
+function rowText(term, row) {
+  const line = term.buffer.active.getLine(row);
+  if (!line) return { text: '', indexByCol: [] };
+  let text = '';
+  const indexByCol = [];
+  for (let col = 0; col < term.cols; col++) {
+    const cell = line.getCell(col);
+    indexByCol[col] = text.length;
+    if (cell.getWidth() > 0) text += cell.getChars() || ' ';
+  }
+  return { text, indexByCol };
+}
+
+function clickedCell(term, event) {
+  const screen = term.element.querySelector('.xterm-screen').getBoundingClientRect();
+  const col = Math.floor(((event.clientX - screen.left) / screen.width) * term.cols);
+  const row = Math.floor(((event.clientY - screen.top) / screen.height) * term.rows);
+  const isInsideScreen = col >= 0 && col < term.cols && row >= 0 && row < term.rows;
+  return isInsideScreen ? { col, row: row + term.buffer.active.viewportY } : null;
+}
+
+function pathCandidatesIn(text, clickIndex, rowOffset = 0) {
+  if (!text[clickIndex] || /\s/.test(text[clickIndex])) return [];
+  let tokenStart = clickIndex;
+  while (tokenStart > 0 && !tokenBoundary.test(text[tokenStart - 1])) tokenStart--;
+  const starts = [...text.matchAll(absolutePathStart)].map((match) => match.index).filter((index) => index <= clickIndex);
+  const ends = [];
+  for (let index = clickIndex + 1; index <= text.length && ends.length < maxPathEndsPerStart; index++) {
+    if (index === text.length || /\s/.test(text[index])) ends.push(index);
+  }
+  return [tokenStart, ...starts].flatMap((start) =>
+    ends.map((end) => ({ start: start - rowOffset, text: text.slice(start, end).replace(trailingPunctuation, '') })),
+  );
+}
+
+// Claude Code breaks long paths at the terminal width itself, so a path can continue on the neighbouring rows.
+function filePathCandidatesAt(term, cell) {
+  const previous = rowText(term, cell.row - 1).text.trimEnd();
+  const { text, indexByCol } = rowText(term, cell.row);
+  const next = rowText(term, cell.row + 1).text.trimStart();
+  const clickIndex = indexByCol[cell.col];
+  const indent = text.length - text.trimStart().length;
+  const candidates = [
+    ...pathCandidatesIn(text, clickIndex),
+    ...['', ' '].flatMap((joint) => [
+      ...pathCandidatesIn(text.trimEnd() + joint + next, clickIndex),
+      ...pathCandidatesIn(
+        previous + joint + text.trimStart(),
+        clickIndex - indent + previous.length + joint.length,
+        previous.length + joint.length - indent,
+      ),
+    ]),
+  ];
+  const looksLikePath = (candidate) => /[\\/.]/.test(candidate.text) && !candidate.text.includes('://');
+  const unique = [...new Map(candidates.filter(looksLikePath).map((c) => [c.text, c])).values()];
+  return unique.sort((a, b) => b.text.length - a.text.length);
+}
+
+function urlAt(text, clickIndex) {
+  const match = [...text.matchAll(/https?:\/\/[^\s"'<>`]+/g)].find(
+    (m) => m.index <= clickIndex && clickIndex < m.index + m[0].length,
+  );
+  return match && { start: match.index, text: match[0].replace(trailingPunctuation, '') };
+}
+
+function selectAndCopy(term, row, found) {
+  const { text, indexByCol } = rowText(term, row);
+  const colOf = (index) => Math.max(0, indexByCol.findIndex((i) => i >= index));
+  const startCol = colOf(found.start);
+  const endIndex = Math.min(found.start + found.text.length, text.length);
+  const endCol = endIndex >= text.length ? term.cols : colOf(endIndex);
+  term.select(startCol, row, endCol - startCol);
+  window.api.writeClipboard(found.text);
+}
+
+async function selectPathOrUrl(id, term, event) {
+  const cell = clickedCell(term, event);
+  if (!cell) return false;
+  const { text, indexByCol } = rowText(term, cell.row);
+  const url = urlAt(text, indexByCol[cell.col]);
+  if (url) {
+    selectAndCopy(term, cell.row, url);
+    return true;
+  }
+  const candidates = filePathCandidatesAt(term, cell);
+  if (candidates.length === 0) return false;
+  const existing = await window.api.findFile(id, candidates.map((c) => c.text));
+  const token = candidates.reduce((shortest, c) => (c.text.length < shortest.text.length ? c : shortest));
+  selectAndCopy(term, cell.row, candidates.find((c) => c.text === existing) ?? token);
+  return true;
 }
 
 function openLinkOnCtrlClick(term, event, url) {
@@ -421,6 +536,8 @@ function onStoreChanged(newStore) {
   if (selectedId && !visibleIds.has(selectedId)) deselect();
   $('default-cwd').value = store.defaultCwd;
   $('bypass-permissions').checked = Boolean(store.bypassPermissions);
+  $('editor-command').value = store.editorCommand ?? '';
+  showEditorSummary();
   renderList();
 }
 
@@ -509,6 +626,23 @@ $('app-update').addEventListener('click', () => {
 });
 window.api.onAppUpdateChanged(showAppUpdate);
 window.api.appUpdate().then(showAppUpdate);
+
+function showEditorSummary() {
+  $('editor-summary').textContent = `Dateien öffnen mit: ${$('editor-command').value || 'VS Code'}`;
+}
+
+function saveEditorCommand() {
+  window.api.setEditorCommand($('editor-command').value.trim());
+  showEditorSummary();
+}
+
+$('editor-command').addEventListener('change', saveEditorCommand);
+$('pick-editor').addEventListener('click', async () => {
+  const program = await window.api.pickEditor();
+  if (!program) return;
+  $('editor-command').value = `"${program}" "{datei}"`;
+  saveEditorCommand();
+});
 
 $('bypass-permissions').addEventListener('change', (e) => window.api.setBypassPermissions(e.target.checked));
 

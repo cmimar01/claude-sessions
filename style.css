@@ -218,8 +218,31 @@ li.editing .name {
   color: #888;
 }
 
-#app-update {
+#sidebar-footer {
   margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+#editor-summary {
+  overflow: hidden;
+  color: #777;
+  font-size: 11px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+#editor-summary:hover {
+  color: #ddd;
+}
+
+#editor-settings[open] .path-row {
+  margin-top: 4px;
+}
+
+#app-update {
   padding: 2px 0;
   border: none;
   background: none;
