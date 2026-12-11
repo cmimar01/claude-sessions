@@ -439,7 +439,9 @@ function parseTags(text) {
 
 function setArchived(id, archived) {
   if (archived) kill(id);
-  findSession(id).archived = archived;
+  const session = findSession(id);
+  session.archived = archived;
+  if (archived) session.archivedAt = new Date().toISOString();
   saveStore();
 }
 

@@ -73,13 +73,13 @@ Offene Freigaben aller Sessions sammelt der rot umrandete Block «Freigaben» ü
 
 Der Fenstertitel zeigt die Zahl der offenen Freigaben und der wartenden Sessions, etwa «(1 Freigabe · 2 neu)», und liegt das Fenster im Hintergrund, blinkt der Taskleisten-Knopf, wenn eine Session hinzukommt. Ein roter Zähler am App-Icon in der Taskleiste zeigt die Summe beider Zahlen. Unter Linux erscheint er nur, wenn die Desktop-Umgebung Zähler am Icon unterstützt.
 
-Das Kontextmenü (Rechtsklick auf einen Eintrag) bietet: Umbenennen, Tags bearbeiten, Resume-Befehl kopieren, Ordner öffnen, Neu starten, Session beenden, Arbeitsverzeichnis ändern, Als neue Session forken, Veraltete Sessions neu starten, Archivieren/Wiederherstellen und Endgültig entfernen. «Entfernen» löscht nur den Listeneintrag; das Transcript von Claude Code bleibt erhalten und ist mit `claude --resume <id>` weiter erreichbar.
+Das Kontextmenü (Rechtsklick auf einen Eintrag) bietet: Umbenennen, Tags bearbeiten, Resume-Befehl kopieren, Ordner öffnen, Neu starten, Session beenden, Arbeitsverzeichnis ändern, Als neue Session forken, Veraltete Sessions neu starten, Archivieren/Wiederherstellen und Endgültig entfernen. Das Archiv zeigt die zuletzt archivierte Session zuoberst. Vor dieser Sortierung archivierte Sessions reihen sich nach ihrer letzten Aktivität ein. «Entfernen» löscht nur den Listeneintrag; das Transcript von Claude Code bleibt erhalten und ist mit `claude --resume <id>` weiter erreichbar.
 
 ## Wo die App Daten ablegt
 
 | Datei | Inhalt | Zugriff |
 |---|---|---|
-| `%APPDATA%\claude-sessions\sessions.json` (Linux: `~/.config/claude-sessions/`) | Name, Arbeitsverzeichnis, Session-ID, Zeitstempel, Archiv-Flag, zusätzliche `claude`-Argumente und noch nicht ausgeführte Vorbereitungsbefehle pro Session | lesen, schreiben |
+| `%APPDATA%\claude-sessions\sessions.json` (Linux: `~/.config/claude-sessions/`) | Name, Arbeitsverzeichnis, Session-ID, Zeitstempel, Archiv-Flag und -Zeitpunkt, zusätzliche `claude`-Argumente und noch nicht ausgeführte Vorbereitungsbefehle pro Session | lesen, schreiben |
 | `~/.claude/projects/*/<id>.jsonl` | Transcripts von Claude Code | nur Existenzprüfung, kein Inhalt |
 | `~/.claude/history.jsonl` | Prompt-Verlauf von Claude Code | lesen bei Alt+Pfeil, gefiltert auf die eigene Session |
 

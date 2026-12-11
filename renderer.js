@@ -11,6 +11,7 @@ let editingId = null;
 const $ = (id) => document.getElementById(id);
 
 const lastActivity = (session) => session.lastPromptAt ?? session.createdAt;
+const archivedSince = (session) => session.archivedAt ?? lastActivity(session);
 
 function matchesFilter(session, terms) {
   const tags = (session.tags ?? []).map((tag) => tag.toLowerCase());
@@ -29,7 +30,9 @@ function renderList() {
   const active = matching
     .filter((s) => !s.archived)
     .sort((a, b) => lastActivity(b).localeCompare(lastActivity(a)));
-  const archived = matching.filter((s) => s.archived);
+  const archived = matching
+    .filter((s) => s.archived)
+    .sort((a, b) => archivedSince(b).localeCompare(archivedSince(a)));
   $('sessions').replaceChildren(...active.map(listItem));
   $('archived-sessions').replaceChildren(...archived.map(listItem));
   $('archive').hidden = archived.length === 0;
@@ -147,7 +150,8 @@ function listItem(session) {
   const isOutdated = outdatedIds.has(session.id);
   li.classList.toggle('outdated', isOutdated);
   const outdatedNote = isOutdated ? '\nAlter Stand von Claude Code oder Plugins, "Neu starten" lädt den neuen' : '';
-  li.title = session.archived ? session.cwd : `${STATE_LABELS[state ?? 'stopped']}${outdatedNote}\n${session.cwd}`;
+  const status = session.archived ? '' : `\n${STATE_LABELS[state ?? 'stopped']}${outdatedNote}`;
+  li.title = `${session.name}${status}\n${session.cwd}`;
   const name = document.createElement('span');
   name.className = 'name';
   name.textContent = session.name;
