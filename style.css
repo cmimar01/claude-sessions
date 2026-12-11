@@ -1,3 +1,7 @@
+:root {
+  color-scheme: dark;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -218,28 +222,20 @@ li.editing .name {
   color: #888;
 }
 
+#session-scroll {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
 #sidebar-footer {
-  margin-top: auto;
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
   gap: 4px;
-}
-
-#editor-summary {
-  overflow: hidden;
-  color: #777;
-  font-size: 11px;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  cursor: pointer;
-}
-
-#editor-summary:hover {
-  color: #ddd;
-}
-
-#editor-settings[open] .path-row {
-  margin-top: 4px;
 }
 
 #app-update {

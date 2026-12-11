@@ -4,7 +4,7 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const http = require('http');
-const { execFile, spawn } = require('child_process');
+const { execFile } = require('child_process');
 const { promisify } = require('util');
 const pty = require('node-pty');
 const { autoUpdater } = require('electron-updater');
@@ -552,14 +552,6 @@ ipcMain.handle('set-default-cwd', (_e, cwd) => {
   store.defaultCwd = cwd;
   saveStore();
 });
-ipcMain.handle('set-editor-command', (_e, command) => {
-  store.editorCommand = command;
-  saveStore();
-});
-ipcMain.handle('pick-editor', async () => {
-  const result = await dialog.showOpenDialog(win, { properties: ['openFile'] });
-  return result.canceled ? null : result.filePaths[0];
-});
 ipcMain.handle('set-bypass-permissions', (_e, enabled) => {
   store.bypassPermissions = enabled;
   saveStore();
@@ -612,9 +604,9 @@ ipcMain.handle('find-file', (_e, id, candidates) => findExistingPath(findSession
 ipcMain.on('resize', (_e, id, cols, rows) => ptys.get(id)?.resize(cols, rows));
 
 function resolveTerminalPath(cwd, candidate) {
-  const [, file, line] = candidate.match(/^(.*?)(?::(\d+)(?::\d+)?)?$/);
+  const [, file] = candidate.match(/^(.*?)(?::\d+(?::\d+)?)?$/);
   const expanded = file.replace(/^~(?=[\\/])/, os.homedir());
-  return { file: path.resolve(cwd, expanded), line };
+  return { file: path.resolve(cwd, expanded) };
 }
 
 function findExistingPath(cwd, candidates) {
@@ -627,28 +619,7 @@ function openFileFromTerminal(cwd, candidates) {
   const target = findExistingPath(cwd, candidates);
   if (!target) return shell.beep();
   if (fs.statSync(target.file).isDirectory()) return shell.openPath(target.file);
-  if (store.editorCommand) return openWithEditorCommand(store.editorCommand, target);
-  if (!app.getApplicationNameForProtocol('vscode://')) return shell.showItemInFolder(target.file);
-  const encodedPath = encodeURI(target.file.replace(/\\/g, '/')).replace(/[#?]/g, encodeURIComponent);
-  const location = target.line ? `:${target.line}` : '';
-  shell.openExternal(`vscode://file/${encodedPath}${location}`);
-}
-
-function editorCommandArguments(command, target) {
-  const words = [...command.matchAll(/"([^"]*)"|(\S+)/g)].map((match) => match[1] ?? match[2]);
-  const fill = (word) => word.replaceAll('{datei}', target.file).replaceAll('{zeile}', target.line ?? '1');
-  const filled = words.map(fill);
-  const mentionsFile = words.some((word) => word.includes('{datei}'));
-  return mentionsFile ? filled : [...filled, target.file];
-}
-
-function openWithEditorCommand(command, target) {
-  const [program, ...args] = editorCommandArguments(command, target);
-  const editor = spawn(program, args, { detached: true, stdio: 'ignore' });
-  editor.on('error', (error) =>
-    dialog.showMessageBox(win, { type: 'error', message: 'Editor startet nicht', detail: `${program}\n${error.message}` }),
-  );
-  editor.unref();
+  shell.showItemInFolder(target.file);
 }
 
 const baseTitle = () => `Claude Sessions ${app.getVersion()}`;
