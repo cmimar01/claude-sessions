@@ -655,9 +655,9 @@ $('new-form').addEventListener('submit', async (e) => {
   select(id);
 });
 
-new ResizeObserver(() => {
-  if (selectedId) terminals.get(selectedId)?.fit.fit();
-}).observe($('terminals'));
+const fitSelected = () => selectedId && terminals.get(selectedId)?.fit.fit();
+new ResizeObserver(fitSelected).observe($('terminals'));
+document.fonts.addEventListener('loadingdone', fitSelected);
 
 window.api.list().then(async (initialStore) => {
   permissions = new Map((await window.api.permissions()).map((entry) => [entry.id, entry]));
