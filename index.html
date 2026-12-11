@@ -46,7 +46,16 @@
         <summary></summary>
         <ul id="archived-sessions"></ul>
       </details>
-      <button id="app-update"></button>
+      <footer id="sidebar-footer">
+        <details id="editor-settings">
+          <summary id="editor-summary"></summary>
+          <div class="path-row">
+            <input id="editor-command" placeholder="leer = VS Code" title="Öffnet Dateipfade per Strg+Klick. {datei} und {zeile} werden ersetzt, ohne {datei} kommt der Pfad ans Ende. Beispiel: &quot;C:\Program Files\Notepad++\notepad++.exe&quot; -n{zeile} &quot;{datei}&quot;" />
+            <button id="pick-editor" title="Programm wählen">…</button>
+          </div>
+        </details>
+        <button id="app-update"></button>
+      </footer>
     </aside>
     <main id="terminals">
       <p id="placeholder">Session links auswählen oder neu starten.</p>
