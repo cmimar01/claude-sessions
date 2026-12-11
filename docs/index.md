@@ -19,7 +19,7 @@ Die App ist ein Wrapper um die installierte Claude-Code-CLI. Sie ersetzt weder A
 
 **Vorabversion:** Unter Actions, "Vorabversion", "Run workflow" einen Branch wählen (oder `gh workflow run prerelease.yml --ref <branch>`). Der Lauf baut Installer und AppImage mit der Version `<version>-pre.<laufnummer>` und legt sie als Artefakte am Lauf ab, 14 Tage lang. Tag und Release entstehen nicht, der Autoupdater sieht die Vorabversion nicht. Nach der Installation holt er das nächste stabile Release, das neuer ist. Wer testen will, erhöht deshalb vorher die Version im Branch.
 
-**Updates:** Die installierte App prüft beim Start und danach alle 4 Stunden, ob unter Releases eine neuere Version liegt. Ein Update lädt sie im Hintergrund, meldet es per Systembenachrichtigung und installiert es beim nächsten Beenden. Aus dem Quellcode gestartet, prüft die App nicht.
+**Updates:** Die installierte App prüft beim Start und danach alle 4 Stunden, ob unter Releases eine neuere Version liegt. Ein Update lädt sie im Hintergrund, meldet es per Systembenachrichtigung und installiert es beim nächsten Beenden. Ein Klick auf die Versionszeile unten in der Seitenleiste («Nach Updates suchen») prüft sofort. Liegt ein Update bereit, heisst sie «Auf <version> aktualisieren und neu starten» und installiert es per Klick. Arbeiten noch Sessions, fragt die App vorher nach, weil der Neustart deren Antworten abbricht. Aus dem Quellcode gestartet, prüft die App nicht.
 
 **Aus dem Quellcode:**
 
