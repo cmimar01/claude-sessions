@@ -484,6 +484,32 @@ $('update-tools').addEventListener('click', async (e) => {
   }
 });
 
+const appUpdateLabels = {
+  idle: (update) => `v${update.installed} · Nach Updates suchen`,
+  checking: (update) => `v${update.installed} · Suche Update…`,
+  downloading: (update) => `Update ${update.version} wird geladen (${update.percent} %)`,
+  current: (update) => `v${update.installed} · aktuell`,
+  downloaded: (update) => `Auf ${update.version} aktualisieren und neu starten`,
+  failed: (update) => `v${update.installed} · Update-Suche fehlgeschlagen`,
+};
+let appUpdate;
+
+function showAppUpdate(update) {
+  appUpdate = update;
+  const button = $('app-update');
+  button.textContent = appUpdateLabels[update.state](update);
+  button.title = update.message ?? 'Sucht bei GitHub nach einer neueren Version von Claude Sessions.';
+  button.disabled = ['checking', 'downloading'].includes(update.state);
+  button.classList.toggle('ready', update.state === 'downloaded');
+}
+
+$('app-update').addEventListener('click', () => {
+  if (appUpdate.state === 'downloaded') window.api.installAppUpdate();
+  else window.api.checkAppUpdate();
+});
+window.api.onAppUpdateChanged(showAppUpdate);
+window.api.appUpdate().then(showAppUpdate);
+
 $('bypass-permissions').addEventListener('change', (e) => window.api.setBypassPermissions(e.target.checked));
 
 $('new-session').addEventListener('click', () => {

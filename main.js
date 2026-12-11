@@ -579,6 +579,9 @@ ipcMain.handle('pick-folder', async (_e, startPath) => {
   return result.canceled ? null : result.filePaths[0];
 });
 ipcMain.handle('update-tools', () => updateToolsReportingUnreadableVersions());
+ipcMain.handle('app-update', () => appUpdate);
+ipcMain.on('check-app-update', checkForUpdatesOnRequest);
+ipcMain.on('install-app-update', installAppUpdate);
 ipcMain.on('context-menu', (_e, id) => showContextMenu(id));
 ipcMain.on('launch-from-selection', (_e, sourceId, text) => launchFromSelection(sourceId, text));
 ipcMain.on('attach', (_e, id, cols, rows) => attach(id, cols, rows));
@@ -628,8 +631,45 @@ function showBadge(count, text, dataUrl) {
 
 const UPDATE_INTERVAL_MS = 4 * 60 * 60 * 1000;
 
+let appUpdate = { state: 'idle', installed: app.getVersion() };
+
+function setAppUpdate(next) {
+  appUpdate = { ...next, installed: app.getVersion() };
+  send('app-update-changed', appUpdate);
+}
+
+autoUpdater.on('checking-for-update', () => setAppUpdate({ state: 'checking' }));
+autoUpdater.on('update-not-available', () => setAppUpdate({ state: 'current' }));
+autoUpdater.on('update-available', (info) => setAppUpdate({ state: 'downloading', version: info.version, percent: 0 }));
+autoUpdater.on('download-progress', (progress) => setAppUpdate({ ...appUpdate, percent: Math.round(progress.percent) }));
+autoUpdater.on('update-downloaded', (info) => setAppUpdate({ state: 'downloaded', version: info.version }));
+autoUpdater.on('error', (err) => setAppUpdate({ state: 'failed', message: err.message }));
+
 function checkForUpdates() {
   autoUpdater.checkForUpdatesAndNotify().catch((err) => console.error('Update-Prüfung fehlgeschlagen:', err.message));
+}
+
+function checkForUpdatesOnRequest() {
+  if (!app.isPackaged) {
+    setAppUpdate({ state: 'failed', message: 'Aus dem Quellcode gestartet, prüft die App nicht auf Updates.' });
+    return;
+  }
+  checkForUpdates();
+}
+
+async function installAppUpdate() {
+  if (busyIds.size > 0) {
+    const { response } = await dialog.showMessageBox(win, {
+      type: 'warning',
+      buttons: ['Neu starten', 'Abbrechen'],
+      defaultId: 1,
+      cancelId: 1,
+      message: `${busyIds.size} Session(s) arbeiten noch`,
+      detail: 'Der Neustart bricht ihre laufenden Antworten ab. Danach lassen sich alle Sessions mit Enter fortsetzen.',
+    });
+    if (response !== 0) return;
+  }
+  autoUpdater.quitAndInstall();
 }
 
 if (!app.requestSingleInstanceLock()) app.exit(0);

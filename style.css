@@ -218,6 +218,29 @@ li.editing .name {
   color: #888;
 }
 
+#app-update {
+  margin-top: auto;
+  padding: 2px 0;
+  border: none;
+  background: none;
+  color: #777;
+  font-size: 11px;
+  text-align: left;
+}
+
+#app-update:hover:not(:disabled) {
+  color: #ddd;
+  text-decoration: underline;
+}
+
+#app-update:disabled {
+  cursor: default;
+}
+
+#app-update.ready {
+  color: #4ec9b0;
+}
+
 #terminals {
   flex: 1;
   position: relative;
