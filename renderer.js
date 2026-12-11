@@ -536,8 +536,6 @@ function onStoreChanged(newStore) {
   if (selectedId && !visibleIds.has(selectedId)) deselect();
   $('default-cwd').value = store.defaultCwd;
   $('bypass-permissions').checked = Boolean(store.bypassPermissions);
-  $('editor-command').value = store.editorCommand ?? '';
-  showEditorSummary();
   renderList();
 }
 
@@ -626,23 +624,6 @@ $('app-update').addEventListener('click', () => {
 });
 window.api.onAppUpdateChanged(showAppUpdate);
 window.api.appUpdate().then(showAppUpdate);
-
-function showEditorSummary() {
-  $('editor-summary').textContent = `Dateien öffnen mit: ${$('editor-command').value || 'VS Code'}`;
-}
-
-function saveEditorCommand() {
-  window.api.setEditorCommand($('editor-command').value.trim());
-  showEditorSummary();
-}
-
-$('editor-command').addEventListener('change', saveEditorCommand);
-$('pick-editor').addEventListener('click', async () => {
-  const program = await window.api.pickEditor();
-  if (!program) return;
-  $('editor-command').value = `"${program}" "{datei}"`;
-  saveEditorCommand();
-});
 
 $('bypass-permissions').addEventListener('change', (e) => window.api.setBypassPermissions(e.target.checked));
 

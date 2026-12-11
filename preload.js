@@ -4,8 +4,6 @@ contextBridge.exposeInMainWorld('api', {
   list: () => ipcRenderer.invoke('list'),
   permissions: () => ipcRenderer.invoke('permissions'),
   setDefaultCwd: (cwd) => ipcRenderer.invoke('set-default-cwd', cwd),
-  setEditorCommand: (command) => ipcRenderer.invoke('set-editor-command', command),
-  pickEditor: () => ipcRenderer.invoke('pick-editor'),
   setBypassPermissions: (enabled) => ipcRenderer.invoke('set-bypass-permissions', enabled),
   create: (session) => ipcRenderer.invoke('create', session),
   rename: (id, name) => ipcRenderer.invoke('rename', id, name),
