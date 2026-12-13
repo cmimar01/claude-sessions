@@ -55,11 +55,12 @@ function findSession(id) {
   return store.sessions.find((s) => s.id === id);
 }
 
-function transcriptExists(id) {
-  if (!fs.existsSync(claudeProjectsDir)) return false;
+function transcriptPath(id) {
+  if (!fs.existsSync(claudeProjectsDir)) return undefined;
   return fs
     .readdirSync(claudeProjectsDir)
-    .some((dir) => fs.existsSync(path.join(claudeProjectsDir, dir, `${id}.jsonl`)));
+    .map((dir) => path.join(claudeProjectsDir, dir, `${id}.jsonl`))
+    .find((file) => fs.existsSync(file));
 }
 
 function transcriptIds() {
@@ -112,7 +113,7 @@ function hookSettings(entryId) {
 
 function claudeArgs(session) {
   const { claudeSessionId } = session;
-  const sessionArgs = transcriptExists(claudeSessionId)
+  const sessionArgs = transcriptPath(claudeSessionId)
     ? ['--resume', claudeSessionId]
     : session.forkOf
       ? ['--resume', session.forkOf, '--fork-session']
@@ -475,14 +476,40 @@ function promptText({ display, pastedContents = {} }) {
   });
 }
 
-function parseHistoryLine(line) {
+function parseJsonLine(line, fileName) {
   try {
     return [JSON.parse(line)];
   } catch (error) {
     if (!(error instanceof SyntaxError)) throw error;
-    console.warn('Unlesbare Zeile in history.jsonl übersprungen');
+    console.warn(`Unlesbare Zeile in ${fileName} übersprungen`);
     return [];
   }
+}
+
+function pastedImage(transcriptLines, imageNumber) {
+  const entry = transcriptLines
+    .filter((line) => line.includes('"imagePasteIds"'))
+    .flatMap((line) => parseJsonLine(line, 'Transcript'))
+    .findLast((candidate) => candidate.imagePasteIds?.includes(imageNumber));
+  if (!entry) return undefined;
+  const images = entry.message.content.filter((block) => block.type === 'image');
+  return images[entry.imagePasteIds.indexOf(imageNumber)]?.source;
+}
+
+async function openPastedImage(id, imageNumber) {
+  const { claudeSessionId } = findSession(id);
+  const transcript = transcriptPath(claudeSessionId);
+  if (!transcript) return shell.beep();
+  const lines = (await fs.promises.readFile(transcript, 'utf8')).split('\n');
+  const image = pastedImage(lines, imageNumber);
+  if (image?.type !== 'base64') return shell.beep();
+  const extension = image.media_type.split('/')[1].replace('jpeg', 'jpg');
+  const imageDir = path.join(os.tmpdir(), 'claude-sessions');
+  const imageFile = path.join(imageDir, `${claudeSessionId}-${imageNumber}.${extension}`);
+  await fs.promises.mkdir(imageDir, { recursive: true });
+  await fs.promises.writeFile(imageFile, Buffer.from(image.data, 'base64'));
+  const error = await shell.openPath(imageFile);
+  if (error) console.warn(`Bild ${imageFile} liess sich nicht öffnen: ${error}`);
 }
 
 async function promptHistory(id) {
@@ -492,7 +519,7 @@ async function promptHistory(id) {
   const lines = (await fs.promises.readFile(historyPath, 'utf8')).split('\n');
   return lines
     .filter((line) => line.includes(claudeSessionId))
-    .flatMap(parseHistoryLine)
+    .flatMap((line) => parseJsonLine(line, 'history.jsonl'))
     .filter((entry) => entry.sessionId === claudeSessionId)
     .map(promptText)
     .reverse();
@@ -629,6 +656,7 @@ ipcMain.on('open-external', (_e, url) => {
   if (isWebUrl) shell.openExternal(url);
 });
 ipcMain.on('open-file', (_e, id, candidates) => openFileFromTerminal(findSession(id).cwd, candidates));
+ipcMain.on('open-image', (_e, id, imageNumber) => openPastedImage(id, imageNumber));
 ipcMain.handle('find-file', (_e, id, candidates) => findExistingPath(findSession(id).cwd, candidates)?.candidate);
 ipcMain.on('resize', (_e, id, cols, rows) => ptys.get(id)?.resize(cols, rows));
 
