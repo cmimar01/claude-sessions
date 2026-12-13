@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('api', {
   writeClipboard: (text) => ipcRenderer.send('write-clipboard', text),
   openExternal: (url) => ipcRenderer.send('open-external', url),
   openFile: (id, candidates) => ipcRenderer.send('open-file', id, candidates),
+  openImage: (id, imageNumber) => ipcRenderer.send('open-image', id, imageNumber),
   findFile: (id, candidates) => ipcRenderer.invoke('find-file', id, candidates),
   pickFolder: (startPath) => ipcRenderer.invoke('pick-folder', startPath),
   updateTools: () => ipcRenderer.invoke('update-tools'),

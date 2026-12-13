@@ -283,6 +283,13 @@ function createTerminal(id) {
       const isDoubleClick = e.detail === 2 && !e.ctrlKey;
       if (!cell || !(e.ctrlKey || isDoubleClick)) return;
       const { text, indexByCol } = rowText(term, cell.row);
+      const imageNumber = e.ctrlKey && imageNumberAt(text, indexByCol[cell.col]);
+      if (imageNumber) {
+        e.preventDefault();
+        e.stopPropagation();
+        window.api.openImage(id, imageNumber);
+        return;
+      }
       const candidates = filePathCandidatesAt(term, cell);
       const hitsUrl = isDoubleClick && urlAt(text, indexByCol[cell.col]);
       if (candidates.length === 0 && !hitsUrl) return;
@@ -421,6 +428,13 @@ function filePathCandidatesAt(term, cell) {
   const looksLikePath = (candidate) => /[\\/.]/.test(candidate.text) && !candidate.text.includes('://');
   const unique = [...new Map(candidates.filter(looksLikePath).map((c) => [c.text, c])).values()];
   return unique.sort((a, b) => b.text.length - a.text.length);
+}
+
+function imageNumberAt(text, clickIndex) {
+  const match = [...text.matchAll(/\[Image #(\d+)\]/g)].find(
+    (m) => m.index <= clickIndex && clickIndex < m.index + m[0].length,
+  );
+  return match && Number(match[1]);
 }
 
 function urlAt(text, clickIndex) {
