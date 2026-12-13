@@ -9,15 +9,6 @@
   </head>
   <body>
     <aside id="sidebar">
-      <label for="default-cwd">Standardpfad</label>
-      <div class="path-row">
-        <input id="default-cwd" />
-        <button id="pick-default" title="Ordner wählen">…</button>
-      </div>
-      <label class="checkbox-row" title="Startet Sessions mit --dangerously-skip-permissions. Gilt ab dem nächsten Start einer Session.">
-        <input type="checkbox" id="bypass-permissions" />
-        Berechtigungen überspringen
-      </label>
       <button id="update-tools" title="Aktualisiert Claude Code, die Marketplaces und alle installierten Plugins. Laufende Sessions übernehmen den neuen Stand erst nach einem Neustart.">
         Claude Code und Plugins aktualisieren
       </button>
@@ -49,7 +40,25 @@
         </details>
       </div>
       <footer id="sidebar-footer">
-        <button id="app-update"></button>
+        <section id="settings" hidden>
+          <label for="default-cwd">Standardpfad</label>
+          <div class="path-row">
+            <input id="default-cwd" />
+            <button id="pick-default" title="Ordner wählen">…</button>
+          </div>
+          <label class="checkbox-row" title="Startet Sessions mit --dangerously-skip-permissions. Gilt ab dem nächsten Start einer Session.">
+            <input type="checkbox" id="bypass-permissions" />
+            Berechtigungen überspringen
+          </label>
+          <label class="checkbox-row" title="Dunkelgrauer Hintergrund, gedämpfte Schrift und mehr Zeilenabstand im Terminal. Gilt sofort für alle Sessions.">
+            <input type="checkbox" id="soft-terminal" />
+            Augenschonendes Terminal
+          </label>
+        </section>
+        <div class="footer-row">
+          <button id="app-update"></button>
+          <button id="toggle-settings" title="Einstellungen" aria-controls="settings" aria-expanded="false">&#x2699;&#xFE0E;</button>
+        </div>
       </footer>
     </aside>
     <main id="terminals">

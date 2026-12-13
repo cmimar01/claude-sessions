@@ -558,6 +558,10 @@ ipcMain.handle('set-bypass-permissions', (_e, enabled) => {
   store.bypassPermissions = enabled;
   saveStore();
 });
+ipcMain.handle('set-soft-terminal', (_e, enabled) => {
+  store.softTerminal = enabled;
+  saveStore();
+});
 ipcMain.handle('create', (_e, { name, cwd }) => {
   if (!isDirectory(cwd)) return null;
   return createSession(name ? { name, cwd } : { name: path.basename(cwd) || cwd, cwd, autoNamed: true });

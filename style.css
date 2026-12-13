@@ -238,6 +238,39 @@ li.editing .name {
   gap: 4px;
 }
 
+#settings {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid #3c3c3c;
+}
+
+#settings[hidden] {
+  display: none;
+}
+
+.footer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+#toggle-settings {
+  padding: 0 2px;
+  border: none;
+  background: none;
+  color: #777;
+  font-size: 15px;
+  line-height: 1;
+}
+
+#toggle-settings:hover,
+#toggle-settings[aria-expanded="true"] {
+  color: #ddd;
+}
+
 #app-update {
   padding: 2px 0;
   border: none;

@@ -35,8 +35,10 @@ Node.js-Version laut `.nvmrc`: 22.
 | Aktion | So geht's |
 |---|---|
 | Neue Session | «Neue Session», Arbeitsverzeichnis wählen, «Starten». Existiert der Ordner nicht, bleibt das Formular offen und es entsteht keine Session. Ohne Namen heisst die Session zuerst wie ihr Ordner und danach wie die ersten 40 Zeichen des ersten Prompts |
-| Standardpfad | Feld oben in der Seitenleiste; gilt als Vorgabe für neue Sessions |
-| Berechtigungen überspringen | Checkbox unter dem Standardpfad. Sessions starten dann mit `--dangerously-skip-permissions`; laufende Sessions erst nach dem nächsten Start. Die Einstellung bleibt über Neustarts der App erhalten |
+| Einstellungen | Zahnrad unten rechts in der Seitenleiste klappt sie auf und wieder zu. Alle Einstellungen bleiben über Neustarts der App erhalten |
+| Standardpfad | Feld in den Einstellungen; gilt als Vorgabe für neue Sessions |
+| Augenschonendes Terminal | Checkbox in den Einstellungen. Das Terminal zeigt dann hellgraue Schrift auf dunkelgrauem Grund statt Weiss auf Schwarz und hat mehr Zeilenabstand. Gilt sofort für alle Sessions. Farben, die Claude Code selbst setzt, bleiben unverändert |
+| Berechtigungen überspringen | Checkbox in den Einstellungen. Sessions starten dann mit `--dangerously-skip-permissions`; laufende Sessions erst nach dem nächsten Start. |
 | Session öffnen | Eintrag links anklicken; ein beendeter Prozess startet automatisch neu (`--resume`) |
 | Pfad oder Link markieren | Doppelklick auf einen Dateipfad oder eine `http(s)`-Adresse im Terminal markiert sie ganz und kopiert sie in die Zwischenablage, auch Pfade mit Leerzeichen. Bei mehreren möglichen Enden gewinnt der längste Pfad, den es auf der Platte gibt. Bei Pfaden, die Claude Code umbricht, markiert die App nur den Teil in der angeklickten Zeile, kopiert aber den ganzen Pfad |
 | Datei öffnen | Strg+Klick auf einen Dateipfad im Terminal, etwa ein Scratch-File oder `main.js:42`. Der Explorer zeigt die Datei markiert an, Ordner öffnet er direkt. Relative Pfade gelten ab dem Arbeitsverzeichnis der Session, auch Pfade mit Leerzeichen und solche, die Claude Code umbricht. Gibt es die Datei nicht, ertönt ein Signalton |
