@@ -90,7 +90,8 @@ function removeOrphanedSessions() {
 
 function sessionEnv() {
   const { CLAUDE_CODE_CHILD_SESSION, ...env } = process.env;
-  return env;
+  // Claude Code ignores the tui setting after it auto-disables fullscreen for failed starts, this variable overrides that.
+  return { ...env, CLAUDE_CODE_NO_FLICKER: '1' };
 }
 
 function hookSettings(entryId) {

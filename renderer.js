@@ -309,11 +309,13 @@ function createTerminal(id) {
     const historyStep = { ArrowUp: 1, ArrowDown: -1 }[e.key];
     const isHistoryRecall = e.altKey && !e.ctrlKey && !e.shiftKey && historyStep !== undefined;
     const isNewline = e.ctrlKey !== e.shiftKey && !e.altKey && e.key === 'Enter';
-    if (!isPaste && !isHistoryRecall && !isNewline) return true;
+    const isFind = e.ctrlKey && !e.shiftKey && !e.altKey && e.key === 'f';
+    if (!isPaste && !isHistoryRecall && !isNewline && !isFind) return true;
     e.preventDefault();
     if (e.type !== 'keydown') return false;
     if (isPaste) paste(id, term);
     else if (isNewline) insertNewline(id);
+    else if (isFind) openTranscriptSearch(id);
     else queueRecall(id, historyStep);
     return false;
   });
@@ -360,6 +362,16 @@ async function replaceInput(id, term, text) {
   }
   await pause(50);
   if (text && term.modes.bracketedPasteMode) window.api.write(id, `\x1b[200~${text}\x1b[201~`);
+}
+
+const transcriptModeKey = '\x0f';
+const transcriptModeDelayMs = 100;
+
+async function openTranscriptSearch(id) {
+  if (!running.has(id)) return;
+  window.api.write(id, transcriptModeKey);
+  await pause(transcriptModeDelayMs);
+  window.api.write(id, '/');
 }
 
 // xterm.js sends a plain CR for Ctrl+Enter, which Claude Code treats as submit; LF (Ctrl+J) inserts a line break.
