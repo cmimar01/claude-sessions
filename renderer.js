@@ -226,6 +226,23 @@ function startEditTags(id) {
   editInPlace(id, tags, (text) => window.api.setTags(id, text));
 }
 
+const standardTerminalStyle = { lineHeight: 1, theme: {} };
+const softTerminalStyle = {
+  lineHeight: 1.2,
+  theme: { background: '#1e1e1e', foreground: '#d4d4d4', cursor: '#d4d4d4', cursorAccent: '#1e1e1e' },
+};
+const terminalStyle = () => (store.softTerminal ? softTerminalStyle : standardTerminalStyle);
+
+let appliedTerminalStyle = standardTerminalStyle;
+
+function applyTerminalStyle() {
+  const style = terminalStyle();
+  if (style === appliedTerminalStyle) return;
+  appliedTerminalStyle = style;
+  terminals.forEach(({ term }) => Object.assign(term.options, style));
+  fitSelected();
+}
+
 function createTerminal(id) {
   const term = new Terminal({
     cursorBlink: true,
@@ -233,6 +250,7 @@ function createTerminal(id) {
     fontSize: 13,
     scrollback: 10000,
     allowProposedApi: true,
+    ...terminalStyle(),
   });
   const openLink = (event, url) => openLinkOnCtrlClick(term, event, url);
   term.options.linkHandler = { activate: openLink };
@@ -540,6 +558,8 @@ function onStoreChanged(newStore) {
   if (selectedId && !visibleIds.has(selectedId)) deselect();
   $('default-cwd').value = store.defaultCwd;
   $('bypass-permissions').checked = Boolean(store.bypassPermissions);
+  $('soft-terminal').checked = Boolean(store.softTerminal);
+  applyTerminalStyle();
   renderList();
 }
 
@@ -630,6 +650,12 @@ window.api.onAppUpdateChanged(showAppUpdate);
 window.api.appUpdate().then(showAppUpdate);
 
 $('bypass-permissions').addEventListener('change', (e) => window.api.setBypassPermissions(e.target.checked));
+$('soft-terminal').addEventListener('change', (e) => window.api.setSoftTerminal(e.target.checked));
+$('toggle-settings').addEventListener('click', (e) => {
+  const settings = $('settings');
+  settings.hidden = !settings.hidden;
+  e.currentTarget.setAttribute('aria-expanded', String(!settings.hidden));
+});
 
 $('new-session').addEventListener('click', () => {
   $('new-form').hidden = false;

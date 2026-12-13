@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('api', {
   permissions: () => ipcRenderer.invoke('permissions'),
   setDefaultCwd: (cwd) => ipcRenderer.invoke('set-default-cwd', cwd),
   setBypassPermissions: (enabled) => ipcRenderer.invoke('set-bypass-permissions', enabled),
+  setSoftTerminal: (enabled) => ipcRenderer.invoke('set-soft-terminal', enabled),
   create: (session) => ipcRenderer.invoke('create', session),
   rename: (id, name) => ipcRenderer.invoke('rename', id, name),
   setTags: (id, text) => ipcRenderer.invoke('set-tags', id, text),
