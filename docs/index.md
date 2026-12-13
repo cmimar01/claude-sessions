@@ -77,6 +77,8 @@ Der Fenstertitel zeigt die Zahl der offenen Freigaben und der wartenden Sessions
 
 Das Kontextmenü (Rechtsklick auf einen Eintrag) bietet: Umbenennen, Tags bearbeiten, Resume-Befehl kopieren, Ordner öffnen, Neu starten, Session beenden, Arbeitsverzeichnis ändern, Als neue Session forken, Veraltete Sessions neu starten, Archivieren/Wiederherstellen und Endgültig entfernen. Das Archiv zeigt die zuletzt archivierte Session zuoberst. Vor dieser Sortierung archivierte Sessions reihen sich nach ihrer letzten Aktivität ein. «Entfernen» löscht nur den Listeneintrag; das Transcript von Claude Code bleibt erhalten und ist mit `claude --resume <id>` weiter erreichbar.
 
+Löscht man eine Session ausserhalb der App, etwa in Claude Desktop, verschwindet ihr Transcript. Die App entfernt solche Einträge selbst, beim Start und danach alle 4 Stunden, aus der Liste und aus dem Archiv. Ausgenommen sind laufende Sessions und solche, die noch keinen Prompt bekommen haben, denn Claude Code legt das Transcript erst mit dem ersten Prompt an. Fehlt der Ordner `~/.claude/projects` ganz, entfernt die App nichts.
+
 ## Wo die App Daten ablegt
 
 | Datei | Inhalt | Zugriff |

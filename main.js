@@ -62,6 +62,29 @@ function transcriptExists(id) {
     .some((dir) => fs.existsSync(path.join(claudeProjectsDir, dir, `${id}.jsonl`)));
 }
 
+function transcriptIds() {
+  return new Set(
+    fs
+      .readdirSync(claudeProjectsDir, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .flatMap((dir) => fs.readdirSync(path.join(claudeProjectsDir, dir.name)))
+      .filter((file) => file.endsWith('.jsonl'))
+      .map((file) => path.basename(file, '.jsonl')),
+  );
+}
+
+function removeOrphanedSessions() {
+  if (!fs.existsSync(claudeProjectsDir)) return;
+  const existing = transcriptIds();
+  const isOrphaned = (session) =>
+    Boolean(session.lastPromptAt) && !ptys.has(session.id) && !existing.has(session.claudeSessionId);
+  const orphaned = store.sessions.filter(isOrphaned);
+  if (orphaned.length === 0) return;
+  console.info(`Entferne Sessions ohne Claude-Transcript: ${orphaned.map((session) => session.name).join(', ')}`);
+  store.sessions = store.sessions.filter((session) => !isOrphaned(session));
+  saveStore();
+}
+
 function sessionEnv() {
   const { CLAUDE_CODE_CHILD_SESSION, ...env } = process.env;
   return env;
@@ -657,6 +680,7 @@ function showBadge(count, text, dataUrl) {
 }
 
 const UPDATE_INTERVAL_MS = 4 * 60 * 60 * 1000;
+const ORPHAN_CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000;
 
 let appUpdate = { state: 'idle', installed: app.getVersion() };
 
@@ -725,6 +749,8 @@ app.whenReady().then(async () => {
   win.loadFile('index.html');
   checkForUpdates();
   setInterval(checkForUpdates, UPDATE_INTERVAL_MS);
+  removeOrphanedSessions();
+  setInterval(removeOrphanedSessions, ORPHAN_CHECK_INTERVAL_MS);
 });
 
 app.on('before-quit', () => ptys.forEach((proc) => proc.kill()));
