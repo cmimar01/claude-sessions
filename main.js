@@ -13,6 +13,8 @@ const { launchPlan, setupShell } = require('./launch-plan');
 app.setPath('userData', path.join(app.getPath('appData'), 'claude-sessions'));
 const storePath = path.join(app.getPath('userData'), 'sessions.json');
 const claudeProjectsDir = path.join(os.homedir(), '.claude', 'projects');
+const pastedImageDir = path.join(os.tmpdir(), 'claude-sessions');
+const pastedImageMaxAgeMs = 24 * 60 * 60 * 1000;
 const claudeExecutableName = process.platform === 'win32' ? 'claude.exe' : 'claude';
 const nativeInstallPath = path.join(os.homedir(), '.local', 'bin', claudeExecutableName);
 const claudeExecutable = fs.existsSync(nativeInstallPath) ? nativeInstallPath : claudeExecutableName;
@@ -504,12 +506,24 @@ async function openPastedImage(id, imageNumber) {
   const image = pastedImage(lines, imageNumber);
   if (image?.type !== 'base64') return shell.beep();
   const extension = image.media_type.split('/')[1].replace('jpeg', 'jpg');
-  const imageDir = path.join(os.tmpdir(), 'claude-sessions');
-  const imageFile = path.join(imageDir, `${claudeSessionId}-${imageNumber}.${extension}`);
-  await fs.promises.mkdir(imageDir, { recursive: true });
+  const imageFile = path.join(pastedImageDir, `${claudeSessionId}-${imageNumber}.${extension}`);
+  await fs.promises.mkdir(pastedImageDir, { recursive: true });
   await fs.promises.writeFile(imageFile, Buffer.from(image.data, 'base64'));
   const error = await shell.openPath(imageFile);
   if (error) console.warn(`Bild ${imageFile} liess sich nicht öffnen: ${error}`);
+}
+
+async function removeOldPastedImages() {
+  if (!fs.existsSync(pastedImageDir)) return;
+  const oldestKeptMs = Date.now() - pastedImageMaxAgeMs;
+  for (const name of await fs.promises.readdir(pastedImageDir)) {
+    const file = path.join(pastedImageDir, name);
+    try {
+      if ((await fs.promises.stat(file)).mtimeMs < oldestKeptMs) await fs.promises.rm(file);
+    } catch (error) {
+      console.warn(`Altes Bild ${file} liess sich nicht löschen: ${error.message}`);
+    }
+  }
 }
 
 async function promptHistory(id) {
@@ -779,6 +793,7 @@ app.whenReady().then(async () => {
   setInterval(checkForUpdates, UPDATE_INTERVAL_MS);
   removeOrphanedSessions();
   setInterval(removeOrphanedSessions, ORPHAN_CHECK_INTERVAL_MS);
+  removeOldPastedImages();
 });
 
 app.on('before-quit', () => ptys.forEach((proc) => proc.kill()));
