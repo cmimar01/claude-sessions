@@ -123,8 +123,19 @@ li.selected {
   color: #ce9178;
 }
 
-#sessions li.outdated .name::after {
-  content: " ↻";
+#sessions li:not(.editing) .name {
+  display: inline-block;
+  max-width: calc(100% - 1.2em);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+}
+
+#sessions li.outdated:not(.editing) .name {
+  max-width: calc(100% - 2.4em);
+}
+
+.outdated-mark {
   color: #569cd6;
 }
 
