@@ -160,7 +160,11 @@ function listItem(session) {
   note.className = 'note';
   note.textContent = session.note ?? '';
   note.hidden = !session.note;
-  li.append(name, note, tagLine(session.tags ?? []));
+  const outdatedMark = document.createElement('span');
+  outdatedMark.className = 'outdated-mark';
+  outdatedMark.textContent = ' ↻';
+  outdatedMark.hidden = !isOutdated;
+  li.append(name, outdatedMark, note, tagLine(session.tags ?? []));
   const cwd = document.createElement('small');
   cwd.textContent = session.cwd;
   li.append(cwd);
