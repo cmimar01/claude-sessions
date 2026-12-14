@@ -183,8 +183,15 @@ li small {
   padding-left: 1.2em;
 }
 
-li .tags[hidden] {
+li .tags[hidden],
+li .note[hidden] {
   display: none;
+}
+
+li .note {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #b0b0b0;
 }
 
 .tag {
@@ -201,12 +208,18 @@ li.editing .tags:empty::before {
   color: #666;
 }
 
+li.editing .note:empty::before {
+  content: "Notiz";
+  color: #666;
+}
+
 li.editing {
   white-space: normal;
   text-overflow: clip;
 }
 
 li.editing .tags,
+li.editing .note,
 li.editing .name {
   outline: 1px solid #007acc;
   background: #3c3c3c;

@@ -230,9 +230,9 @@ async function nameAfterLinkTitle(session) {
   saveStore();
 }
 
-function createLinkedSession(link, cwd) {
+function createLinkedSession(link, fields) {
   const { name, tag } = linkLabels(link);
-  const id = createSession({ name, cwd, link, ...(tag && { tags: [tag] }) });
+  const id = createSession({ name, link, ...fields, ...(tag && { tags: [tag] }) });
   void nameAfterLinkTitle(findSession(id));
   return id;
 }
@@ -658,6 +658,7 @@ function showContextMenu(id) {
   const isActive = !session.archived;
   Menu.buildFromTemplate([
     { label: 'Umbenennen', click: () => send('rename-requested', id) },
+    { label: 'Notiz bearbeiten…', click: () => send('edit-note-requested', id) },
     { label: 'Tags bearbeiten…', click: () => send('edit-tags-requested', id) },
     { label: 'Resume-Befehl kopieren', click: () => clipboard.writeText(resumeCommand(session)) },
     { label: 'Ordner öffnen', click: () => shell.openPath(session.cwd) },
@@ -699,15 +700,22 @@ ipcMain.handle('set-soft-terminal', (_e, enabled) => {
   store.softTerminal = enabled;
   saveStore();
 });
-ipcMain.handle('create', (_e, { name, cwd }) => {
+ipcMain.handle('create', (_e, { name, cwd, note }) => {
   if (!isDirectory(cwd)) return null;
-  if (isWebUrl(name)) return createLinkedSession(name, cwd);
-  return createSession(name ? { name, cwd } : { name: path.basename(cwd) || cwd, cwd, autoNamed: true });
+  const fields = { cwd, ...(note && { note }) };
+  if (isWebUrl(name)) return createLinkedSession(name, fields);
+  return createSession(name ? { name, ...fields } : { name: path.basename(cwd) || cwd, ...fields, autoNamed: true });
 });
 ipcMain.handle('rename', (_e, id, name) => {
   const session = findSession(id);
   session.name = name;
   session.autoNamed = false;
+  saveStore();
+});
+ipcMain.handle('set-note', (_e, id, note) => {
+  const session = findSession(id);
+  if (note) session.note = note;
+  else delete session.note;
   saveStore();
 });
 ipcMain.handle('set-tags', (_e, id, text) => {

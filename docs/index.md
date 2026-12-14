@@ -43,7 +43,8 @@ Node.js-Version laut `.nvmrc`: 22.
 | Session öffnen | Eintrag links anklicken; ein beendeter Prozess startet automatisch neu (`--resume`) |
 | Pfad oder Link markieren | Doppelklick auf einen Dateipfad oder eine `http(s)`-Adresse im Terminal markiert sie ganz und kopiert sie in die Zwischenablage, auch Pfade mit Leerzeichen. Bei mehreren möglichen Enden gewinnt der längste Pfad, den es auf der Platte gibt. Bei Pfaden, die Claude Code umbricht, markiert die App nur den Teil in der angeklickten Zeile, kopiert aber den ganzen Pfad |
 | Datei öffnen | Strg+Klick auf einen Dateipfad im Terminal, etwa ein Scratch-File oder `main.js:42`. Der Explorer zeigt die Datei markiert an, Ordner öffnet er direkt. Relative Pfade gelten ab dem Arbeitsverzeichnis der Session, auch Pfade mit Leerzeichen und solche, die Claude Code umbricht. Gibt es die Datei nicht, ertönt ein Signalton |
-| Sessions filtern | Text ins Feld über der Liste tippen. Aktive und archivierte Sessions zeigen nur noch Einträge, deren Name, Arbeitsverzeichnis oder Tags jedes eingegebene Wort enthalten. Ein Wort mit `#` sucht nur in den Tags, nach Wortanfang: `#ref` findet `#refinement`. Das Archiv klappt dabei auf |
+| Sessions filtern | Text ins Feld über der Liste tippen. Aktive und archivierte Sessions zeigen nur noch Einträge, deren Name, Notiz, Arbeitsverzeichnis oder Tags jedes eingegebene Wort enthalten. Ein Wort mit `#` sucht nur in den Tags, nach Wortanfang: `#ref` findet `#refinement`. Das Archiv klappt dabei auf |
+| Notiz | Freitext für dich, etwa was in der Session ansteht. Beim Anlegen im Feld «Notiz» oder später per Rechtsklick, «Notiz bearbeiten…», Enter speichert, leer speichern entfernt sie. Die Notiz steht unter dem Namen, gekürzt auf eine Zeile, ganz im Tooltip. Der Filter sucht auch darin. Claude sieht die Notiz nicht |
 | Tags vergeben | Rechtsklick auf einen Eintrag, «Tags bearbeiten…», Tags durch Leerzeichen getrennt eintippen (`#refinement #bdd`, das `#` ist optional), Enter speichert. Die Tags stehen unter dem Namen; ein Klick auf einen Tag filtert die Liste danach |
 | Beendete Session neu starten | Im Terminal Enter drücken |
 | Text einfügen | Strg+V oder Rechtsklick ohne Markierung |
@@ -78,7 +79,7 @@ Offene Freigaben aller Sessions sammelt der rot umrandete Block «Freigaben» ü
 
 Der Fenstertitel zeigt die Zahl der offenen Freigaben und der wartenden Sessions, etwa «(1 Freigabe · 2 neu)», und liegt das Fenster im Hintergrund, blinkt der Taskleisten-Knopf, wenn eine Session hinzukommt. Ein roter Zähler am App-Icon in der Taskleiste zeigt die Summe beider Zahlen. Unter Linux erscheint er nur, wenn die Desktop-Umgebung Zähler am Icon unterstützt.
 
-Das Kontextmenü (Rechtsklick auf einen Eintrag) bietet: Umbenennen, Tags bearbeiten, Resume-Befehl kopieren, Ordner öffnen, Link öffnen (nur bei Sessions aus einem Link), Neu starten, Session beenden, Arbeitsverzeichnis ändern, Als neue Session forken, Veraltete Sessions neu starten, Archivieren/Wiederherstellen und Endgültig entfernen. Das Archiv zeigt die zuletzt archivierte Session zuoberst. Vor dieser Sortierung archivierte Sessions reihen sich nach ihrer letzten Aktivität ein. «Entfernen» löscht nur den Listeneintrag; das Transcript von Claude Code bleibt erhalten und ist mit `claude --resume <id>` weiter erreichbar.
+Das Kontextmenü (Rechtsklick auf einen Eintrag) bietet: Umbenennen, Notiz bearbeiten, Tags bearbeiten, Resume-Befehl kopieren, Ordner öffnen, Link öffnen (nur bei Sessions aus einem Link), Neu starten, Session beenden, Arbeitsverzeichnis ändern, Als neue Session forken, Veraltete Sessions neu starten, Archivieren/Wiederherstellen und Endgültig entfernen. Das Archiv zeigt die zuletzt archivierte Session zuoberst. Vor dieser Sortierung archivierte Sessions reihen sich nach ihrer letzten Aktivität ein. «Entfernen» löscht nur den Listeneintrag; das Transcript von Claude Code bleibt erhalten und ist mit `claude --resume <id>` weiter erreichbar.
 
 Löscht man eine Session ausserhalb der App, etwa in Claude Desktop, verschwindet ihr Transcript. Die App entfernt solche Einträge selbst, beim Start und danach alle 4 Stunden, aus der Liste und aus dem Archiv. Ausgenommen sind laufende Sessions und solche, die noch keinen Prompt bekommen haben, denn Claude Code legt das Transcript erst mit dem ersten Prompt an. Fehlt der Ordner `~/.claude/projects` ganz, entfernt die App nichts.
 
@@ -86,7 +87,7 @@ Löscht man eine Session ausserhalb der App, etwa in Claude Desktop, verschwinde
 
 | Datei | Inhalt | Zugriff |
 |---|---|---|
-| `%APPDATA%\claude-sessions\sessions.json` (Linux: `~/.config/claude-sessions/`) | Name, Arbeitsverzeichnis, Session-ID, Link, Zeitstempel, Archiv-Flag und -Zeitpunkt, zusätzliche `claude`-Argumente und noch nicht ausgeführte Vorbereitungsbefehle pro Session | lesen, schreiben |
+| `%APPDATA%\claude-sessions\sessions.json` (Linux: `~/.config/claude-sessions/`) | Name, Notiz, Arbeitsverzeichnis, Session-ID, Link, Zeitstempel, Archiv-Flag und -Zeitpunkt, zusätzliche `claude`-Argumente und noch nicht ausgeführte Vorbereitungsbefehle pro Session | lesen, schreiben |
 | `~/.claude/projects/*/<id>.jsonl` | Transcripts von Claude Code | nur Existenzprüfung, kein Inhalt |
 | `~/.claude/history.jsonl` | Prompt-Verlauf von Claude Code | lesen bei Alt+Pfeil, gefiltert auf die eigene Session |
 

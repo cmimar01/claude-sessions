@@ -15,7 +15,7 @@ const archivedSince = (session) => session.archivedAt ?? lastActivity(session);
 
 function matchesFilter(session, terms) {
   const tags = (session.tags ?? []).map((tag) => tag.toLowerCase());
-  const text = [session.name, session.cwd, ...tags].join('\n').toLowerCase();
+  const text = [session.name, session.note ?? '', session.cwd, ...tags].join('\n').toLowerCase();
   return terms.every((term) =>
     term.startsWith('#') ? tags.some((tag) => tag.startsWith(term.slice(1))) : text.includes(term),
   );
@@ -151,11 +151,16 @@ function listItem(session) {
   li.classList.toggle('outdated', isOutdated);
   const outdatedNote = isOutdated ? '\nAlter Stand von Claude Code oder Plugins, "Neu starten" lädt den neuen' : '';
   const status = session.archived ? '' : `\n${STATE_LABELS[state ?? 'stopped']}${outdatedNote}`;
-  li.title = `${session.name}${status}\n${session.cwd}`;
+  const noteLine = session.note ? `\n${session.note}` : '';
+  li.title = `${session.name}${noteLine}${status}\n${session.cwd}`;
   const name = document.createElement('span');
   name.className = 'name';
   name.textContent = session.name;
-  li.append(name, tagLine(session.tags ?? []));
+  const note = document.createElement('small');
+  note.className = 'note';
+  note.textContent = session.note ?? '';
+  note.hidden = !session.note;
+  li.append(name, note, tagLine(session.tags ?? []));
   const cwd = document.createElement('small');
   cwd.textContent = session.cwd;
   li.append(cwd);
@@ -218,6 +223,11 @@ function startRename(id) {
     const session = store.sessions.find((s) => s.id === id);
     if (newName && session && newName !== session.name) window.api.rename(id, newName);
   });
+}
+
+function startEditNote(id) {
+  const note = document.querySelector(`li[data-id="${id}"] .note`);
+  editInPlace(id, note, (text) => window.api.setNote(id, text));
 }
 
 function startEditTags(id) {
@@ -604,6 +614,7 @@ window.api.onExit((id) => {
 });
 window.api.onListChanged(onStoreChanged);
 window.api.onRenameRequested(startRename);
+window.api.onEditNoteRequested(startEditNote);
 window.api.onEditTagsRequested(startEditTags);
 window.api.onSelectRequested(select);
 window.api.onRestartRequested((id) => {
@@ -686,6 +697,7 @@ $('toggle-settings').addEventListener('click', (e) => {
 $('new-session').addEventListener('click', () => {
   $('new-form').hidden = false;
   $('new-name').value = '';
+  $('new-note').value = '';
   $('new-cwd').value = store.defaultCwd;
   $('new-cwd').setCustomValidity('');
   $('new-name').focus();
@@ -705,7 +717,7 @@ $('cancel-new').addEventListener('click', () => {
 $('new-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const cwd = $('new-cwd').value.trim();
-  const id = await window.api.create({ name: $('new-name').value.trim(), cwd });
+  const id = await window.api.create({ name: $('new-name').value.trim(), cwd, note: $('new-note').value.trim() });
   if (!id) {
     $('new-cwd').setCustomValidity(`Ordner nicht gefunden: ${cwd}`);
     $('new-cwd').reportValidity();
