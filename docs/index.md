@@ -35,6 +35,7 @@ Node.js-Version laut `.nvmrc`: 22.
 | Aktion | So geht's |
 |---|---|
 | Neue Session | «Neue Session», Arbeitsverzeichnis wählen, «Starten». Existiert der Ordner nicht, bleibt das Formular offen und es entsteht keine Session. Ohne Namen heisst die Session zuerst wie ihr Ordner und danach wie die ersten 40 Zeichen des ersten Prompts |
+| Session aus einem Link | Statt eines Namens einen `http`/`https`-Link einfügen, etwa zu einem Ticket oder Pull Request. Die Session heisst sofort nach dem Link: `ABC-123` bei einem Issue-Key, `repo#38` bei Pull Requests, Issues und Merge Requests, sonst Host und letztes Pfadsegment. Projekt-Key oder Repo werden zum Tag. Bei einem Repo-Link schlägt die App als Arbeitsverzeichnis einen Ordner mit dem Namen des Repos neben oder unter einem bisher genutzten Ordner vor, solange dort noch der Standardordner steht. Im Hintergrund fragt die App `claude -p` nach dem Seitentitel und benennt die Session danach um, wenn sie bis dahin niemand umbenannt hat. Den Titel einer privaten Seite bekommt der Aufruf nur, wenn Claude Code dort Zugang hat, etwa über einen MCP-Server des Dienstes mit Lese-Tools. Liefert der Aufruf keinen Titel, bleibt der Name aus dem Link. Der Link bleibt an der Session, «Link öffnen» im Kontextmenü öffnet ihn |
 | Einstellungen | Zahnrad unten rechts in der Seitenleiste klappt sie auf und wieder zu. Alle Einstellungen bleiben über Neustarts der App erhalten |
 | Standardpfad | Feld in den Einstellungen; gilt als Vorgabe für neue Sessions |
 | Augenschonendes Terminal | Checkbox in den Einstellungen. Das Terminal zeigt dann hellgraue Schrift auf dunkelgrauem Grund statt Weiss auf Schwarz und hat mehr Zeilenabstand. Gilt sofort für alle Sessions. Farben, die Claude Code selbst setzt, bleiben unverändert |
@@ -77,7 +78,7 @@ Offene Freigaben aller Sessions sammelt der rot umrandete Block «Freigaben» ü
 
 Der Fenstertitel zeigt die Zahl der offenen Freigaben und der wartenden Sessions, etwa «(1 Freigabe · 2 neu)», und liegt das Fenster im Hintergrund, blinkt der Taskleisten-Knopf, wenn eine Session hinzukommt. Ein roter Zähler am App-Icon in der Taskleiste zeigt die Summe beider Zahlen. Unter Linux erscheint er nur, wenn die Desktop-Umgebung Zähler am Icon unterstützt.
 
-Das Kontextmenü (Rechtsklick auf einen Eintrag) bietet: Umbenennen, Tags bearbeiten, Resume-Befehl kopieren, Ordner öffnen, Neu starten, Session beenden, Arbeitsverzeichnis ändern, Als neue Session forken, Veraltete Sessions neu starten, Archivieren/Wiederherstellen und Endgültig entfernen. Das Archiv zeigt die zuletzt archivierte Session zuoberst. Vor dieser Sortierung archivierte Sessions reihen sich nach ihrer letzten Aktivität ein. «Entfernen» löscht nur den Listeneintrag; das Transcript von Claude Code bleibt erhalten und ist mit `claude --resume <id>` weiter erreichbar.
+Das Kontextmenü (Rechtsklick auf einen Eintrag) bietet: Umbenennen, Tags bearbeiten, Resume-Befehl kopieren, Ordner öffnen, Link öffnen (nur bei Sessions aus einem Link), Neu starten, Session beenden, Arbeitsverzeichnis ändern, Als neue Session forken, Veraltete Sessions neu starten, Archivieren/Wiederherstellen und Endgültig entfernen. Das Archiv zeigt die zuletzt archivierte Session zuoberst. Vor dieser Sortierung archivierte Sessions reihen sich nach ihrer letzten Aktivität ein. «Entfernen» löscht nur den Listeneintrag; das Transcript von Claude Code bleibt erhalten und ist mit `claude --resume <id>` weiter erreichbar.
 
 Löscht man eine Session ausserhalb der App, etwa in Claude Desktop, verschwindet ihr Transcript. Die App entfernt solche Einträge selbst, beim Start und danach alle 4 Stunden, aus der Liste und aus dem Archiv. Ausgenommen sind laufende Sessions und solche, die noch keinen Prompt bekommen haben, denn Claude Code legt das Transcript erst mit dem ersten Prompt an. Fehlt der Ordner `~/.claude/projects` ganz, entfernt die App nichts.
 
@@ -85,7 +86,7 @@ Löscht man eine Session ausserhalb der App, etwa in Claude Desktop, verschwinde
 
 | Datei | Inhalt | Zugriff |
 |---|---|---|
-| `%APPDATA%\claude-sessions\sessions.json` (Linux: `~/.config/claude-sessions/`) | Name, Arbeitsverzeichnis, Session-ID, Zeitstempel, Archiv-Flag und -Zeitpunkt, zusätzliche `claude`-Argumente und noch nicht ausgeführte Vorbereitungsbefehle pro Session | lesen, schreiben |
+| `%APPDATA%\claude-sessions\sessions.json` (Linux: `~/.config/claude-sessions/`) | Name, Arbeitsverzeichnis, Session-ID, Link, Zeitstempel, Archiv-Flag und -Zeitpunkt, zusätzliche `claude`-Argumente und noch nicht ausgeführte Vorbereitungsbefehle pro Session | lesen, schreiben |
 | `~/.claude/projects/*/<id>.jsonl` | Transcripts von Claude Code | nur Existenzprüfung, kein Inhalt |
 | `~/.claude/history.jsonl` | Prompt-Verlauf von Claude Code | lesen bei Alt+Pfeil, gefiltert auf die eigene Session |
 

@@ -17,6 +17,7 @@ contextBridge.exposeInMainWorld('api', {
   openImage: (id, imageNumber) => ipcRenderer.send('open-image', id, imageNumber),
   findFile: (id, candidates) => ipcRenderer.invoke('find-file', id, candidates),
   pickFolder: (startPath) => ipcRenderer.invoke('pick-folder', startPath),
+  suggestCwd: (link) => ipcRenderer.invoke('suggest-cwd', link),
   updateTools: () => ipcRenderer.invoke('update-tools'),
   appUpdate: () => ipcRenderer.invoke('app-update'),
   checkAppUpdate: () => ipcRenderer.send('check-app-update'),
