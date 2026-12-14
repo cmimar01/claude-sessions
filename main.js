@@ -33,8 +33,12 @@ const pendingPermissions = new Map();
 const execFileAsync = promisify(execFile);
 const toolCommandTimeoutMs = 5 * 60 * 1000;
 const cliLabel = 'Claude Code';
-const loadedToolsGeneration = new Map();
-let toolsGeneration = 0;
+const claudeHome = path.join(os.homedir(), '.claude');
+const installedPluginsPath = path.join(claudeHome, 'plugins', 'installed_plugins.json');
+const sessionStartPaths = ['CLAUDE.md', 'rules', 'memory'].map((name) => path.join(claudeHome, name));
+const TOOLS_STATE_CHECK_INTERVAL_MS = 10 * 1000;
+const loadedToolsState = new Map();
+let currentToolsState = '';
 const restartAfterReply = new Set();
 let hookUrlBase;
 let store;
@@ -346,14 +350,53 @@ function attach(id, cols, rows) {
     sendOutdated();
     send('pty-exit', id);
   });
-  loadedToolsGeneration.set(id, toolsGeneration);
+  refreshToolsState();
+  loadedToolsState.set(id, currentToolsState);
   sendOutdated();
 }
 
-const outdatedIds = () => [...ptys.keys()].filter((id) => loadedToolsGeneration.get(id) < toolsGeneration);
+const outdatedIds = () => [...ptys.keys()].filter((id) => loadedToolsState.get(id) !== currentToolsState);
 
 function sendOutdated() {
   send('outdated-changed', outdatedIds());
+}
+
+function newestChangeMs(entryPath) {
+  const stat = fs.statSync(entryPath, { throwIfNoEntry: false });
+  if (!stat?.isDirectory()) return stat?.mtimeMs ?? 0;
+  const childChanges = fs
+    .readdirSync(entryPath, { recursive: true })
+    .map((name) => fs.statSync(path.join(entryPath, name), { throwIfNoEntry: false })?.mtimeMs ?? 0);
+  return Math.max(stat.mtimeMs, ...childChanges);
+}
+
+function installedPluginVersions() {
+  if (!fs.existsSync(installedPluginsPath)) return [];
+  const { plugins } = JSON.parse(fs.readFileSync(installedPluginsPath, 'utf8'));
+  return Object.entries(plugins).map(([id, installs]) => [id, installs.map((install) => install.version)]);
+}
+
+function readToolsState() {
+  return JSON.stringify({
+    cli: path.isAbsolute(claudeExecutable) ? newestChangeMs(claudeExecutable) : null,
+    plugins: installedPluginVersions(),
+    sessionStartFiles: sessionStartPaths.map(newestChangeMs),
+  });
+}
+
+// installed_plugins.json can be read while Claude Code is still writing it; the next check reads it whole.
+function refreshToolsState() {
+  try {
+    currentToolsState = readToolsState();
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+  }
+}
+
+function sendOutdatedIfToolsChanged() {
+  const previousState = currentToolsState;
+  refreshToolsState();
+  if (currentToolsState !== previousState) sendOutdated();
 }
 
 class VersionsUnreadableError extends Error {}
@@ -414,10 +457,7 @@ async function updateTools() {
     if (!result.ok) failures.push(`${label}: ${result.output}`);
   }
   const changes = versionChanges(before, await installedVersions());
-  if (changes.length) {
-    toolsGeneration++;
-    sendOutdated();
-  }
+  sendOutdatedIfToolsChanged();
   const outdatedCount = outdatedIds().length;
   const detail = [
     ...(changes.length ? ['Aktualisiert:', ...changes] : ['Alles war schon aktuell.']),
@@ -876,6 +916,8 @@ app.whenReady().then(async () => {
   removeOrphanedSessions();
   setInterval(removeOrphanedSessions, ORPHAN_CHECK_INTERVAL_MS);
   removeOldPastedImages();
+  refreshToolsState();
+  setInterval(sendOutdatedIfToolsChanged, TOOLS_STATE_CHECK_INTERVAL_MS);
 });
 
 app.on('before-quit', () => ptys.forEach((proc) => proc.kill()));
