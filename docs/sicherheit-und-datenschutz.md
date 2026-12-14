@@ -46,7 +46,7 @@ Die App enthält keine Telemetrie und lädt keine Skripte oder Styles aus dem Ne
 
 **Firmenrichtlinien.** Ob nicht signierte Software aus einem privaten Konto auf Firmengeräten zulässig ist, entscheidet die interne IT, nicht diese Prüfung.
 
-**Lokale Klartextdateien.** `sessions.json` enthält Session-Namen und Pfade im Klartext. Wer Namen mit Kunden- oder Personenbezug vergibt, legt diese Information unverschlüsselt im Benutzerprofil ab, wie es Claude Code mit seinen Transcripts ohnehin tut. Bleibt das Namensfeld leer, übernimmt die App die ersten 40 Zeichen des ersten Prompts als Namen; damit steht auch dieser Prompt-Anfang in `sessions.json`.
+**Lokale Klartextdateien.** `sessions.json` enthält Session-Namen, Notizen und Pfade im Klartext. Wer Namen oder Notizen mit Kunden- oder Personenbezug vergibt, legt diese Information unverschlüsselt im Benutzerprofil ab, wie es Claude Code mit seinen Transcripts ohnehin tut. Bleibt das Namensfeld leer, übernimmt die App die ersten 40 Zeichen des ersten Prompts als Namen; damit steht auch dieser Prompt-Anfang in `sessions.json`.
 
 **Entfernen heisst nicht Löschen.** «Endgültig entfernen» löscht nur den Listeneintrag. Transcript und Prompt-Verlauf in `~/.claude` bleiben bestehen und müssen bei Bedarf dort gelöscht werden.
 
