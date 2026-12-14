@@ -149,7 +149,7 @@ function listItem(session) {
   if (state) li.classList.add(state);
   const isOutdated = outdatedIds.has(session.id);
   li.classList.toggle('outdated', isOutdated);
-  const outdatedNote = isOutdated ? '\nAlter Stand von Claude Code oder Plugins, "Neu starten" lädt den neuen' : '';
+  const outdatedNote = isOutdated ? '\nAlter Stand von Claude Code, Plugins, Rules oder Memories, "Neu starten" lädt den neuen' : '';
   const status = session.archived ? '' : `\n${STATE_LABELS[state ?? 'stopped']}${outdatedNote}`;
   const noteLine = session.note ? `\n${session.note}` : '';
   li.title = `${session.name}${noteLine}${status}\n${session.cwd}`;
