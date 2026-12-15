@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, Menu, Notification, clipboard, shell, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, Menu, Notification, clipboard, shell, nativeImage, powerSaveBlocker } = require('electron');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -29,6 +29,7 @@ const linkTitleTimeoutMs = 2 * 60 * 1000;
 const linkTitleSchema = JSON.stringify({ type: 'object', properties: { title: { type: 'string' } }, required: ['title'] });
 const ptys = new Map();
 const busyIds = new Set();
+let standbyBlockerId = null;
 const pendingPermissions = new Map();
 const execFileAsync = promisify(execFile);
 const toolCommandTimeoutMs = 5 * 60 * 1000;
@@ -137,7 +138,20 @@ function setBusy(id, busy) {
   if (busy === busyIds.has(id)) return;
   if (busy) busyIds.add(id);
   else busyIds.delete(id);
+  updateStandbyBlocker();
   send('busy-changed', [...busyIds]);
+}
+
+function updateStandbyBlocker() {
+  const isWorking = busyIds.size > 0;
+  const isBlocking = standbyBlockerId !== null;
+  if (isWorking === isBlocking) return;
+  if (isWorking) {
+    standbyBlockerId = powerSaveBlocker.start('prevent-app-suspension');
+  } else {
+    powerSaveBlocker.stop(standbyBlockerId);
+    standbyBlockerId = null;
+  }
 }
 
 function sendPermissions() {

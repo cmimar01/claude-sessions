@@ -71,6 +71,8 @@ Die Liste ist nach der letzten eigenen Nachricht sortiert, ein Statuswechsel ver
 | grüner Punkt, gedämpft | Läuft | Prozess läuft, wartet auf Eingabe, bereits gesehen |
 | kein Symbol | Nicht gestartet | Kein Prozess |
 
+Solange mindestens eine Session arbeitet (gelber Punkt), fordert die App beim System an, bei Inaktivität nicht in den Standby zu gehen. Der Bildschirm darf ausgehen. Bei einer offenen Freigabe gilt die Anforderung nicht. Auf Geräten mit Modern Standby (S0) schützt Windows damit nur die App selbst, nicht sicher die `claude`-Prozesse. Dort muss in den Energieeinstellungen der Standby bei Inaktivität auf «Nie» stehen. Zuklappen, Ein/Aus-Taste und «Energie sparen» im Startmenü kann die App nicht verhindern.
+
 Ein blaues ↻ hinter dem Namen heisst: Seit dem Start der Session hat sich Claude Code, ein installiertes Plugin oder etwas in `~/.claude/CLAUDE.md`, `~/.claude/rules` oder `~/.claude/memory` geändert. Die App prüft das alle 10 Sekunden, egal ob die Änderung vom Knopf, von `claude plugin update` im Terminal oder von einer anderen Session kommt. Schreibt eine Session selbst eine Memory, bekommt auch sie das ↻.
 
 «Wartet auf dich» erlischt, sobald die Session geöffnet wird. «Braucht Freigabe» bleibt dagegen stehen, bis die Freigabe beantwortet ist: Claude führt das Werkzeug aus, du schickst einen Prompt, brichst mit Esc ab, oder Claude beendet die Antwort.
