@@ -812,7 +812,9 @@ ipcMain.on('resize', (_e, id, cols, rows) => ptys.get(id)?.resize(cols, rows));
 
 function resolveTerminalPath(cwd, candidate) {
   const [, file] = candidate.match(/^(.*?)(?::\d+(?::\d+)?)?$/);
-  const expanded = file.replace(/^~(?=[\\/])/, os.homedir());
+  const expanded = file
+    .replace(/^~(?=[\\/])/, () => os.homedir())
+    .replace(/^%([^%]+)%(?=[\\/])/, (reference, name) => process.env[name] ?? reference);
   return { file: path.resolve(cwd, expanded) };
 }
 

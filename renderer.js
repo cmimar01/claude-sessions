@@ -393,7 +393,7 @@ function insertNewline(id) {
   if (running.has(id)) window.api.write(id, '\n');
 }
 
-const absolutePathStart = /[A-Za-z]:[\\/]|~[\\/]/g;
+const absolutePathStart = /[A-Za-z]:[\\/]|~[\\/]|%[^%\s\\/]+%[\\/]/g;
 const tokenBoundary = /[\s"'`<>|()\[\]]/;
 const trailingPunctuation = /[.,;:!?'"`)\]>]+$/;
 const maxPathEndsPerStart = 8;
