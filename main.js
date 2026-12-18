@@ -450,10 +450,12 @@ function versionChanges(before, after) {
 
 async function updateToolsReportingUnreadableVersions() {
   try {
-    await updateTools();
+    return await updateTools();
   } catch (error) {
     if (!(error instanceof VersionsUnreadableError)) throw error;
-    await dialog.showMessageBox(win, { type: 'error', message: 'Versionen nicht lesbar', detail: error.message });
+    return { error: `Versionen nicht lesbar: ${error.message}` };
+  } finally {
+    if (!win.isFocused()) win.flashFrame(true);
   }
 }
 
@@ -466,34 +468,14 @@ async function updateTools() {
     ...pluginIds.map((pluginId) => [pluginId, ['plugin', 'update', pluginId]]),
   ];
   const failures = [];
-  for (const [label, args] of steps) {
+  for (const [index, [label, args]] of steps.entries()) {
+    send('update-tools-progress', `${index + 1}/${steps.length} ${label}`);
     const result = await runClaude(args);
     if (!result.ok) failures.push(`${label}: ${result.output}`);
   }
   const changes = versionChanges(before, await installedVersions());
   sendOutdatedIfToolsChanged();
-  const outdatedCount = outdatedIds().length;
-  const detail = [
-    ...(changes.length ? ['Aktualisiert:', ...changes] : ['Alles war schon aktuell.']),
-    ...(outdatedCount
-      ? [
-          '',
-          `${outdatedCount} laufende Sessions haben den alten Stand.`,
-          'Wartende starten sofort neu, arbeitende und solche mit offener Freigabe, sobald Claude die Antwort beendet hat.',
-        ]
-      : []),
-    ...(failures.length ? ['', 'Fehlgeschlagen:', ...failures] : []),
-  ].join('\n');
-  const { response } = await dialog.showMessageBox(win, {
-    type: failures.length ? 'warning' : 'info',
-    buttons: outdatedCount ? ['Alle neu starten', 'Später'] : ['OK'],
-    defaultId: 0,
-    cancelId: outdatedCount ? 1 : 0,
-    message: 'Claude Code und Plugins aktualisiert',
-    detail,
-  });
-  const restartConfirmed = outdatedCount > 0 && response === 0;
-  if (restartConfirmed) restartOutdated();
+  return { changes, failures, outdatedCount: outdatedIds().length };
 }
 
 function restartOutdated() {
@@ -785,6 +767,7 @@ ipcMain.handle('pick-folder', async (_e, startPath) => {
   return result.canceled ? null : result.filePaths[0];
 });
 ipcMain.handle('update-tools', () => updateToolsReportingUnreadableVersions());
+ipcMain.on('restart-outdated', () => restartOutdated());
 ipcMain.handle('app-update', () => appUpdate);
 ipcMain.on('check-app-update', checkForUpdatesOnRequest);
 ipcMain.on('install-app-update', installAppUpdate);

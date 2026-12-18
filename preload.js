@@ -20,6 +20,8 @@ contextBridge.exposeInMainWorld('api', {
   pickFolder: (startPath) => ipcRenderer.invoke('pick-folder', startPath),
   suggestCwd: (link) => ipcRenderer.invoke('suggest-cwd', link),
   updateTools: () => ipcRenderer.invoke('update-tools'),
+  restartOutdated: () => ipcRenderer.send('restart-outdated'),
+  onUpdateToolsProgress: (callback) => ipcRenderer.on('update-tools-progress', (_e, text) => callback(text)),
   appUpdate: () => ipcRenderer.invoke('app-update'),
   checkAppUpdate: () => ipcRenderer.send('check-app-update'),
   installAppUpdate: () => ipcRenderer.send('install-app-update'),
