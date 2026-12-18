@@ -651,17 +651,55 @@ $('pick-default').addEventListener('click', async () => {
 
 $('launch-selection').addEventListener('click', launchSelection);
 
+function showUpdateResult(title, lines, outdatedCount = 0) {
+  $('update-result-title').textContent = title;
+  $('update-result-detail').textContent = lines.join('\n');
+  $('update-result-buttons').hidden = false;
+  $('restart-outdated').hidden = !outdatedCount;
+  $('close-update-result').textContent = outdatedCount ? 'Später' : 'Schliessen';
+  $('update-result').hidden = false;
+}
+
+function updateResultLines({ changes, failures, outdatedCount }) {
+  return [
+    ...(changes.length ? ['Aktualisiert:', ...changes] : ['Alles war schon aktuell.']),
+    ...(outdatedCount
+      ? [
+          '',
+          `${outdatedCount} laufende Sessions haben den alten Stand.`,
+          'Wartende starten sofort neu, arbeitende und solche mit offener Freigabe, sobald Claude die Antwort beendet hat.',
+        ]
+      : []),
+    ...(failures.length ? ['', 'Fehlgeschlagen:', ...failures] : []),
+  ];
+}
+
+window.api.onUpdateToolsProgress((text) => {
+  $('update-result-detail').textContent = text;
+});
+
 $('update-tools').addEventListener('click', async (e) => {
   const button = e.currentTarget;
-  const label = button.textContent;
   button.disabled = true;
-  button.textContent = 'Aktualisiere…';
+  $('update-result-title').textContent = 'Aktualisiere…';
+  $('update-result-detail').textContent = 'Versionen lesen';
+  $('update-result-buttons').hidden = true;
+  $('update-result').hidden = false;
   try {
-    await window.api.updateTools();
+    const result = await window.api.updateTools();
+    if (result.error) showUpdateResult('Aktualisierung fehlgeschlagen', [result.error]);
+    else showUpdateResult('Claude Code und Plugins aktualisiert', updateResultLines(result), result.outdatedCount);
   } finally {
     button.disabled = false;
-    button.textContent = label;
   }
+});
+
+$('restart-outdated').addEventListener('click', () => {
+  window.api.restartOutdated();
+  $('update-result').hidden = true;
+});
+$('close-update-result').addEventListener('click', () => {
+  $('update-result').hidden = true;
 });
 
 const appUpdateLabels = {
