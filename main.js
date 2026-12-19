@@ -4,7 +4,7 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const http = require('http');
-const { execFile } = require('child_process');
+const { execFile, execFileSync } = require('child_process');
 const { promisify } = require('util');
 const pty = require('node-pty');
 const { autoUpdater } = require('electron-updater');
@@ -36,10 +36,12 @@ const toolCommandTimeoutMs = 5 * 60 * 1000;
 const cliLabel = 'Claude Code';
 const claudeHome = path.join(os.homedir(), '.claude');
 const installedPluginsPath = path.join(claudeHome, 'plugins', 'installed_plugins.json');
-const sessionStartPaths = ['CLAUDE.md', 'rules', 'memory'].map((name) => path.join(claudeHome, name));
 const TOOLS_STATE_CHECK_INTERVAL_MS = 10 * 1000;
+const projectDirNameMaxLength = 200;
 const loadedToolsState = new Map();
-let currentToolsState = '';
+let currentToolsState = { cli: null, plugins: [] };
+const contentHashes = new Map();
+let sentOutdatedIds = '';
 const restartAfterReply = new Set();
 let hookUrlBase;
 let store;
@@ -365,37 +367,125 @@ function attach(id, cols, rows) {
     send('pty-exit', id);
   });
   refreshToolsState();
-  loadedToolsState.set(id, currentToolsState);
+  const loaded = { cwd: session.cwd, startFiles: sessionStartFiles(session.cwd) };
+  loadedToolsState.set(id, { ...loaded, state: toolsStateFor(loaded) });
   sendOutdated();
 }
 
-const outdatedIds = () => [...ptys.keys()].filter((id) => loadedToolsState.get(id) !== currentToolsState);
+const outdatedIds = () =>
+  [...ptys.keys()].filter((id) => {
+    const loaded = loadedToolsState.get(id);
+    return loaded !== undefined && loaded.state !== toolsStateFor(loaded);
+  });
 
 function sendOutdated() {
-  send('outdated-changed', outdatedIds());
+  const ids = outdatedIds();
+  sentOutdatedIds = ids.join();
+  send('outdated-changed', ids);
 }
 
-function newestChangeMs(entryPath) {
+function memoryProjectRoot(cwd) {
+  try {
+    const gitCommonDir = execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], {
+      cwd,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      windowsHide: true,
+    });
+    return path.dirname(gitCommonDir.trim());
+  } catch (error) {
+    const gitUnavailableOrNoRepo = typeof error.status === 'number' || error.code === 'ENOENT';
+    if (!gitUnavailableOrNoRepo) throw error;
+    return cwd;
+  }
+}
+
+function ancestorsOf(dir) {
+  const parent = path.dirname(dir);
+  return parent === dir ? [dir] : [dir, ...ancestorsOf(parent)];
+}
+
+function sessionStartFiles(cwd) {
+  const projectFiles = ['CLAUDE.md', 'CLAUDE.local.md', path.join('.claude', 'CLAUDE.md'), path.join('.claude', 'rules')];
+  return [
+    path.join(claudeHome, 'CLAUDE.md'),
+    path.join(claudeHome, 'rules'),
+    ...ancestorsOf(cwd).flatMap((dir) => projectFiles.map((name) => path.join(dir, name))),
+    path.join(claudeProjectsDir, projectDirName(memoryProjectRoot(cwd)), 'memory', 'MEMORY.md'),
+  ];
+}
+
+function projectDirName(projectRoot) {
+  const sanitized = projectRoot.replace(/[^a-zA-Z0-9]/g, '-');
+  if (sanitized.length <= projectDirNameMaxLength) return sanitized;
+  const truncatedPrefix = `${sanitized.slice(0, projectDirNameMaxLength)}-`;
+  const candidates = fs.existsSync(claudeProjectsDir) ? fs.readdirSync(claudeProjectsDir) : [];
+  const matches = candidates.filter((name) => name.startsWith(truncatedPrefix));
+  return matches.length === 1 ? matches[0] : sanitized;
+}
+
+function contentHash(file, mtimeMs) {
+  const cached = contentHashes.get(file);
+  if (cached?.mtimeMs === mtimeMs) return cached.hash;
+  const hash = crypto.createHash('sha1').update(fs.readFileSync(file)).digest('hex');
+  contentHashes.set(file, { mtimeMs, hash });
+  return hash;
+}
+
+function contentHashUnlessDeleted(file, mtimeMs) {
+  try {
+    return contentHash(file, mtimeMs);
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    return null;
+  }
+}
+
+function contentFingerprint(entryPath) {
   const stat = fs.statSync(entryPath, { throwIfNoEntry: false });
-  if (!stat?.isDirectory()) return stat?.mtimeMs ?? 0;
-  const childChanges = fs
-    .readdirSync(entryPath, { recursive: true })
-    .map((name) => fs.statSync(path.join(entryPath, name), { throwIfNoEntry: false })?.mtimeMs ?? 0);
-  return Math.max(stat.mtimeMs, ...childChanges);
+  if (!stat) return null;
+  if (!stat.isDirectory()) return contentHashUnlessDeleted(entryPath, stat.mtimeMs);
+  return fs
+    .readdirSync(entryPath, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => path.join(entry.parentPath, entry.name))
+    .sort()
+    .map((file) => [path.relative(entryPath, file), contentFingerprint(file)]);
 }
 
-function installedPluginVersions() {
+function cliChangeMs() {
+  if (!path.isAbsolute(claudeExecutable)) return null;
+  return fs.statSync(claudeExecutable, { throwIfNoEntry: false })?.mtimeMs ?? 0;
+}
+
+function installedPlugins() {
   if (!fs.existsSync(installedPluginsPath)) return [];
   const { plugins } = JSON.parse(fs.readFileSync(installedPluginsPath, 'utf8'));
-  return Object.entries(plugins).map(([id, installs]) => [id, installs.map((install) => install.version)]);
+  return Object.entries(plugins).map(([id, installs]) => [
+    id,
+    installs.map(({ projectPath, version }) => ({ projectPath, version })),
+  ]);
+}
+
+function isSameOrInside(dir, parent) {
+  const relative = path.relative(parent, dir);
+  return !relative.startsWith('..') && !path.isAbsolute(relative);
+}
+
+function toolsStateFor({ cwd, startFiles }) {
+  const appliesToSession = (install) => !install.projectPath || isSameOrInside(cwd, install.projectPath);
+  const plugins = currentToolsState.plugins.map(([id, installs]) => [
+    id,
+    installs.filter(appliesToSession).map((install) => install.version),
+  ]);
+  return JSON.stringify({ ...currentToolsState, plugins, startFiles: startFiles.map(contentFingerprint) });
 }
 
 function readToolsState() {
-  return JSON.stringify({
-    cli: path.isAbsolute(claudeExecutable) ? newestChangeMs(claudeExecutable) : null,
-    plugins: installedPluginVersions(),
-    sessionStartFiles: sessionStartPaths.map(newestChangeMs),
-  });
+  return {
+    cli: cliChangeMs(),
+    plugins: installedPlugins(),
+  };
 }
 
 // installed_plugins.json can be read while Claude Code is still writing it; the next check reads it whole.
@@ -407,10 +497,9 @@ function refreshToolsState() {
   }
 }
 
-function sendOutdatedIfToolsChanged() {
-  const previousState = currentToolsState;
+function sendOutdatedIfChanged() {
   refreshToolsState();
-  if (currentToolsState !== previousState) sendOutdated();
+  if (outdatedIds().join() !== sentOutdatedIds) sendOutdated();
 }
 
 class VersionsUnreadableError extends Error {}
@@ -474,7 +563,7 @@ async function updateTools() {
     if (!result.ok) failures.push(`${label}: ${result.output}`);
   }
   const changes = versionChanges(before, await installedVersions());
-  sendOutdatedIfToolsChanged();
+  sendOutdatedIfChanged();
   return { changes, failures, outdatedCount: outdatedIds().length };
 }
 
@@ -916,7 +1005,7 @@ app.whenReady().then(async () => {
   setInterval(removeOrphanedSessions, ORPHAN_CHECK_INTERVAL_MS);
   removeOldPastedImages();
   refreshToolsState();
-  setInterval(sendOutdatedIfToolsChanged, TOOLS_STATE_CHECK_INTERVAL_MS);
+  setInterval(sendOutdatedIfChanged, TOOLS_STATE_CHECK_INTERVAL_MS);
 });
 
 app.on('before-quit', () => ptys.forEach((proc) => proc.kill()));
