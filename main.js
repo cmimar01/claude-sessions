@@ -280,6 +280,13 @@ function suggestCwd(link) {
     .find((dir) => path.basename(dir).toLowerCase() === repo.toLowerCase() && isDirectory(dir));
 }
 
+function linkContext(session) {
+  if (!session.link) return undefined;
+  return JSON.stringify({
+    hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: `Diese Session gehört zu ${session.link}` },
+  });
+}
+
 function handleHookEvent(entryId, body) {
   const session = findSession(entryId);
   if (!session) return;
@@ -292,13 +299,16 @@ function handleHookEvent(entryId, body) {
     return;
   }
   switch (event.hook_event_name) {
-    case 'SessionStart':
+    case 'SessionStart': {
       setBusy(entryId, false);
       clearPendingPermission(entryId);
-      if (!event.session_id || event.session_id === session.claudeSessionId) return;
-      session.claudeSessionId = event.session_id;
-      saveStore();
-      return;
+      const isNewClaudeSession = event.session_id && event.session_id !== session.claudeSessionId;
+      if (isNewClaudeSession) {
+        session.claudeSessionId = event.session_id;
+        saveStore();
+      }
+      return linkContext(session);
+    }
     case 'UserPromptSubmit':
       session.lastPromptAt = new Date().toISOString();
       applyNameFromPrompt(session, event.prompt);
@@ -335,8 +345,12 @@ function startHookServer() {
     let body = '';
     req.on('data', (chunk) => (body += chunk));
     req.on('end', () => {
-      res.end();
-      if (req.url.startsWith(prefix)) handleHookEvent(req.url.slice(prefix.length), body);
+      let response;
+      try {
+        if (req.url.startsWith(prefix)) response = handleHookEvent(req.url.slice(prefix.length), body);
+      } finally {
+        res.end(response ?? '');
+      }
     });
   });
   return new Promise((resolve) =>
