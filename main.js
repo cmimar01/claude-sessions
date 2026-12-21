@@ -1,4 +1,16 @@
-const { app, BrowserWindow, ipcMain, dialog, Menu, Notification, clipboard, shell, nativeImage, powerSaveBlocker } = require('electron');
+const {
+  app,
+  BrowserWindow,
+  crashReporter,
+  ipcMain,
+  dialog,
+  Menu,
+  Notification,
+  clipboard,
+  shell,
+  nativeImage,
+  powerSaveBlocker,
+} = require('electron');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -13,6 +25,7 @@ const { isWebUrl, linkLabels } = require('./link');
 
 app.setPath('userData', path.join(app.getPath('appData'), 'claude-sessions'));
 const storePath = path.join(app.getPath('userData'), 'sessions.json');
+const crashLogPath = path.join(app.getPath('userData'), 'crash.log');
 const claudeProjectsDir = path.join(os.homedir(), '.claude', 'projects');
 const pastedImageDir = path.join(os.tmpdir(), 'claude-sessions');
 const pastedImageMaxAgeMs = 24 * 60 * 60 * 1000;
@@ -974,6 +987,21 @@ async function installAppUpdate() {
   }
   autoUpdater.quitAndInstall();
 }
+
+crashReporter.start({ uploadToServer: false });
+
+function logProcessEnd(text) {
+  fs.mkdirSync(path.dirname(crashLogPath), { recursive: true });
+  fs.appendFileSync(crashLogPath, `${new Date().toISOString()} ${text}\n`);
+}
+
+app.on('child-process-gone', (_e, details) =>
+  logProcessEnd(`${details.type}-Prozess beendet: ${details.reason}, Exit-Code ${details.exitCode} ${details.name ?? ''}`.trim()),
+);
+app.on('render-process-gone', (_e, _webContents, details) =>
+  logProcessEnd(`Renderer beendet: ${details.reason}, Exit-Code ${details.exitCode}`),
+);
+app.on('will-quit', () => logProcessEnd('Hauptprozess regulär beendet'));
 
 if (!app.requestSingleInstanceLock()) app.exit(0);
 

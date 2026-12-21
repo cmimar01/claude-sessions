@@ -90,6 +90,8 @@ Löscht man eine Session ausserhalb der App, etwa in Claude Desktop, verschwinde
 | Datei | Inhalt | Zugriff |
 |---|---|---|
 | `%APPDATA%\claude-sessions\sessions.json` (Linux: `~/.config/claude-sessions/`) | Name, Notiz, Arbeitsverzeichnis, Session-ID, Link, Zeitstempel, Archiv-Flag und -Zeitpunkt, zusätzliche `claude`-Argumente und noch nicht ausgeführte Vorbereitungsbefehle pro Session | lesen, schreiben |
+| `%APPDATA%\claude-sessions\crash.log` | Zeitpunkt, Grund und Exit-Code, wenn ein Prozess der App endet. Ein Absturz des Hauptprozesses hinterlässt hier keine Zeile, nur einen Dump | schreiben |
+| `%APPDATA%\claude-sessions\Crashpad\` | Minidumps bei Abstürzen. Sie enthalten Speicherinhalte der App und bleiben lokal | schreiben |
 | `~/.claude/projects/*/<id>.jsonl` | Transcripts von Claude Code | nur Existenzprüfung, kein Inhalt |
 | `~/.claude/history.jsonl` | Prompt-Verlauf von Claude Code | lesen bei Alt+Pfeil, gefiltert auf die eigene Session |
 

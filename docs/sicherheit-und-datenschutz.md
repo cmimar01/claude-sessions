@@ -15,6 +15,7 @@ Stand der Prüfung: Version 0.6.11 (Commit `2dc4782`), November 2026. Erste Prü
 | Terminal-Ein-/Ausgabe | lokaler `claude`-Prozess (Pseudo-Terminal) | Tastatureingaben, Ausgabe von Claude Code |
 | Hook-Ereignisse | `http://127.0.0.1:<zufälliger Port>/<zufälliges Token>/…` | JSON der Claude-Code-Hooks `SessionStart`, `UserPromptSubmit`, `PostToolUse`, `Stop`, `Notification` |
 | Sessionliste | `sessions.json` im App-Datenordner | Name, Pfad, Session-ID, Zeitstempel |
+| Absturzdaten | `crash.log` und `Crashpad\` im App-Datenordner | Grund und Exit-Code beendeter Prozesse; Minidumps mit Speicherinhalten der App, darunter Terminal-Ausgaben. Nichts wird hochgeladen |
 | Prompt-Verlauf | Lesen aus `~/.claude/history.jsonl` | nur Prompts der gewählten Session |
 | Zwischenablage | lokal | Schreiben beim Kopieren und bei OSC 52 aus dem Terminal; Lesen beim Einfügen und, wenn Claude Code die Maus übernommen hat, beim Loslassen der Maus, um «Als Session starten» anzubieten. Der Inhalt verlässt die App nur, wenn du ihn einfügst oder die Befehle bestätigst |
 | Eingefügte Bilder | Lesen aus dem Transcript in `~/.claude/projects`, Schreiben nach `<Temp>/claude-sessions` | nur auf Strg+Klick auf `[Image #N]`; das Bild liegt danach unverschlüsselt im Temp-Ordner, bis die App es beim nächsten Start nach einem Tag löscht |
