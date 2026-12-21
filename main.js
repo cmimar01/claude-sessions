@@ -270,16 +270,6 @@ function createLinkedSession(link, fields) {
   return id;
 }
 
-function suggestCwd(link) {
-  if (!isWebUrl(link)) return undefined;
-  const { repo } = linkLabels(link);
-  if (!repo) return undefined;
-  const knownDirs = [store.defaultCwd, ...store.sessions.map((session) => session.cwd)];
-  return knownDirs
-    .flatMap((dir) => [dir, path.join(dir, repo), path.join(path.dirname(dir), repo)])
-    .find((dir) => path.basename(dir).toLowerCase() === repo.toLowerCase() && isDirectory(dir));
-}
-
 function linkContext(session) {
   if (!session.link) return undefined;
   return JSON.stringify({
@@ -903,7 +893,6 @@ ipcMain.on('write-clipboard', (_e, text) => clipboard.writeText(text));
 ipcMain.on('open-external', (_e, url) => {
   if (isWebUrl(url)) shell.openExternal(url);
 });
-ipcMain.handle('suggest-cwd', (_e, link) => suggestCwd(link));
 ipcMain.on('open-file', (_e, id, candidates) => openFileFromTerminal(findSession(id).cwd, candidates));
 ipcMain.on('open-image', (_e, id, imageNumber) => openPastedImage(id, imageNumber));
 ipcMain.handle('find-file', (_e, id, candidates) => findExistingPath(findSession(id).cwd, candidates)?.candidate);

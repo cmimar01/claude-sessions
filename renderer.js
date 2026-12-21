@@ -748,10 +748,6 @@ $('pick-new').addEventListener('click', async () => {
   if (await pickInto($('new-cwd'))) $('new-cwd').setCustomValidity('');
 });
 $('new-cwd').addEventListener('input', () => $('new-cwd').setCustomValidity(''));
-$('new-name').addEventListener('input', async () => {
-  const suggestedCwd = await window.api.suggestCwd($('new-name').value.trim());
-  if (suggestedCwd && $('new-cwd').value === store.defaultCwd) $('new-cwd').value = suggestedCwd;
-});
 $('cancel-new').addEventListener('click', () => {
   $('new-cwd').setCustomValidity('');
   $('new-form').hidden = true;
