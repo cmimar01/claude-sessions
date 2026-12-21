@@ -5,7 +5,7 @@ function linkLabels(url) {
   const repoItem = pathname.match(/([^/]+)\/(?:-\/)?(?:pull|issues|merge_requests)\/(\d+)/);
   if (repoItem) {
     const [, repo, number] = repoItem;
-    return { name: `${repo}#${number}`, tag: repo, repo };
+    return { name: `${repo}#${number}`, tag: repo };
   }
   const issueKey = pathname.match(/\b([A-Z][A-Z0-9]+)-\d+\b/);
   if (issueKey) return { name: issueKey[0], tag: issueKey[1] };
