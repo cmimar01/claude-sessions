@@ -10,6 +10,7 @@
     "tui:demo": "node test/demo/index.js",
     "test": "node --test \"test/**/*.test.js\"",
     "test:gui": "node --test \"test/gui/*.gui.js\"",
+    "test:package": "node --test test/package/dist.package.js",
     "dist": "electron-builder --publish never"
   },
   "dependencies": {

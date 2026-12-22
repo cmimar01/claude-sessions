@@ -76,4 +76,4 @@ async function beforePack({ electronPlatformName, arch }) {
   await fetchNode({ platform: electronPlatformName, arch: Arch[arch] });
 }
 
-module.exports = { archives, beforePack, fetchNode, tarPath };
+module.exports = { archives, nodeVersion: version, beforePack, fetchNode, tarPath };

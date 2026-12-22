@@ -61,7 +61,8 @@ function linkPackagedApp(dir) {
   fs.writeFileSync(packageFile, JSON.stringify({ ...info, main: 'gui-test.js' }));
   fs.writeFileSync(path.join(appDir, 'gui-test.js'), `require(${JSON.stringify(wrapperPath)});\n`);
   const nodePath = path.join(dir, 'resources', 'node', isWindows ? 'node.exe' : 'node');
-  return { file: path.join(dir, isWindows ? 'Claude Sessions.exe' : 'claude-sessions'), args: [], appDir, node: [nodePath, ...nodeOptions] };
+  const file = path.join(dir, isWindows ? 'Claude Sessions.exe' : 'claude-sessions');
+  return { file, args: [], appDir, node: [nodePath, ...nodeOptions] };
 }
 
 // What the tests start: `file` with `args` is the app, `node` runs its backend.
@@ -360,6 +361,7 @@ function guiSetup(t, claudeFile, installed) {
     return fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : [];
   }
 
+  const backendProgram = () => backends().at(-1).file;
   const backendPids = () => backends().map(({ pid }) => pid);
 
   // The commands of wrapper.js show nothing more once the app has ended.
@@ -415,6 +417,7 @@ function guiSetup(t, claudeFile, installed) {
     claudeLog,
     claudePids,
     backendPids,
+    backendProgram,
     callsBeforeExit,
     start,
     startProcess,

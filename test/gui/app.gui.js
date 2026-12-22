@@ -65,6 +65,13 @@ describe('the app', { concurrency: 4 }, () => {
     assert.equal((await app.list()).length, 1);
   });
 
+  test('the packaged app runs its backend with its own Node.js', { skip: !packagedNode }, async (t) => {
+    const setup = setupOf(t);
+    const app = await setup.start();
+    await app.createSession('Eins', setup.workDir);
+    assert.equal(setup.backendProgram(), fs.realpathSync.native(installed.node[0]));
+  });
+
   test('sessions run on without the window and are there again with their screen', async (t) => {
     const setup = setupOf(t);
     const first = await setup.start();

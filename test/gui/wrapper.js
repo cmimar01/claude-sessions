@@ -149,7 +149,7 @@ const backendPath = path.join(root, 'backend', 'index.js');
 childProcess.spawn = (file, args, options) => {
   const usedArgs = args.map((arg) => (arg === backendPath && process.env.GUI_BACKEND) || arg);
   const child = spawn(file, usedArgs, options);
-  if (child.pid) fs.appendFileSync(path.join(process.env.GUI_REPORT_DIR, 'pids'), `${JSON.stringify({ pid: child.pid, at: Date.now() })}\n`);
+  if (child.pid) fs.appendFileSync(path.join(process.env.GUI_REPORT_DIR, 'pids'), `${JSON.stringify({ pid: child.pid, at: Date.now(), file })}\n`);
   return child;
 };
 
