@@ -20,16 +20,25 @@ function clusterWidth(text) {
   return Math.min(2, [...text].reduce((sum, char) => sum + codePointWidth(char), 0));
 }
 
+// Far more than the characters of so many cells need, except for heaps of accents.
+const mostUnits = (width) => Math.max(0, width) * 16 + 16;
+
 const printable = (text) => text.toWellFormed().replace(lineOrControl, ' ').replace(invisible, '');
 
-// The characters as a reader counts them, as { text, width }. None of them can control the terminal.
-function clustersOf(text) {
-  if (plainText.test(text)) return [...text].map((char) => ({ text: char, width: 1 }));
-  return [...segmenter.segment(printable(text))]
-    .map(({ segment }) => ({ text: segment, width: clusterWidth(segment) }))
-    .filter(({ width }) => width > 0);
+// The characters as a reader counts them, as { text, width }. None of them can control the terminal. One at a time, as
+// taking a long text apart is slow and mostly only its beginning is needed.
+function* eachCluster(text) {
+  if (plainText.test(text)) {
+    for (const char of text) yield { text: char, width: 1 };
+    return;
+  }
+  for (const { segment } of segmenter.segment(printable(text))) {
+    const width = clusterWidth(segment);
+    if (width > 0) yield { text: segment, width };
+  }
 }
 
+const clustersOf = (text) => [...eachCluster(text)];
 const totalWidth = (clusters) => clusters.reduce((sum, { width }) => sum + width, 0);
 const textOf = (clusters) => clusters.map(({ text }) => text).join('');
 const widthOf = (text) => totalWidth(clustersOf(text));
@@ -42,14 +51,21 @@ function fitting(clusters, width) {
 }
 
 function cut(text, width) {
-  const clusters = clustersOf(text);
-  if (totalWidth(clusters) <= width) return textOf(clusters);
+  const clusters = [];
+  let used = 0;
+  for (const cluster of eachCluster(text.slice(0, mostUnits(width)))) {
+    clusters.push(cluster);
+    used += cluster.width;
+    if (used > width) break;
+  }
+  if (used <= width && text.length <= mostUnits(width)) return textOf(clusters);
   return width < 1 ? '' : `${textOf(fitting(clusters, width - 1)).trimEnd()}…`;
 }
 
 function cutStart(text, width) {
-  const clusters = clustersOf(text);
-  if (totalWidth(clusters) <= width) return textOf(clusters);
+  const units = mostUnits(width);
+  const clusters = text.length > units ? clustersOf(text.slice(-units)).slice(1) : clustersOf(text);
+  if (text.length <= units && totalWidth(clusters) <= width) return textOf(clusters);
   return width < 1 ? '' : `…${textOf(fitting(clusters.reverse(), width - 1).reverse())}`;
 }
 
@@ -72,14 +88,22 @@ function brokenWord(word, width) {
   return parts;
 }
 
-function wrap(text, width) {
+function wrap(text, width, maxLines = Infinity) {
   const lines = [];
-  printable(text).split(/\s+/).filter(Boolean).forEach((word) => {
-    const joined = lines.length ? `${lines.at(-1)} ${word}` : word;
-    if (lines.length && widthOf(joined) <= width) lines[lines.length - 1] = joined;
-    else lines.push(...brokenWord(word, width));
-  });
-  return lines;
+  let used = 0;
+  const shown = maxLines === Infinity ? text : text.slice(0, mostUnits(width) * maxLines);
+  for (const word of printable(shown).split(/\s+/).filter(Boolean)) {
+    const wordWidth = widthOf(word);
+    if (lines.length && used + 1 + wordWidth <= width) {
+      lines[lines.length - 1] += ` ${word}`;
+      used += 1 + wordWidth;
+    } else {
+      if (lines.length >= maxLines) break;
+      lines.push(...brokenWord(word, width));
+      used = widthOf(lines.at(-1) ?? '');
+    }
+  }
+  return lines.slice(0, maxLines);
 }
 
 module.exports = { clustersOf, cut, cutPath, cutStart, widthOf, wrap };

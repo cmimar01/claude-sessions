@@ -89,6 +89,7 @@ const notice = {
   detail: 'Es hat sich unerwartet beendet, die Sessions ebenso. Enter setzt eine Session fort.',
   hint: 'Esc schliesst den Hinweis',
 };
+const claudeNotice = { ...notice, hint: 'F2 zur Liste, dort schliesst Esc' };
 
 // To store them anew after a wanted change: UPDATE_SCREENS=1 node --test test/tui-cockpit.test.js
 const screens = {
@@ -135,6 +136,13 @@ const screens = {
     }),
   ],
   'notice-120x32': [120, 32, modelOf(allEnded, {}, { notice })],
+  'notice-100x24': [100, 24, modelOf(allEnded, {}, { notice })],
+  'notice-claude-80x24': [80, 24, modelOf(allEnded, { focus: 'claude' }, { notice: claudeNotice })],
+  'notice-full-screen-120x32': [
+    120,
+    32,
+    modelOf(allEnded, { focus: 'claude', isFullScreen: true }, { notice: claudeNotice }),
+  ],
   'message-120x32': [120, 32, modelOf(samples, {}, { message: '«Umbenennen» kommt noch' })],
 };
 
@@ -244,4 +252,39 @@ test('the cursor stands behind what is being filtered for', () => {
   const { x, y } = cellAt(grid, '/ #ab');
   assert.deepEqual(grid.cursor, { x: x + 5, y });
   assert.equal(draw(120, 32, modelOf(samples, { filter: '#ab' })).cursor, null);
+});
+
+test('a notice is shown in every layout, and never without its hint', () => {
+  const long = { ...notice, detail: 'Es hat sich mehrmals hintereinander beendet. '.repeat(20) };
+  const views = [{}, { focus: 'claude' }, { focus: 'claude', isFullScreen: true }];
+  for (const [cols, rows] of [[120, 32], [100, 24], [99, 24], [80, 24], [60, 15], [200, 60]]) {
+    for (const view of views) {
+      const text = screen(cols, rows, modelOf(fivePermissions, view, { notice: long }));
+      const label = `${cols} x ${rows} ${JSON.stringify(view)}`;
+      assert.ok(text.includes('─ Hinweis ─') && text.includes(notice.hint), label);
+    }
+  }
+});
+
+test('the hint of Ctrl+C is visible during a question and in a window that is too small', () => {
+  const asked = modelOf(samples, {}, { question: { ...question, detail: '' }, message: 'Nochmals Strg+C' });
+  assert.match(screen(120, 32, asked), /Nochmals Strg\+C$/);
+  assert.match(screen(50, 10, asked), /Nochmals Strg\+C/);
+});
+
+test('a long text is cut before it is taken apart', (t) => {
+  const lengths = [];
+  const { segment } = Intl.Segmenter.prototype;
+  t.mock.method(Intl.Segmenter.prototype, 'segment', function (text) {
+    lengths.push(text.length);
+    return segment.call(this, text);
+  });
+  const text = 'Größe 日本 '.repeat(400);
+  const fields = { name: text, note: text, tags: [text], permission: { tool: 'Bash', summary: text } };
+  const entries = many.map((entry) => ({ ...entry, ...fields, state: 'permission' }));
+  draw(120, 32, modelOf(entries));
+  assert.ok(lengths.length > 0);
+  // The right panel may show some lines of it.
+  const total = lengths.reduce((sum, length) => sum + length, 0);
+  assert.ok(total < 120000, `${total} characters`);
 });

@@ -302,3 +302,25 @@ test('raw is what the console itself sends without the key mode, for the whole S
   const isKnownGap = (entry) => entry.raw === '' && entry.char === 0 && (wouldType(entry.expected) || isQuestionMark(entry));
   assert.deepEqual(differing.filter((entry) => !isKnownGap(entry)), []);
 });
+
+test('with the keys of Windows a held one is told from one that is pressed again', (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'] });
+  const events = [];
+  const reader = createKeyReader({ onInput: (event) => events.push(event), hasWin32Input: true });
+  const repeats = () => events.splice(0).map(({ isRepeat }) => Boolean(isRepeat));
+  const down = record(65, 30, 'a', true, 0);
+  const up = record(65, 30, 'a', false, 0);
+  reader.write(down);
+  t.mock.timers.tick(500);
+  reader.write(down + down);
+  assert.deepEqual(repeats(), [false, true, true]);
+  reader.write(up + down + up + press(66, 48, 'b', 0));
+  assert.deepEqual(repeats(), [false, false]);
+  // The end of a press can get lost with the focus.
+  reader.write(down);
+  t.mock.timers.tick(2000);
+  reader.write(down + up);
+  assert.deepEqual(repeats(), [false, false]);
+  reader.write(characters('aa'));
+  assert.deepEqual(repeats(), [false, false]);
+});

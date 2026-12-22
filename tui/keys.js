@@ -31,6 +31,9 @@ function overlap(value, searched) {
   return 0;
 }
 
+// Longer than the longest delay before Windows repeats a held key. A key whose end got lost is then a new one.
+const HELD_MS = 1200;
+
 // The console makes records of pasted characters too, but a control character has no key there and so no scan code.
 const isPressedCtrlC = ([vk, scan, code, isDown]) => vk === 67 && scan !== 0 && code === 3 && isDown === 1;
 
@@ -60,6 +63,7 @@ function describeMouse(raw) {
 // - `text` { text, raw }: everything typed that came together, so it can be several characters
 // - `paste` { text }, `focus` { focused }
 // - `mouse` { action, button, x, y, ctrl, alt, shift }: button 0 left, 1 middle, 2 right, null for the wheel
+// `isRepeat` is true for a text or key that comes from a key held down, as far as the terminal tells.
 // `raw` is what a terminal without extensions would have sent. `hasWin32Input` says that the terminal was asked for the
 // key mode of Windows. Then also pasted text can come as records.
 // A paste whose end is lost would swallow every key from then on. In that key mode Ctrl+C ends and drops it, as there it
@@ -73,7 +77,20 @@ function createKeyReader({ onInput, escapeMs = 50, pasteMs = 3000, hasWin32Input
   let timer = null;
   let pasteTimer = null;
 
-  const emitKey = (key) => key && onInput({ type: 'key', ...key });
+  // The keys that are down, by their number, with the time of their last record.
+  const heldSince = new Map();
+  let isRepeat = false;
+
+  const emit = (event) => onInput(isRepeat ? { ...event, isRepeat } : event);
+  const emitKey = (key) => key && emit({ type: 'key', ...key });
+
+  // Characters without a key of their own have the number 0.
+  function noteHeld([vk, , , isDown]) {
+    const isHeld = isDown === 1 && Date.now() - heldSince.get(vk) < HELD_MS;
+    if (isDown === 1 && vk !== 0) heldSince.set(vk, Date.now());
+    else heldSince.delete(vk);
+    return isHeld;
+  }
 
   function readPaste(value) {
     const all = paste.rest + value;
@@ -105,7 +122,7 @@ function createKeyReader({ onInput, escapeMs = 50, pasteMs = 3000, hasWin32Input
     if (typed) {
       const isCut = at + typed.length === value.length && isHighSurrogate(typed.at(-1));
       const whole = isCut ? typed.slice(0, -1) : typed;
-      if (whole) onInput({ type: 'text', text: whole, raw: whole });
+      if (whole) emit({ type: 'text', text: whole, raw: whole });
       return whole.length;
     }
     const pressed = matchAt(control, value, at);
@@ -157,14 +174,14 @@ function createKeyReader({ onInput, escapeMs = 50, pasteMs = 3000, hasWin32Input
       return;
     }
     paste = null;
+    const isHeld = noteHeld(numbers);
     const pressed = describeWindowsKey(numbers);
     if (!pressed) return;
-    if (pressed.chars) {
-      readCharacters(pressed.chars.repeat(times));
-      return;
-    }
-    readTypeable();
-    for (let i = 0; i < times; i++) emitKey(pressed.key);
+    if (!pressed.chars) readTypeable();
+    isRepeat = isHeld;
+    if (pressed.chars) readCharacters(pressed.chars.repeat(times));
+    else for (let i = 0; i < times; i++) emitKey(pressed.key);
+    isRepeat = false;
   }
 
   // Nothing more has come for a while, so it was typed.

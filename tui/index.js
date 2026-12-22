@@ -4,7 +4,7 @@ const { createSessionClient } = require('../client/session-client');
 const { drawCockpit } = require('./cockpit');
 const { createController } = require('./controller');
 const { createGrid, diff } = require('./grid');
-const { createTerminal } = require('./terminal');
+const { createTerminal, defaultKeyMode } = require('./terminal');
 
 const NO_TERMINAL = 'Die Terminal-Oberfläche von Claude Sessions läuft nur in einem Terminal.';
 const CRASHED = 'Die Terminal-Oberfläche hat sich wegen eines Fehlers beendet. Die Sessions laufen weiter.';
@@ -16,6 +16,8 @@ const DRAW_INTERVAL_MS = 16;
 // The ages in the list are in minutes.
 const AGE_INTERVAL_MS = 30000;
 const BELL = '\x07';
+// These terminals tell which key is held, so that two quick presses can both count.
+const KNOWN_REPEAT_MS = 300;
 const signalExitCode = (signal) => 128 + os.constants.signals[signal];
 
 function start() {
@@ -45,6 +47,7 @@ function start() {
     onChange: requestDraw,
     onBell: () => terminal.write(BELL),
     leave,
+    ...(defaultKeyMode() === 'win32' && { repeatMs: KNOWN_REPEAT_MS }),
   });
 
   // Every way out leads through here, except being killed, see start.js. The text is for the user.

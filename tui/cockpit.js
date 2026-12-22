@@ -28,12 +28,16 @@ const MIN_SESSIONS_ROWS = BORDER_ROWS + 3;
 const NARROW_ACTION_COLUMNS = 2;
 const LABEL_COLS = 9;
 const DIALOG_COLS = 72;
+// More than any window has room for.
+const MAX_NOTICE_LINES = 100;
 
 const clamp = (value, min, max) => Math.max(min, Math.min(value, max));
 const rect = (x, y, width, height) => ({ x, y, width, height });
 
 const listCols = (cols) =>
   cols < SPLIT_COLS ? cols : clamp(LIST_COLS + Math.floor((cols - 120) / 10), LIST_COLS, MAX_LIST_COLS);
+
+const isOnlyClaude = ({ cols, view }) => view.focus === 'claude' && (view.isFullScreen || cols < SPLIT_COLS);
 
 // The areas of the screen, null for what is not shown. `isTooSmall` if nothing has room. The list and Claude have their
 // borders within their areas. `noticeRows` is how many the notice needs, with its border.
@@ -42,8 +46,11 @@ function layout({ cols, rows, view, permissionCount = 0, noticeRows = 0 }) {
   const footer = rect(0, rows - 1, cols, 1);
   const none = { notice: null, permissions: null, sessions: null, actions: null, actionLine: null, claude: null };
   const isSplit = cols >= SPLIT_COLS;
-  const isOnlyClaude = view.focus === 'claude' && (view.isFullScreen || !isSplit);
-  if (isOnlyClaude) return { ...none, footer, claude: rect(0, 0, cols, rows - 1) };
+  if (isOnlyClaude({ cols, view })) {
+    const height = Math.min(noticeRows, Math.floor(rows / 2));
+    const claude = rect(0, height, cols, rows - 1 - height);
+    return { ...none, footer, claude, notice: height ? rect(0, 0, cols, height) : null };
+  }
 
   const width = listCols(cols);
   const hasPanel = rows >= ACTION_PANEL_ROWS;
@@ -67,13 +74,19 @@ function layout({ cols, rows, view, permissionCount = 0, noticeRows = 0 }) {
   };
 }
 
-function noticeLines({ title, detail, hint }, cols) {
-  const width = listCols(cols) - 4;
-  return [
-    ...wrap(title, width).map((text) => ({ text, style: styles.name })),
-    ...wrap(detail, width).map((text) => ({ text, style: styles.text })),
-    ...(hint ? wrap(hint, width).map((text) => ({ text, style: styles.secondary })) : []),
-  ];
+function noticeLines({ title, detail, hint }, areaWidth) {
+  const width = areaWidth - 4;
+  const styled = (text, style) => wrap(text, width, MAX_NOTICE_LINES).map((line) => ({ text: line, style }));
+  return {
+    text: [...styled(title, styles.name), ...styled(detail, styles.text)],
+    hint: hint ? styled(hint, styles.secondary) : [],
+  };
+}
+
+function noticeRowsOf(notice, view, cols) {
+  if (!notice) return 0;
+  const { text, hint } = noticeLines(notice, isOnlyClaude({ cols, view }) ? cols : listCols(cols));
+  return text.length + hint.length + BORDER_ROWS;
 }
 
 function areasOf({ state, view, notice }, { cols, rows }) {
@@ -82,7 +95,7 @@ function areasOf({ state, view, notice }, { cols, rows }) {
     rows,
     view,
     permissionCount: openPermissions(state).length,
-    noticeRows: notice ? noticeLines(notice, cols).length + BORDER_ROWS : 0,
+    noticeRows: noticeRowsOf(notice, view, cols),
   });
 }
 
@@ -125,11 +138,17 @@ function drawHiddenCount(grid, { x, width }, y, mark, count) {
   grid.put(x + width - 2 - widthOf(text), y, text, styles.hint);
 }
 
+// If there is not enough room, the text is cut and never the hint.
 function drawNotice(grid, area, notice) {
+  const { text, hint } = noticeLines(notice, area.width);
+  const room = Math.max(0, area.height - BORDER_ROWS - hint.length);
+  const shown = text.slice(0, room);
+  if (shown.length < text.length && shown.length) {
+    const last = shown.pop();
+    shown.push({ ...last, text: cut(`${last.text} …`, area.width - 4) });
+  }
   drawBox(grid, area, 'Hinweis', { border: styles.waiting });
-  noticeLines(notice, grid.cols)
-    .slice(0, area.height - BORDER_ROWS)
-    .forEach(({ text, style }, index) => grid.put(area.x + 2, area.y + 1 + index, text, style));
+  [...shown, ...hint].forEach(({ text: line, style }, index) => grid.put(area.x + 2, area.y + 1 + index, line, style));
 }
 
 function drawPermissions(grid, area, { state, now }) {
@@ -244,20 +263,23 @@ function drawActionLine(grid, { x, y, width }, { state, view }) {
 }
 
 // Lines as { text, style, label, mark }, until Claude itself is shown here.
-function detailLines(state, id, now, width) {
+function detailLines(state, id, now, width, maxLines) {
   const session = findSession(state, id);
   const current = sessionState(state, id);
   const permission = state.permissions.find((entry) => entry.id === id);
   const label = session.archived ? 'Archiviert' : messages.stateLabels[current ?? 'stopped'];
   const field = (name, text) =>
-    wrap(text, width - LABEL_COLS).map((line, index) => ({ label: index ? '' : name, text: line, style: styles.text }));
+    wrap(text, width - LABEL_COLS, maxLines).map((line, index) => ({
+      label: index ? '' : name,
+      text: line,
+      style: styles.text,
+    }));
   const asked = permission && [permission.tool, permission.summary].filter(Boolean).join(': ');
   const wantsStart = !session.archived && !isRunning(state, id);
+  const wrapped = (text, style) => wrap(text, width, maxLines).map((line) => ({ text: line, style }));
   return [
     { mark: marks[current], text: label, style: marks[current]?.style ?? styles.secondary },
-    ...(permission
-      ? wrap(`${asked} · ${waitingTime(permission.since, now)}`, width).map((text) => ({ text, style: styles.text }))
-      : []),
+    ...(permission ? wrapped(`${asked} · ${waitingTime(permission.since, now)}`, styles.text) : []),
     ...(state.outdated.includes(id)
       ? wrap(`${outdatedMark.char} ${messages.outdatedHint}`, width).map((text) => ({ text, style: styles.secondary }))
       : []),
@@ -276,8 +298,9 @@ function drawClaude(grid, area, { state, view, now }) {
   if (!view.isFullScreen) drawBox(grid, area, session?.name ?? '', { isFocused });
   if (!session) return;
   const width = area.width - 4;
-  detailLines(state, session.id, now, width)
-    .slice(0, area.height - BORDER_ROWS)
+  const maxLines = Math.max(0, area.height - BORDER_ROWS);
+  detailLines(state, session.id, now, width, maxLines)
+    .slice(0, maxLines)
     .forEach(({ text, style, label, mark }, index) => {
       const x = area.x + 2;
       const y = area.y + 1 + index;
@@ -351,8 +374,8 @@ function drawBar(grid, area, { state, view }) {
 
 function drawFooter(grid, area, model) {
   const { view, question, message } = model;
-  if (question) drawQuestion(grid, area, question);
-  else if (message) grid.put(area.x + 1, area.y, cut(message, area.width - 2), styles.hint);
+  if (message) grid.put(area.x + 1, area.y, cut(message, area.width - 2), styles.hint);
+  else if (question) drawQuestion(grid, area, question);
   else if (view.focus === 'claude' && view.isFullScreen) drawBar(grid, area, model);
   else drawHints(grid, area, view.focus === 'claude' ? claudeHints : listHints(model));
 }
@@ -373,12 +396,14 @@ function drawDialog(grid, area, { message, detail, confirm, cancel }) {
 // `model` is { state, view, isLoaded, notice, question, message, now }:
 // - `state` as in session-list.js, `isLoaded` says that it comes from the backend
 // - `view` { focus: 'list' or 'claude', selectedId, filter, isFiltering, scroll, isArchiveOpen, isFullScreen }
-// - `notice` { title, detail, hint } above the list, `message` a line in the footer, each null if there is none
+// - `notice` { title, detail, hint } at the top, null if there is none
+// - `message` a line in the footer, also over a question there, null if there is none
 // - `question` as in messages.js, in the footer or with `isDialog` in the middle of the screen
 function drawCockpit(grid, model) {
   const areas = areasOf(model, grid);
   if (areas.isTooSmall) {
     wrap(TOO_SMALL, grid.cols).forEach((line, y) => grid.put(0, y, line, styles.text));
+    if (model.message) grid.put(0, grid.rows - 1, cut(model.message, grid.cols), styles.hint);
     return;
   }
   if (areas.notice) drawNotice(grid, areas.notice, model.notice);

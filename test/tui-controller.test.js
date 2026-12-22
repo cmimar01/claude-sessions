@@ -15,7 +15,7 @@ const sessions = [
 ];
 
 // The controller with a client that notes the calls. `answers` are the results by method, an error is thrown.
-function setup({ state = {}, answers = {}, size = { cols: 120, rows: 32 } } = {}) {
+function setup({ state = {}, answers = {}, size = { cols: 120, rows: 32 }, repeatMs } = {}) {
   const calls = [];
   const left = [];
   let bells = 0;
@@ -40,6 +40,7 @@ function setup({ state = {}, answers = {}, size = { cols: 120, rows: 32 } } = {}
     onBell: () => bells++,
     leave: (code, text) => left.push([code, text]),
     now: () => clock,
+    ...(repeatMs && { repeatMs }),
   });
   function event(name, params) {
     const before = client.state;
@@ -222,17 +223,19 @@ test('Ctrl+C asks for a second one, X leaves at once and says what goes on', () 
 });
 
 test('Q asks if sessions run, and ends everything only after J', async () => {
-  const { type, key, model, calls, left } = setup({ state: running });
+  const { type, key, model, calls, left, later } = setup({ state: running });
   type('q');
   assert.match(model().question.message, /Alle Sessions und das Backend beenden/);
   type('r');
   type('n');
   await tick();
   assert.equal(model().question, null);
+  later(1000);
   type('q');
   key('escape');
   await tick();
   assert.deepEqual(calls, []);
+  later(1000);
   type('q');
   type('j');
   await tick();
@@ -315,4 +318,147 @@ test('the question before taking over is answered with J or N', async () => {
   const no = controller.confirmTakeOver('gui');
   type('n');
   assert.equal(await no, false);
+});
+
+test('a letter that is held acts once, two presses act twice', async () => {
+  const held = { a: 'set-archived', r: 'restart', f: 'fork' };
+  for (const [letter, method] of Object.entries(held)) {
+    const { type, controller, calls, later } = setup({ state: running });
+    const count = () => calls.filter(([called]) => called === method).length;
+    // As keyboards repeat: half a second until the second one, then many.
+    type(letter);
+    later(500);
+    for (let i = 0; i < 60; i++) {
+      type(letter);
+      later(33);
+    }
+    await tick();
+    assert.equal(count(), 1, letter);
+    later(700);
+    type(letter);
+    await tick();
+    assert.equal(count(), 2, letter);
+    type(letter.repeat(5));
+    assert.equal(count(), 2, letter);
+    later(5000);
+    controller.handleInput({ type: 'text', text: letter, isRepeat: true });
+    assert.equal(count(), 2, letter);
+  }
+});
+
+test('where repeats are known, the second press can follow sooner', () => {
+  const { type, calls, later } = setup({ state: running, repeatMs: 300 });
+  type('r');
+  later(290);
+  type('r');
+  assert.equal(calls.length, 1);
+  later(310);
+  type('r');
+  assert.equal(calls.length, 2);
+});
+
+test('what is typed behind an answer is no command', async () => {
+  const { controller, type, key, view, calls, later } = setup({ state: running });
+  const answer = controller.confirmTakeOver('gui');
+  type('ja');
+  assert.equal(await answer, true);
+  later(200);
+  type('a');
+  key('enter');
+  assert.deepEqual(calls, []);
+  assert.equal(view().focus, 'list');
+  later(700);
+  type('a');
+  assert.equal(calls.length, 1);
+});
+
+test('in the pane of Claude a notice names what works there, and Enter reconnects', () => {
+  const { event, key, model, calls } = setup({ state: running });
+  key('enter');
+  event('connection-changed', { status: 'connected', wasLost: true });
+  assert.match(model().notice.hint, /^F2 zur Liste/);
+  key('escape');
+  assert.notEqual(model().notice, null);
+  event('connection-changed', { status: 'failed', wasLost: true, error: { message: 'Weg' } });
+  assert.match(model().notice.hint, /^Enter/);
+  key('enter');
+  assert.deepEqual(calls.at(-1), ['start', undefined]);
+});
+
+test('Enter also reconnects while the filter is typed', () => {
+  const { event, key, type, view, calls } = setup();
+  type('/a');
+  event('connection-changed', { status: 'failed', wasLost: true, error: { message: 'Weg' } });
+  key('enter');
+  assert.deepEqual(calls.at(-1), ['start', undefined]);
+  assert.equal(view().isFiltering, false);
+});
+
+test('a backend that is new is told once what is in view', () => {
+  const { event, key, calls } = setup({ state: running });
+  key('enter');
+  event('close');
+  event('connection-changed', { status: 'restarting', wasLost: true });
+  calls.length = 0;
+  event('connection-changed', { status: 'connected', wasLost: true });
+  event('state', {});
+  assert.deepEqual(calls, [['view', { id: 'a', focused: true }]]);
+});
+
+test('a fork that is ready late changes nothing in what the user does meanwhile', async () => {
+  const meanwhile = { move: ['down'], open: ['enter'] };
+  for (const [name, keys] of Object.entries(meanwhile)) {
+    const { type, key, view } = setup({ state: running, answers: { fork: 'c' } });
+    type('f');
+    keys.forEach((pressed) => key(pressed));
+    const before = view();
+    await tick();
+    assert.deepEqual(view(), before, name);
+  }
+  const { type, view } = setup({ state: running, answers: { fork: 'c' } });
+  type('f/b');
+  await tick();
+  assert.deepEqual([view().filter, view().isFiltering], ['b', true]);
+});
+
+test('F2 and F3 end the typing of the filter', () => {
+  for (const name of ['f2', 'f3']) {
+    const { controller, type, key, view } = setup({ state: { ...running, attention: ['b'] } });
+    type('/name');
+    key(name);
+    assert.deepEqual([view().focus, view().isFiltering], ['claude', false], name);
+    controller.handleInput({ type: 'paste', text: 'für Claude' });
+    assert.equal(view().filter, 'name', name);
+  }
+});
+
+test('in a window that is too small only leaving works', () => {
+  const size = { cols: 59, rows: 15 };
+  const { controller, type, key, view, calls, left, ctrlC, model } = setup({ state: running, size });
+  const before = view();
+  for (const letter of 'arfq/') type(letter);
+  for (const name of ['down', 'enter', 'f2', 'f3', 'end']) key(name);
+  controller.handleInput({ type: 'paste', text: 'x' });
+  assert.deepEqual([view(), calls, left, model().question], [before, [], [], null]);
+  void controller.confirmTakeOver('gui');
+  type('j');
+  key('escape');
+  assert.notEqual(model().question, null);
+  ctrlC();
+  assert.match(model().message, /Nochmals Strg\+C/);
+  ctrlC();
+  type('x');
+  assert.equal(left.length, 2);
+});
+
+test('Ctrl+C says what it does during a question too, other messages do not hide it', async () => {
+  const { type, ctrlC, model, later } = setup({ state: running, answers: { fork: 'c' } });
+  type('fq');
+  await tick();
+  assert.equal(model().message, null);
+  ctrlC();
+  assert.match(model().message, /Nochmals Strg\+C/);
+  later(4000);
+  assert.equal(model().message, null);
+  assert.notEqual(model().question, null);
 });

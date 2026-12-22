@@ -31,6 +31,13 @@ test('text that is too long is cut with a mark and never within a character', ()
   assert.equal(cutPath('C:\\src', 6), 'C:\\src');
 });
 
+test('a text of any length is cut at the right place', () => {
+  assert.equal(cut('ab👩\u200d💻'.repeat(1000), 6), 'ab👩\u200d💻a…');
+  assert.equal(cutStart('ab👩\u200d💻'.repeat(1000), 6), '…ab👩\u200d💻');
+  assert.equal(cutPath(`C:\\${'日本\\'.repeat(1000)}shop`, 11), '…\\日本\\shop');
+  assert.deepEqual(wrap('ab cd '.repeat(1000), 5, 2), ['ab cd', 'ab cd']);
+});
+
 test('text is wrapped at words, and within one only if it is too long', () => {
   assert.deepEqual(wrap('Es wird neu gestartet…', 12), ['Es wird neu', 'gestartet…']);
   assert.deepEqual(wrap('abcdefgh ij', 5), ['abcde', 'fgh', 'ij']);

@@ -4,6 +4,7 @@ const { spawn, spawnSync } = require('node:child_process');
 const { EventEmitter, once } = require('node:events');
 const fs = require('node:fs');
 const path = require('node:path');
+const { setTimeout: delay } = require('node:timers/promises');
 const { readBackendInfo } = require('../backend/address');
 const { connect } = require('../client/connection');
 const { createTerminal, defaultKeyMode, resetSequence } = require('../tui/terminal');
@@ -335,7 +336,7 @@ test('it asks before it takes over from the window', async (t) => {
   shell.proc.write('j');
   await until(() => shell.screen().includes('─ Eins ─'));
   await assert.rejects(gui.call('list'), { code: 'closed' });
-  shell.proc.write('x');
+  shell.proc.write('\x03\x03');
   assert.equal(await shell.untilEnded(), '0');
 });
 
@@ -357,6 +358,8 @@ test('the keys work on the sessions of a real backend', async (t) => {
   await sees('Filter löschen');
   shell.proc.write('a');
   await sees('- Archiv (1)');
+  // Sooner it would count as a held key.
+  await delay(400);
   shell.proc.write('a');
   await lacks('Archiv (1)');
   shell.proc.write('\x1b');

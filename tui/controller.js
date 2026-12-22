@@ -11,6 +11,10 @@ const RESUME_HINT = 'Enter setzt eine Session fort.';
 const END_HINT = 'Zum Beenden diese Oberfläche wieder öffnen und Q drücken.';
 const LEAVE_AGAIN = 'Nochmals Strg+C schliesst diese Oberfläche. Die Sessions laufen weiter.';
 const MESSAGE_MS = 3000;
+// Where the terminal does not tell a held key, this has to be longer than the delay before the keyboard repeats it.
+const REPEAT_MS = 600;
+// What is typed behind an answer, like the rest of «ja», is meant for the question.
+const AFTER_ANSWER_MS = 600;
 // Usually it takes only a moment.
 const CONNECTING_NOTICE_DELAY_MS = 1000;
 const DEFAULT_SIZE = { cols: 80, rows: 24 };
@@ -19,7 +23,8 @@ const waitingIds = ({ permissions, attention }) => new Set([...permissions.map((
 
 // What the keys and the events of the backend do to the view, without any drawing. `client` is a session client,
 // `size` gives the size of the terminal, `leave(exitCode, text)` ends the UI, `onChange` asks for a new drawing.
-function createController({ client, size, onChange, onBell, leave, now = Date.now }) {
+// A letter that comes again within `repeatMs` is taken for a held key.
+function createController({ client, size, onChange, onBell, leave, now = Date.now, repeatMs = REPEAT_MS }) {
   const view = {
     focus: 'list',
     selectedId: null,
@@ -36,6 +41,8 @@ function createController({ client, size, onChange, onBell, leave, now = Date.no
   let connectionSince = now();
   let isConnectionNoticeClosed = false;
   let isLoaded = false;
+  // Between the answer of a backend with its state and the end of the connection.
+  let isLinked = false;
   let isTerminalFocused = true;
   let isEnding = false;
   let reportedId = null;
@@ -43,6 +50,8 @@ function createController({ client, size, onChange, onBell, leave, now = Date.no
   let question = null;
   let message = null;
   let leaveUntil = 0;
+  let lastLetter = { key: null, at: 0 };
+  let answeredUntil = 0;
 
   const drawLater = (ms) => setTimeout(onChange, ms).unref();
   const selectedSession = () => findSession(client.state, view.selectedId);
@@ -83,7 +92,7 @@ function createController({ client, size, onChange, onBell, leave, now = Date.no
   // The backend marks sessions that finish while nobody looks at them. Without it nobody needs to know.
   function reportView() {
     const id = view.focus === 'claude' && isTerminalFocused ? view.selectedId : null;
-    if (id === reportedId || !isLoaded) return;
+    if (id === reportedId || !isLinked) return;
     reportedId = id;
     client.call('view', { id, focused: id !== null }).catch(() => {});
   }
@@ -117,6 +126,7 @@ function createController({ client, size, onChange, onBell, leave, now = Date.no
       return;
     }
     view.focus = 'claude';
+    view.isFiltering = false;
     // First, so that a session in view is not marked.
     reportView();
     startIfEnded();
@@ -137,11 +147,15 @@ function createController({ client, size, onChange, onBell, leave, now = Date.no
     await request('restart', { id });
   }
 
+  // Only selects the new session if the user has not gone on in the meantime.
   async function fork({ id, name }) {
+    const place = () => [view.focus, view.selectedId, view.filter, view.isFiltering].join('\n');
+    const placeBefore = place();
     const forkId = await request('fork', { id });
     if (!forkId) return;
-    select(forkId);
-    showMessage(`«${name}» geforkt, Enter startet die neue Session`);
+    const isUnchanged = place() === placeBefore;
+    if (isUnchanged) select(forkId);
+    showMessage(isUnchanged ? `«${name}» geforkt, Enter startet die neue Session` : `«${name}» geforkt`);
     changed();
   }
 
@@ -171,6 +185,7 @@ function createController({ client, size, onChange, onBell, leave, now = Date.no
     return new Promise((resolve) => {
       const answer = (isYes) => {
         question = null;
+        answeredUntil = now() + AFTER_ANSWER_MS;
         resolve(isYes);
         onChange();
       };
@@ -203,6 +218,19 @@ function createController({ client, size, onChange, onBell, leave, now = Date.no
     'end-everything': endEverything,
   };
 
+  // One press acts once. Each repeat extends the time in which another one is ignored.
+  function isStray(letter, isRepeat) {
+    const isHeld = isRepeat || (letter === lastLetter.key && now() - lastLetter.at < repeatMs);
+    lastLetter = { key: letter, at: now() };
+    return isHeld || isBehindAnswer();
+  }
+
+  function isBehindAnswer() {
+    if (now() >= answeredUntil) return false;
+    answeredUntil = now() + AFTER_ANSWER_MS;
+    return true;
+  }
+
   function handleLetter(letter) {
     const action = actionsFor(client.state, view.selectedId).find(({ key }) => key === letter);
     if (!action) return;
@@ -213,10 +241,10 @@ function createController({ client, size, onChange, onBell, leave, now = Date.no
     else showMessage('Zuerst eine Session wählen');
   }
 
-  function typeInList(char) {
+  function typeInList(char, isRepeat) {
     if (view.isFiltering) view.filter += char;
-    else if (char === '/') view.isFiltering = true;
-    else handleLetter(char.toLowerCase());
+    else if (char === '/') view.isFiltering = !isBehindAnswer();
+    else if (!isStray(char.toLowerCase(), isRepeat)) handleLetter(char.toLowerCase());
   }
 
   function typeAnswer(char) {
@@ -225,11 +253,15 @@ function createController({ client, size, onChange, onBell, leave, now = Date.no
   }
 
   // Several can come at once, and each can change what the next one means.
-  function handleText(text) {
+  function handleText({ text, isRepeat = false }) {
     clustersOf(text).forEach(({ text: char }) => {
+      if (isTooSmall()) {
+        if (char.toLowerCase() === 'x') close();
+        return;
+      }
       if (isEnding) return;
       if (question) typeAnswer(char);
-      else if (view.focus === 'list') typeInList(char);
+      else if (view.focus === 'list') typeInList(char, isRepeat);
       settle();
     });
   }
@@ -250,12 +282,23 @@ function createController({ client, size, onChange, onBell, leave, now = Date.no
     else clearFilter();
   }
 
+  // Also in the pane of Claude, which cannot use the key without a backend.
+  function reconnect() {
+    if (connection.status !== 'failed') return false;
+    view.isFiltering = false;
+    void client.start();
+    return true;
+  }
+
   function handleEnter() {
+    if (isBehindAnswer() || reconnect()) return;
     if (view.isFiltering) view.isFiltering = false;
-    else if (connection.status === 'failed') void client.start();
     else if (view.selectedId === ARCHIVE_ID) view.isArchiveOpen = !view.isArchiveOpen;
     else open();
   }
+
+  // Nobody sees then what a key does, so only leaving works.
+  const isTooSmall = () => Boolean(areasOf(model(), size()).isTooSmall);
 
   function pageLength() {
     const { sessions } = areasOf(model(), size());
@@ -285,7 +328,7 @@ function createController({ client, size, onChange, onBell, leave, now = Date.no
     f2: toList,
     f3: openNextWaiting,
     f4: () => (view.isFullScreen = !view.isFullScreen),
-    enter: startIfEnded,
+    enter: () => reconnect() || startIfEnded(),
   };
 
   function handleKey({ name, ctrl }) {
@@ -298,7 +341,7 @@ function createController({ client, size, onChange, onBell, leave, now = Date.no
       showMessage(LEAVE_AGAIN);
       return;
     }
-    if (isEnding) return;
+    if (isEnding || isTooSmall()) return;
     if (question) {
       if (name === 'escape') question.answer(false);
       return;
@@ -312,10 +355,10 @@ function createController({ client, size, onChange, onBell, leave, now = Date.no
     const isPressed = event.type === 'text' || event.type === 'key';
     if (isPressed) message = null;
     if (isPressed && event.name !== 'c') leaveUntil = 0;
-    if (event.type === 'text') handleText(event.text);
+    if (event.type === 'text') handleText(event);
     else if (event.type === 'key') handleKey(event);
     else if (event.type === 'focus') isTerminalFocused = event.focused;
-    else if (event.type === 'paste' && view.isFiltering && !question) {
+    else if (event.type === 'paste' && view.isFiltering && !question && !isTooSmall()) {
       view.filter += clustersOf(event.text.replace(/\s+/g, ' ')).map(({ text }) => text).join('');
     } else return;
     changed();
@@ -325,8 +368,8 @@ function createController({ client, size, onChange, onBell, leave, now = Date.no
     connection = change;
     connectionSince = now();
     isConnectionNoticeClosed = false;
+    isLinked = false;
     if (change.status !== 'connected') {
-      reportedId = null;
       isLoaded = isLoaded && change.wasLost;
     }
     if (change.status === 'connecting') drawLater(CONNECTING_NOTICE_DELAY_MS);
@@ -347,6 +390,9 @@ function createController({ client, size, onChange, onBell, leave, now = Date.no
     if (event === 'connection-changed') handleConnection(params);
     if (event === 'state') {
       isLoaded = true;
+      isLinked = true;
+      // A new backend, or one that has forgotten it with the last connection.
+      reportedId = null;
       if (client.state.warning) failure = { title: 'Hinweis', detail: client.state.warning };
     } else if (event === 'permissions-changed' || event === 'attention-changed') ringIfWaiting(before);
     changed();
@@ -365,24 +411,32 @@ function createController({ client, size, onChange, onBell, leave, now = Date.no
   }
 
   function notice() {
+    // In the pane of Claude, Esc belongs to Claude.
+    const closeHint = view.focus === 'list' ? 'Esc schliesst den Hinweis' : 'F2 zur Liste, dort schliesst Esc';
     const shown = connectionNotice();
     if (shown) {
       const isFailed = connection.status === 'failed';
-      const hint = isFailed ? 'Enter versucht es erneut' : shown.button ? 'Esc schliesst den Hinweis' : '';
-      return { ...shown, hint };
+      return { ...shown, hint: isFailed ? 'Enter versucht es erneut' : shown.button ? closeHint : '' };
     }
-    return failure && { ...failure, hint: 'Esc schliesst den Hinweis' };
+    return failure && { ...failure, hint: closeHint };
+  }
+
+  // During a question only what a second Ctrl+C does.
+  function shownMessage() {
+    const text = message && now() < message.until ? message.text : null;
+    if (text === LEAVE_AGAIN) return text;
+    if (isEnding) return 'Alles wird beendet…';
+    return question ? null : text;
   }
 
   function model() {
-    const text = message && now() < message.until ? message.text : null;
     return {
       state: client.state,
       view: { ...view },
       isLoaded,
       notice: notice(),
       question,
-      message: isEnding ? 'Alles wird beendet…' : text,
+      message: shownMessage(),
       now: now(),
     };
   }
