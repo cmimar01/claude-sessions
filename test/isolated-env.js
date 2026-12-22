@@ -1,0 +1,33 @@
+const fs = require('node:fs');
+const path = require('node:path');
+
+// Should the fake one be missing, no real claude may start instead.
+function pathWithoutClaude() {
+  const hasClaude = (dir) => ['claude.exe', 'claude.cmd', 'claude'].some((name) => fs.existsSync(path.join(dir, name)));
+  return process.env.PATH.split(path.delimiter)
+    .filter((dir) => dir && !hasClaude(dir))
+    .join(path.delimiter);
+}
+
+// The environment for processes that must not find the folders of the user or the installed claude.
+function isolatedEnv({ homeDir, tempDir, dataDir, ...others }) {
+  const changed = {
+    PATH: pathWithoutClaude(),
+    HOME: homeDir,
+    USERPROFILE: homeDir,
+    APPDATA: path.join(homeDir, 'AppData', 'Roaming'),
+    LOCALAPPDATA: path.join(homeDir, 'AppData', 'Local'),
+    XDG_CONFIG_HOME: path.join(homeDir, '.config'),
+    TEMP: tempDir,
+    TMP: tempDir,
+    TMPDIR: tempDir,
+    CLAUDE_SESSIONS_DATA_DIR: dataDir,
+    ...others,
+  };
+  // Windows does not tell `Path` from `PATH`, but a copy of the environment would then have both.
+  const isInherited = (name) => !Object.hasOwn(changed, name.toUpperCase()) && name !== 'ELECTRON_RUN_AS_NODE';
+  const inherited = Object.entries(process.env).filter(([name]) => isInherited(name));
+  return { ...Object.fromEntries(inherited), ...changed };
+}
+
+module.exports = { isolatedEnv };

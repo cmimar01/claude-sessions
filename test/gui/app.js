@@ -9,6 +9,7 @@ const path = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
 const electronPath = require('electron');
 const { readBackendInfo } = require('../../backend/address');
+const { isolatedEnv } = require('../isolated-env');
 const { endOwnProcesses, recordedProcesses } = require('../own-processes');
 
 const WAIT_MS = 20000;
@@ -40,39 +41,20 @@ function buildFakeClaude(dir) {
   return file;
 }
 
-// Should the fake one be missing, no real claude may start instead.
-function pathWithoutClaude() {
-  const hasClaude = (dir) => ['claude.exe', 'claude.cmd', 'claude'].some((name) => fs.existsSync(path.join(dir, name)));
-  return process.env.PATH.split(path.delimiter)
-    .filter((dir) => dir && !hasClaude(dir))
-    .join(path.delimiter);
-}
-
-function isolatedEnv({ dir, homeDir, dataDir, logFile }) {
+function guiEnv({ dir, homeDir, dataDir, logFile }) {
   const tempDir = path.join(dir, 'temp');
   fs.mkdirSync(tempDir);
-  const changed = {
-    PATH: pathWithoutClaude(),
-    HOME: homeDir,
-    USERPROFILE: homeDir,
-    APPDATA: path.join(homeDir, 'AppData', 'Roaming'),
-    LOCALAPPDATA: path.join(homeDir, 'AppData', 'Local'),
-    XDG_CONFIG_HOME: path.join(homeDir, '.config'),
-    TEMP: tempDir,
-    TMP: tempDir,
-    TMPDIR: tempDir,
-    CLAUDE_SESSIONS_DATA_DIR: dataDir,
+  return isolatedEnv({
+    homeDir,
+    tempDir,
+    dataDir,
     GUI_REPORT_DIR: dir,
     npm_node_execpath: process.execPath,
     FAKE_CLAUDE_NODE: process.execPath,
     FAKE_CLAUDE_SCRIPT: fakeClaudePath,
     FAKE_CLAUDE_LOG: logFile,
     FAKE_CLAUDE_TITLE: '',
-  };
-  // Windows does not tell `Path` from `PATH`, but a copy of the environment would then have both.
-  const isInherited = (name) => !Object.hasOwn(changed, name.toUpperCase()) && name !== 'ELECTRON_RUN_AS_NODE';
-  const inherited = Object.entries(process.env).filter(([name]) => isInherited(name));
-  return { ...Object.fromEntries(inherited), ...changed };
+  });
 }
 
 async function openDevTools(url) {
@@ -329,7 +311,7 @@ function guiSetup(t, claudeFile) {
   );
   fs.copyFileSync(claudeFile, path.join(homeDir, '.local', 'bin', claudeName));
   const logFile = path.join(dir, 'fake-claude.log');
-  const env = isolatedEnv({ dir, homeDir, dataDir, logFile });
+  const env = guiEnv({ dir, homeDir, dataDir, logFile });
   const apps = [];
   const children = [];
   function claudeLog(type) {

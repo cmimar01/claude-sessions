@@ -7,6 +7,7 @@
   "scripts": {
     "start": "electron .",
     "tui": "node tui/start.js",
+    "tui:demo": "node test/demo/index.js",
     "test": "node --test \"test/**/*.test.js\"",
     "test:gui": "node --test \"test/gui/*.gui.js\"",
     "dist": "electron-builder --publish never"
