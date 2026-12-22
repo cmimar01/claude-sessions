@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { setTimeout: delay } = require('node:timers/promises');
+const { setImmediate: nextTurn, setTimeout: delay } = require('node:timers/promises');
 const { createDisplays } = require('../backend/displays');
 const { createServer } = require('../backend/server');
 const { styleSequence } = require('../backend/snapshot');
@@ -97,7 +97,7 @@ function setup(t, { cols = 120, rows = 32, running = ['a', 'b'], ...listed } = {
     server = createServer({
       token: TOKEN,
       version: '1',
-      methods: { nothing: () => {}, ...Object.fromEntries(Object.entries(methods).map(noted)) },
+      methods: { nothing: () => nextTurn(), ...Object.fromEntries(Object.entries(methods).map(noted)) },
       onConnectionChange: () => displays.detachAll(),
     });
     const [mine, other] = linkedPair();
@@ -158,7 +158,8 @@ function setup(t, { cols = 120, rows = 32, running = ['a', 'b'], ...listed } = {
       before = null;
       controller.handleResize();
     },
-    // Until everything that was called or printed so far has arrived.
+    // Until everything that was called or printed so far has arrived. What was printed during an attach only leaves the
+    // displays in the turn after its answer.
     settled: () => client.call('nothing'),
   };
   return ui;
