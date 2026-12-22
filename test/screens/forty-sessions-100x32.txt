@@ -13,9 +13,8 @@
 │     C:\src\projekt-23            ││                                                              │
 │   ◆ Session 24                   ││                                                              │
 │     C:\src\projekt-24            ││                                                              │
-│   ● Session 25                   ││                                                              │
-│     C:\src\projekt-25            ││                                                              │
-╰─────────────────────────── ↓ 15 ─╯│                                                              │
+│                                  ││                                                              │
+╰─────────────────────────── ↓ 16 ─╯│                                                              │
 ╭─ Aktionen ───────────────────────╮│                                                              │
 │  Neue Session               [N]  ││                                                              │
 │  Umbenennen                 [U]  ││                                                              │
@@ -24,6 +23,7 @@
 │  Forken                     [F]  ││                                                              │
 │  Archivieren                [A]  ││                                                              │
 │  Mehr zur Session…          [M]  ││                                                              │
+│  Skill-Verlauf              [S]  ││                                                              │
 │  Tools aktualisieren        [P]  ││                                                              │
 │  Einstellungen              [E]  ││                                                              │
 │  TUI schliessen             [X]  ││                                                              │

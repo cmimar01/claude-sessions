@@ -13,17 +13,17 @@
 │     #doku Kapitel 3 fehlt        ││         │  Standardpfad                                                │         │
 │ ▸ ● Terraform Staging ↻          ││         │  C:\src                                                      │         │
 │     #infra C:\src\infra          ││         │  Tab vervollständigt den Pfad                                │         │
-│   ● ABC-905 Migration der Adres… ││         │                                                              │         │
-│     #abc #migration Zuerst die…  ││         │   Version 0.7.0 ist da. Client und Backend jetzt             │         │
-╰──────────────────────────── ↓ 3 ─╯│         │   aktualisieren?                                             │         │
-╭─ Aktionen ───────────────────────╮│         │                                                              │         │
-│  Neue Session               [N]  ││         │   Speichern    Abbrechen                                     │         │
-│  Umbenennen                 [U]  ││         ╰──────────────────────────────────────────────────────────────╯         │
-│  Notiz und Tags             [O]  ││                                                                                  │
+│                                  ││         │                                                              │         │
+╰──────────────────────────── ↓ 4 ─╯│         │   Version 0.7.0 ist da. Client und Backend jetzt             │         │
+╭─ Aktionen ───────────────────────╮│         │   aktualisieren?                                             │         │
+│  Neue Session               [N]  ││         │                                                              │         │
+│  Umbenennen                 [U]  ││         │   Speichern    Abbrechen                                     │         │
+│  Notiz und Tags             [O]  ││         ╰──────────────────────────────────────────────────────────────╯         │
 │  Neu starten                [R]  ││                                                                                  │
 │  Forken                     [F]  ││                                                                                  │
 │  Archivieren                [A]  ││                                                                                  │
 │  Mehr zur Session…          [M]  ││                                                                                  │
+│  Skill-Verlauf              [S]  ││                                                                                  │
 │  Tools aktualisieren        [P]  ││                                                                                  │
 │  Einstellungen              [E]  ││                                                                                  │
 │  TUI schliessen             [X]  ││                                                                                  │

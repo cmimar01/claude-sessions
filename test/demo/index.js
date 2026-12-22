@@ -11,8 +11,9 @@ const { pipeAddress } = require('../../backend/address');
 const { isAlive, until } = require('../claude-setup');
 const { isolatedEnv } = require('../isolated-env');
 const { endOwnProcesses, recordedProcesses } = require('../own-processes');
+const { called, typed } = require('../skill-entries');
 const { conversationOf } = require('./conversations');
-const { foldersIn } = require('./folders');
+const { foldersIn, transcriptFile } = require('./folders');
 const { otherFolders, samples } = require('./samples');
 
 const PREFIX = 'claude-sessions-demo-';
@@ -34,7 +35,21 @@ function writeHistory(homeDir, sessions) {
   fs.writeFileSync(path.join(homeDir, '.claude', 'history.jsonl'), `${prompts.join('\n')}\n`);
 }
 
-function writeSessions({ dataDir, sourceDir, homeDir }) {
+// Every session has one, as the backend takes a session without a transcript for deleted.
+function writeTranscripts(folders, sessions) {
+  sessions.forEach(({ id, name }, index) => {
+    const skills = (samples[index].skills ?? []).map(([age, by, skill, args]) =>
+      (by === 'user' ? typed : called)(new Date(Date.now() - age * MINUTE_MS).toISOString(), skill, args),
+    );
+    const lines = [{ type: 'custom-title', customTitle: name }, ...skills].map((entry) => `${JSON.stringify(entry)}\n`);
+    const file = transcriptFile(folders, id);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, lines.join(''));
+  });
+}
+
+function writeSessions(folders) {
+  const { dataDir, sourceDir, homeDir } = folders;
   const sessions = samples.map(({ name, folder, tags, note, link, archived = false }, index) => {
     const id = crypto.randomUUID();
     const at = new Date(Date.now() - (index + 1) * 47 * MINUTE_MS).toISOString();
@@ -44,6 +59,7 @@ function writeSessions({ dataDir, sourceDir, homeDir }) {
   });
   otherFolders.forEach((folder) => fs.mkdirSync(path.join(sourceDir, folder), { recursive: true }));
   writeHistory(homeDir, sessions);
+  writeTranscripts(folders, sessions);
   fs.writeFileSync(path.join(sourceDir, 'infra', 'CLAUDE.md'), 'Vorsicht mit Staging.\n');
   fs.writeFileSync(path.join(dataDir, 'sessions.json'), JSON.stringify({ defaultCwd: sourceDir, sessions }));
 }

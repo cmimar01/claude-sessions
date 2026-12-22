@@ -11,6 +11,7 @@ const CYCLE_MS = 90000;
 
 const works = { do: 'work' };
 const finishes = { do: 'finish' };
+const uses = (skill, args = '') => ({ do: 'skill', skill, args });
 const asksFor = (tool, summary) => ({ do: 'ask', tool, summary });
 
 function stepOf({ state, permission }) {
@@ -47,10 +48,12 @@ function createPlay({ store, sessions }, folders) {
   }
 
   const cycle = [
+    [7000, () => tell(idOf('shop#38'), uses('entwicklung:zuerst-der-test', 'Die Suche nach 4711-0815 findet den Artikel'))],
     [12000, () => tell(idOf('shop#38'), finishes)],
     [24000, () => tell(idOf('ABC-905'), asksFor('Bash', 'npm run db:migrate -- --dry-run'))],
     [55000, () => tell(idOf('ABC-905'), works)],
     [65000, () => tell(idOf('shop#38'), works)],
+    [75000, () => tell(idOf('shop#38'), uses('review'))],
   ];
 
   async function run() {

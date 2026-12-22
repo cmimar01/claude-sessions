@@ -13,17 +13,17 @@
 │     #doku Kapitel 3 fehlt        ││         │  Notiz (optional)                                            │         │
 │ ▸ ● Terraform Staging ↻          ││         │                                                              │         │
 │     #infra C:\src\infra          ││         │                                                              │         │
-│   ● ABC-905 Migration der Adres… ││         │  Arbeitsverzeichnis                                          │         │
-│     #abc #migration Zuerst die…  ││         │  C:\src\projekt-                                             │         │
-╰──────────────────────────── ↓ 3 ─╯│         │  projekt-1  projekt-3  projekt-5  projekt-7                  │         │
-╭─ Aktionen ───────────────────────╮│         │  projekt-2  projekt-4  projekt-6  projekt-8                  │         │
-│  Neue Session               [N]  ││         │  und 3 weitere                                               │         │
-│  Umbenennen                 [U]  ││         │                                                              │         │
-│  Notiz und Tags             [O]  ││         │   Starten    Abbrechen                                       │         │
-│  Neu starten                [R]  ││         ╰──────────────────────────────────────────────────────────────╯         │
-│  Forken                     [F]  ││                                                                                  │
+│                                  ││         │  Arbeitsverzeichnis                                          │         │
+╰──────────────────────────── ↓ 4 ─╯│         │  C:\src\projekt-                                             │         │
+╭─ Aktionen ───────────────────────╮│         │  projekt-1  projekt-3  projekt-5  projekt-7                  │         │
+│  Neue Session               [N]  ││         │  projekt-2  projekt-4  projekt-6  projekt-8                  │         │
+│  Umbenennen                 [U]  ││         │  und 3 weitere                                               │         │
+│  Notiz und Tags             [O]  ││         │                                                              │         │
+│  Neu starten                [R]  ││         │   Starten    Abbrechen                                       │         │
+│  Forken                     [F]  ││         ╰──────────────────────────────────────────────────────────────╯         │
 │  Archivieren                [A]  ││                                                                                  │
 │  Mehr zur Session…          [M]  ││                                                                                  │
+│  Skill-Verlauf              [S]  ││                                                                                  │
 │  Tools aktualisieren        [P]  ││                                                                                  │
 │  Einstellungen              [E]  ││                                                                                  │
 │  TUI schliessen             [X]  ││                                                                                  │

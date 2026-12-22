@@ -14,7 +14,6 @@
 │     Login mit SSO                ││                                                                                  │
 │     #abc Ist ausgeliefert        ││                                                                                  │
 │                                  ││                                                                                  │
-│                                  ││                                                                                  │
 ╰──────────────────────────────────╯│                                                                                  │
 ╭─ Aktionen ───────────────────────╮│                                                                                  │
 │  Neue Session               [N]  ││                                                                                  │
@@ -24,6 +23,7 @@
 │  Forken                     [F]  ││                                                                                  │
 │  Archivieren                [A]  ││                                                                                  │
 │  Mehr zur Session…          [M]  ││                                                                                  │
+│  Skill-Verlauf              [S]  ││                                                                                  │
 │  Tools aktualisieren        [P]  ││                                                                                  │
 │  Einstellungen              [E]  ││                                                                                  │
 │  TUI schliessen             [X]  ││                                                                                  │

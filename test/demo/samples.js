@@ -1,5 +1,6 @@
 // The sessions of the demo and of the stored screens, the latest first. `folder` is relative to the folder with the
-// sources, `state` as in `sessionState` of session-list.js.
+// sources, `state` as in `sessionState` of session-list.js. `skills` ran there so many minutes ago, as [minutes, by, skill,
+// arguments].
 const samples = [
   {
     name: 'ABC-821 Haushalt lädt',
@@ -9,9 +10,35 @@ const samples = [
     note: 'Review bis Freitag',
     state: 'permission',
     permission: { tool: 'Bash', summary: 'npm test -- haushalt' },
+    skills: [
+      [1750, 'user', 'planung:ticket-planen', 'ABC-821'],
+      [58, 'claude', 'planung:ideen-sammeln', 'Was soll die Seite zeigen, wenn keine Daten da sind?\n\nZwei Vorschläge genügen. Bedingungen:\n- kein neuer Aufruf der Schnittstelle\n- der Hinweis steht auch auf Französisch bereit'],
+      [31, 'claude', 'fehler-eingrenzen', ''],
+      [24, 'claude', 'entwicklung:betroffene-projekte-finden', 'ABC-821'],
+      [12, 'user', 'review', 'ABC-821 --streng'],
+      [3, 'claude', 'entwicklung:zuerst-der-test', 'Leeres Ergebnis und noch nicht geladene Daten unterscheiden'],
+    ],
   },
-  { name: 'shop#38 Suche', folder: 'shop', tags: ['shop'], state: 'busy' },
-  { name: 'Doku überarbeiten', folder: 'doku', tags: ['doku'], note: 'Kapitel 3 fehlt', state: 'attention' },
+  {
+    name: 'shop#38 Suche',
+    folder: 'shop',
+    tags: ['shop'],
+    state: 'busy',
+    skills: [[9, 'claude', 'fehler-eingrenzen', 'Artikelnummern mit Bindestrich']],
+  },
+  {
+    name: 'Doku überarbeiten',
+    folder: 'doku',
+    tags: ['doku'],
+    note: 'Kapitel 3 fehlt',
+    state: 'attention',
+    skills: Array.from({ length: 14 }, (_, index) => [
+      400 - index * 25,
+      index % 3 ? 'claude' : 'user',
+      index % 2 ? 'texte:kuerzen' : 'texte:korrekturlesen',
+      `docs/kapitel-${index + 1}.md`,
+    ]),
+  },
   { name: 'Terraform Staging', folder: 'infra', tags: ['infra'], state: 'running', isOutdated: true },
   {
     name: 'ABC-905 Migration der Adressverwaltung auf die neue Schnittstelle samt Rückbau der alten Tabellen',

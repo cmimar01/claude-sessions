@@ -1,0 +1,60 @@
+╭─ Freigaben (1) ──────────────────────────╮╭─ ABC-821 Haushalt lädt ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ ■ ABC-821 Haushalt lädt · Bash           ││ ■ Braucht Freigabe                                                                                                                                       │
+│   npm test -- haushalt · 2 min           ││ Bash: npm test -- haushalt · 2 min                                                                                                                       │
+╰──────────────────────────────────────────╯│                                                                                                                                                          │
+╭─ Sessions ───────────────────────────────╮│ Ordner   C:\src\webclient                                                                                                                                │
+│ / filtern, #tag                          ││ Tags     #abc                                                                                                                                            │
+│                                          ││ Notiz    Review bis Freitag                                                                                                                              │
+│ ▸ ■ ABC-821 Haushalt lädt                ││                                                                                                                                                          │
+│     #abc Review bis Freitag              ││                                                                                                                                                          │
+│   ● shop#38 Suche                        ││                                                                                                                                                          │
+│     #shop C:\src\shop                    ││                                                                                                                                                          │
+│   ◆ Doku überarbeiten                    ││                                                                                                                                                          │
+│     #doku Kapitel 3 fehlt                ││                                                                                                                                                          │
+│   ● Terraform Staging ↻                  ││                                                                                                                                                          │
+│     #infra C:\src\infra                  ││                                                                                                                                                          │
+│   ● ABC-905 Migration der Adressverwalt… ││                                                                                                                                                          │
+│     #abc #migration Zuerst die Tabelle…  ││                                                                                                                                                          │
+│   ● Übersetzung 日本語 🌏 prüfen         ││                                                                                                                                                          │
+│     #i18n Platzhalter 数 und 名前        ││                                                                                                                                                          │
+│     Notizen Workshop                     ││                                                                                                                                                          │
+│     Folien fehlen noch                   ││                                                                                                                                                          │
+│     Rechnungslauf Dezember               ││                                                                                                                                                          │
+│     C:\src\rechnungen                    ││                                                                                                                                                          │
+│                                          ││                                                                                                                                                          │
+│   + Archiv (2)                           ││                                                                                                                                                          │
+│                                          ││                                                                                                                                                          │
+│                                          ││                                                                                                                                                          │
+│                                          ││                                                                                                                                                          │
+│                                          ││                                                                                                                                                          │
+│                                          ││                                                                                                                                                          │
+│                                          ││                                                                                                                                                          │
+│                                          ││                                                                                                                                                          │
+│                                          ││                                                                                                                                                          │
+│                                          ││                                                                                                                                                          │
+│                                          ││                                                                                                                                                          │
+│                                          ││                                                                                                                                                          │
+│                                          ││                                                                                                                                                          │
+│                                          ││                                                                                                                                                          │
+│                                          ││                                                                                                                                                          │
+│                                          ││                                                                                                                                                          │
+│                                          ││                                                                                                                                                          │
+│                                          ││                                                                                                                                                          │
+│                                          ││                                                                                                                                                          │
+│                                          ││                                                                                                                                                          │
+╰──────────────────────────────────────────╯│                                                                                                                                                          │
+╭─ Skill-Verlauf (7) ──────────────────────╮│                                                                                                                                                          │
+│   15:58  demo:übersetzen                 ││                                                                                                                                                          │
+│   Claude · 日本語 und Deutsch            ││                                                                                                                                                          │
+│   15:48  review                          ││                                                                                                                                                          │
+│   Du · ABC-821 --streng                  ││                                                                                                                                                          │
+│   15:30  test-driven-development         ││                                                                                                                                                          │
+│   Claude · Zuerst den Fehler nachstelle… ││                                                                                                                                                          │
+│   15:16  …plement:relevante-repositories ││                                                                                                                                                          │
+│   Claude · ABC-821                       ││                                                                                                                                                          │
+│   15:13  systematic-debugging            ││                                                                                                                                                          │
+│   Claude                                 ││                                                                                                                                                          │
+│   14:25  demo:brainstorming              ││                                                                                                                                                          │
+│   Claude · Wie soll die Seite ohne Date… ││                                                                                                                                                          │
+╰──────────────────────────────────── ↓ 1 ─╯╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ F2 zur Liste   F3 nächste wartende Session   F4 Vollbild   alle anderen Tasten gehen an Claude

@@ -15,10 +15,10 @@
 ╰──────────────────────────────────────────────────────────────────────── ↓ 5 ─╯
 ╭─ Aktionen ───────────────────────────────────────────────────────────────────╮
 │  Neue Session                    [N]    Mehr zur Session…               [M]  │
-│  Umbenennen                      [U]    Tools aktualisieren             [P]  │
-│  Notiz und Tags                  [O]    Einstellungen                   [E]  │
-│  Neu starten                     [R]    TUI schliessen                  [X]  │
-│  Forken                          [F]    Alles beenden                   [Q]  │
-│  Archivieren                     [A]                                         │
+│  Umbenennen                      [U]    Skill-Verlauf                   [S]  │
+│  Notiz und Tags                  [O]    Tools aktualisieren             [P]  │
+│  Neu starten                     [R]    Einstellungen                   [E]  │
+│  Forken                          [F]    TUI schliessen                  [X]  │
+│  Archivieren                     [A]    Alles beenden                   [Q]  │
 ╰──────────────────────────────────────────────────────────────────────────────╯
  ↑↓ wählen   Enter öffnen   / filtern   F2 zurück zu Claude

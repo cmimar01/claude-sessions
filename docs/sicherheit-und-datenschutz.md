@@ -21,6 +21,7 @@ Seit der Prüfung ist das Backend dazugekommen, das die `claude`-Prozesse hält.
 | Sessionliste | `sessions.json` im App-Datenordner | Name, Pfad, Session-ID, Zeitstempel |
 | Absturzdaten | `crash.log` und `Crashpad\` im App-Datenordner | Grund und Exit-Code beendeter Prozesse; Minidumps mit Speicherinhalten der App, darunter Terminal-Ausgaben. Nichts wird hochgeladen |
 | Prompt-Verlauf | Lesen aus `~/.claude/history.jsonl` | nur Prompts der gewählten Session |
+| Skill-Verlauf | Lesen aus dem Transcript in `~/.claude/projects` | Name, Zeit und Argumente der Skills der gewählten Session; die App zeigt sie nur an und speichert sie nicht |
 | Zwischenablage | lokal | Schreiben beim Kopieren und bei OSC 52 aus dem Terminal; Lesen beim Einfügen und, wenn Claude Code die Maus übernommen hat, beim Loslassen der Maus, um «Als Session starten» anzubieten. Der Inhalt verlässt die App nur, wenn du ihn einfügst oder die Befehle bestätigst |
 | Eingefügte Bilder | Lesen aus dem Transcript in `~/.claude/projects`, Schreiben nach `<Temp>/claude-sessions` | nur auf Strg+Klick auf `[Image #N]`; das Bild liegt danach unverschlüsselt im Temp-Ordner, bis das Backend es nach einem Tag löscht (beim Start und alle 4 Stunden) |
 | Titel zu einem Link | `claude -p` im Arbeitsverzeichnis der Session | nur bei einer Session aus einem Link: der Link. Claude Code liest die Seite mit seinen eigenen Zugängen (MCP-Server, WebFetch) und schickt ihren Inhalt wie bei jedem Prompt an Anthropic |

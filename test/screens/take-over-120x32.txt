@@ -14,16 +14,16 @@
 │                                  ││         │                                                              │         │
 │                                  ││         │  Das Fenster von Claude Sessions ist offen. Hierher          │         │
 │                                  ││         │  wechseln?                                                   │         │
-│                                  ││         │                                                              │         │
-╰──────────────────────────────────╯│         │   J Wechseln  ▸ N Abbrechen                                  │         │
-╭─ Aktionen ───────────────────────╮│         ╰──────────────────────────────────────────────────────────────╯         │
-│  Neue Session               [N]  ││                                                                                  │
+╰──────────────────────────────────╯│         │                                                              │         │
+╭─ Aktionen ───────────────────────╮│         │   J Wechseln  ▸ N Abbrechen                                  │         │
+│  Neue Session               [N]  ││         ╰──────────────────────────────────────────────────────────────╯         │
 │  Umbenennen                 [U]  ││                                                                                  │
 │  Notiz und Tags             [O]  ││                                                                                  │
 │  Neu starten                [R]  ││                                                                                  │
 │  Forken                     [F]  ││                                                                                  │
 │  Archivieren                [A]  ││                                                                                  │
 │  Mehr zur Session…          [M]  ││                                                                                  │
+│  Skill-Verlauf              [S]  ││                                                                                  │
 │  Tools aktualisieren        [P]  ││                                                                                  │
 │  Einstellungen              [E]  ││                                                                                  │
 │  TUI schliessen             [X]  ││                                                                                  │

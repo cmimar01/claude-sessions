@@ -13,6 +13,8 @@ const { ARCHIVE_ID } = require('../tui/list');
 const { samples } = require('./demo/samples');
 const { menuEntries } = require('../tui/actions');
 
+// The screens show times of the day.
+process.env.TZ = 'Europe/Zurich';
 const now = Date.parse('2026-12-22T15:00:00Z');
 const minutes = (count) => count * 60000;
 const isoBefore = (count) => new Date(now - minutes(count)).toISOString();
@@ -218,6 +220,18 @@ async function createDialogs() {
 
 const dialogSizes = [[80, 24], [120, 32], [200, 60]];
 
+const usedSkills = [
+  [60 * 30, 'user', 'plan-ticket', 'ABC-821'],
+  [95, 'claude', 'demo:brainstorming', 'Wie soll die Seite ohne Daten aussehen?\nZwei Vorschläge.'],
+  [47, 'claude', 'systematic-debugging', ''],
+  [44, 'claude', 'devops-implement:relevante-repositories', 'ABC-821'],
+  [30, 'claude', 'test-driven-development', 'Zuerst den Fehler nachstellen, dann die Abfrage ändern'],
+  [12, 'user', 'review', 'ABC-821 --streng'],
+  [2, 'claude', 'demo:übersetzen', '日本語 und Deutsch'],
+].map(([age, by, skill, args]) => ({ at: isoBefore(age), by, skill, args }));
+const withSkills = (view, skills) =>
+  modelOf(samples, view, { skills: { entries: usedSkills, selected: usedSkills.length - 1, scroll: 0, isFocused: false, ...skills } });
+
 // To store them anew after a wanted change: UPDATE_SCREENS=1 node --test test/tui-cockpit.test.js
 const screens = {
   'list-120x32': [120, 32, modelOf(samples)],
@@ -262,6 +276,11 @@ const screens = {
     32,
     modelOf(allEnded, { focus: 'claude', isFullScreen: true }, { notice: claudeNotice }),
   ],
+  'skills-120x32': [120, 32, withSkills()],
+  'skills-focus-120x32': [120, 32, withSkills({}, { selected: 1, scroll: 1, isFocused: true })],
+  'skills-200x60': [200, 60, withSkills({ focus: 'claude' })],
+  'skills-focus-80x24': [80, 24, withSkills({}, { isFocused: true })],
+  'skills-none-120x32': [120, 32, withSkills({}, { entries: [], selected: -1 })],
   'message-120x32': [120, 32, modelOf(samples, {}, { message: 'Resume-Befehl kopiert' })],
 };
 

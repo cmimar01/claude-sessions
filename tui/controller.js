@@ -1,4 +1,5 @@
 const messages = require('../client/messages');
+const { skillDetails } = require('../client/skill-list');
 const { createDesktop } = require('../client/desktop');
 const { countText, findSession, nextWaiting, waitingCounts } = require('../client/session-list');
 const { actionsFor } = require('./actions');
@@ -10,6 +11,7 @@ const { dialogLayout } = require('./dialog-box');
 const { createQuestion } = require('./dialogs');
 const { ARCHIVE_ID, keepSelected, listItems, movedBy } = require('./list');
 const { createSessionDialogs } = require('./session-dialogs');
+const { createSkillPanel } = require('./skill-panel');
 const { createToolsUpdate } = require('./tools-update');
 
 const TITLE = 'Claude Sessions';
@@ -117,10 +119,16 @@ function createController({
       toList();
       ignoreStray();
     }
-    const { sessions } = currentAreas();
+    const { sessions, actions } = currentAreas();
     if (sessions) view.scroll = visibleList({ state: client.state, view }, sessions).first;
     reportView();
-    if (isLinked) showInPane();
+    if (!isLinked) return;
+    showInPane();
+    skills.settle({
+      id: selectedSession()?.id ?? null,
+      isListActive: view.focus === 'list' && !view.isFiltering,
+      rows: actions ? actions.height - 2 : 0,
+    });
   }
 
   function showInPane() {
@@ -291,6 +299,22 @@ function createController({
     appUpdate,
   });
 
+  const skills = createSkillPanel({
+    client,
+    request,
+    onChange: changed,
+    onEnter(entry) {
+      const detail = entry.args.trim() ? entry.args : 'Ohne Argumente';
+      const question = { title: entry.skill, message: skillDetails(entry), detail, cancel: 'Schliessen', isWide: true };
+      void ask(question, { sessionId: view.selectedId });
+    },
+  });
+
+  function toggleSkills() {
+    if (currentAreas().actions) skills.toggle();
+    else showMessage('Für den Skill-Verlauf ist das Fenster zu niedrig');
+  }
+
   async function endEverything() {
     // Without waiting, since the next letter must already be an answer.
     const isUnexpected = connection.status !== 'connected';
@@ -312,6 +336,7 @@ function createController({
     rename: dialogs.rename,
     note: dialogs.editNote,
     more: dialogs.showMenu,
+    skills: toggleSkills,
     settings: dialogs.editSettings,
     'update-tools': tools.run,
     restart,
@@ -463,9 +488,17 @@ function createController({
       if (view.isFiltering) view.filter = clustersOf(view.filter).slice(0, -1).map(({ text }) => text).join('');
     },
     space: () => typeInList(' '),
+    tab: () => skills.focus(),
     f2: open,
     f3: openNextWaiting,
   };
+
+  function pressInSkills(name) {
+    if ((name === 'enter' || name === 'escape') && isStray()) return;
+    if (name === 'enter' && reconnect()) return;
+    pressed = { key: name, at: now() };
+    skills.keys[name]();
+  }
 
   // The only keys that Claude does not get.
   const claudeKeys = {
@@ -521,7 +554,9 @@ function createController({
       return;
     }
     if (isEnding || isTooSmall()) return;
-    if (view.focus === 'list') listKeys[ctrl && name === 'q' ? 'f2' : name]?.();
+    if (view.focus !== 'list') return;
+    if (!ctrl && skills.isFocused() && Object.hasOwn(skills.keys, name)) pressInSkills(name);
+    else listKeys[ctrl && name === 'q' ? 'f2' : name]?.();
   }
 
   function handlePaste({ text }) {
@@ -609,6 +644,7 @@ function createController({
       if (client.state.warning) failure = { title: 'Hinweis', detail: client.state.warning };
     }
     tools.handleEvent(event, params);
+    skills.handleEvent(event, params);
     appUpdate.handleEvent(event, params, before);
     dropOldDialog(event, before);
     if (event === 'permissions-changed' || event === 'attention-changed') ringIfWaiting(before);
@@ -666,6 +702,7 @@ function createController({
       now: now(),
       picture: pane.pictureOf(selectedId),
       isStarting: pane.isStarting(selectedId),
+      skills: skills.view(),
     };
   }
 

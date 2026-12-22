@@ -13,4 +13,8 @@ const foldersIn = (dir) => ({
 // Where the demo claude of a session reads what it has to do, one line each.
 const playFile = ({ playDir }, claudeSessionId) => path.join(playDir, `${claudeSessionId}.jsonl`);
 
-module.exports = { foldersIn, playFile };
+// Where Claude Code would keep the transcript of a session.
+const transcriptFile = ({ homeDir }, claudeSessionId) =>
+  path.join(homeDir, '.claude', 'projects', 'demo', `${claudeSessionId}.jsonl`);
+
+module.exports = { foldersIn, playFile, transcriptFile };

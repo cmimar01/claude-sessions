@@ -13,17 +13,17 @@
 │     #doku Kapitel 3 fehlt        ││         │  Notiz (optional)                                            │         │
 │ ▸ ● Terraform Staging ↻          ││         │                                                              │         │
 │     #infra C:\src\infra          ││         │                                                              │         │
-│   ● ABC-905 Migration der Adres… ││         │  Arbeitsverzeichnis                                          │         │
-│     #abc #migration Zuerst die…  ││         │  …Ordner mit langem Namen\ein Ordner mit langem Namen\ende   │         │
-╰──────────────────────────── ↓ 3 ─╯│         │  Ordner nicht gefunden: C:\Projekte\ein Ordner mit langem    │         │
-╭─ Aktionen ───────────────────────╮│         │  Namen\ein Ordner mit langem Namen\ein Ordner mit langem     │         │
+│                                  ││         │  Arbeitsverzeichnis                                          │         │
+╰──────────────────────────── ↓ 4 ─╯│         │  …Ordner mit langem Namen\ein Ordner mit langem Namen\ende   │         │
+╭─ Aktionen ───────────────────────╮│         │  Ordner nicht gefunden: C:\Projekte\ein Ordner mit langem    │         │
 │  Neue Session               [N]  ││         │  Namen\ein Ordner mit langem Namen\ein Ordner mit langem     │         │
-│  Umbenennen                 [U]  ││         │  Namen\ein Ordner mit langem Namen\ende                      │         │
-│  Notiz und Tags             [O]  ││         │                                                              │         │
-│  Neu starten                [R]  ││         │   Starten    Abbrechen                                       │         │
-│  Forken                     [F]  ││         ╰──────────────────────────────────────────────────────────────╯         │
-│  Archivieren                [A]  ││                                                                                  │
+│  Umbenennen                 [U]  ││         │  Namen\ein Ordner mit langem Namen\ein Ordner mit langem     │         │
+│  Notiz und Tags             [O]  ││         │  Namen\ein Ordner mit langem Namen\ende                      │         │
+│  Neu starten                [R]  ││         │                                                              │         │
+│  Forken                     [F]  ││         │   Starten    Abbrechen                                       │         │
+│  Archivieren                [A]  ││         ╰──────────────────────────────────────────────────────────────╯         │
 │  Mehr zur Session…          [M]  ││                                                                                  │
+│  Skill-Verlauf              [S]  ││                                                                                  │
 │  Tools aktualisieren        [P]  ││                                                                                  │
 │  Einstellungen              [E]  ││                                                                                  │
 │  TUI schliessen             [X]  ││                                                                                  │

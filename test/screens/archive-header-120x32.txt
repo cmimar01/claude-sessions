@@ -2,11 +2,9 @@
 │ ■ ABC-821 Haushalt lädt · Bash   ││                                                                                  │
 │   npm test -- haushalt · 2 min   ││                                                                                  │
 ╰──────────────────────────────────╯│                                                                                  │
-╭─ Sessions ───────────────── ↑ 4 ─╮│                                                                                  │
+╭─ Sessions ───────────────── ↑ 5 ─╮│                                                                                  │
 │ / filtern, #tag                  ││                                                                                  │
 │                                  ││                                                                                  │
-│   ● ABC-905 Migration der Adres… ││                                                                                  │
-│     #abc #migration Zuerst die…  ││                                                                                  │
 │   ● Übersetzung 日本語 🌏 prüfen ││                                                                                  │
 │     #i18n Platzhalter 数 und 名… ││                                                                                  │
 │     Notizen Workshop             ││                                                                                  │
@@ -15,6 +13,7 @@
 │     C:\src\rechnungen            ││                                                                                  │
 │                                  ││                                                                                  │
 │ ▸ + Archiv (2)                   ││                                                                                  │
+│                                  ││                                                                                  │
 ╰──────────────────────────────────╯│                                                                                  │
 ╭─ Aktionen ───────────────────────╮│                                                                                  │
 │  Neue Session               [N]  ││                                                                                  │
@@ -24,6 +23,7 @@
 │  Forken                     [F]  ││                                                                                  │
 │  Archivieren                [A]  ││                                                                                  │
 │  Mehr zur Session…          [M]  ││                                                                                  │
+│  Skill-Verlauf              [S]  ││                                                                                  │
 │  Tools aktualisieren        [P]  ││                                                                                  │
 │  Einstellungen              [E]  ││                                                                                  │
 │  TUI schliessen             [X]  ││                                                                                  │

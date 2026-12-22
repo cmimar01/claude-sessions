@@ -13,17 +13,17 @@
 │     #doku Kapitel 3 fehlt        ││         │ ▸ Resume-Befehl kopieren                                [K]  │         │
 │ ▸ ● Terraform Staging ↻          ││         │   Ordner öffnen                                         [O]  │         │
 │     #infra C:\src\infra          ││         │   Session beenden                                       [B]  │         │
-│   ● ABC-905 Migration der Adres… ││         │   Arbeitsverzeichnis ändern…                            [V]  │         │
-│     #abc #migration Zuerst die…  ││         │   Veraltete Sessions neu starten (1)                    [N]  │         │
-╰──────────────────────────── ↓ 3 ─╯│         │   Endgültig entfernen…                                  [E]  │         │
-╭─ Aktionen ───────────────────────╮│         │                                                              │         │
-│  Neue Session               [N]  ││         ╰──────────────────────────────────────────────────────────────╯         │
-│  Umbenennen                 [U]  ││                                                                                  │
+│                                  ││         │   Arbeitsverzeichnis ändern…                            [V]  │         │
+╰──────────────────────────── ↓ 4 ─╯│         │   Veraltete Sessions neu starten (1)                    [N]  │         │
+╭─ Aktionen ───────────────────────╮│         │   Endgültig entfernen…                                  [E]  │         │
+│  Neue Session               [N]  ││         │                                                              │         │
+│  Umbenennen                 [U]  ││         ╰──────────────────────────────────────────────────────────────╯         │
 │  Notiz und Tags             [O]  ││                                                                                  │
 │  Neu starten                [R]  ││                                                                                  │
 │  Forken                     [F]  ││                                                                                  │
 │  Archivieren                [A]  ││                                                                                  │
 │  Mehr zur Session…          [M]  ││                                                                                  │
+│  Skill-Verlauf              [S]  ││                                                                                  │
 │  Tools aktualisieren        [P]  ││                                                                                  │
 │  Einstellungen              [E]  ││                                                                                  │
 │  TUI schliessen             [X]  ││                                                                                  │
