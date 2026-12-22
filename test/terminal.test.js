@@ -13,8 +13,8 @@ function spawnNode(t, script, answer, options) {
   const killed = [];
   const lines = [];
   const kill = process.kill.bind(process);
-  t.mock.method(childProcess, 'fork', (_file, [pid]) => {
-    const helper = Object.assign(new EventEmitter(), { kill: () => {} });
+  t.mock.method(childProcess, 'fork', (_file, [pid], forkOptions) => {
+    const helper = Object.assign(new EventEmitter(), { kill: () => {}, forkOptions });
     helpers.push(helper);
     setImmediate(() => answer(helper, Number(pid)));
     return helper;
@@ -50,14 +50,16 @@ test('nobody is killed after a process has ended by itself, but its console is r
   assert.equal(helpers.length, 0);
 });
 
-test('kill ends every process of the console', onWindows, async (t) => {
-  const { proc, killed, isReady, hasExited } = spawnNode(t, running, (helper) =>
+// The backend has no console that the helper could share, so Windows would open one on the screen.
+test('kill ends every process of the console, without showing a window', onWindows, async (t) => {
+  const { proc, helpers, killed, isReady, hasExited } = spawnNode(t, running, (helper) =>
     helper.emit('message', { consoleProcessList: [proc.pid] }),
   );
   await until(isReady);
   proc.kill();
   await until(hasExited);
   assert.deepEqual(killed, [proc.pid]);
+  assert.equal(helpers[0].forkOptions.windowsHide, true);
 });
 
 test('a helper that fails ends nothing, and nobody is killed once the process is gone', onWindows, async (t) => {

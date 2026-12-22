@@ -15,7 +15,9 @@ function consoleProcesses(pid, { hasExited, log, listTimeoutMs }) {
     timer.unref();
     const logFailure = (error) => log(`Prozesse der Konsole nicht lesbar: ${describeError(error)}`);
     try {
-      const helper = childProcess.fork(listHelperPath, [String(pid)], { stdio: ['ignore', 'ignore', 'ignore', 'ipc'] });
+      // The backend has no console of its own, without `windowsHide` Windows would open a window for the helper.
+      const options = { stdio: ['ignore', 'ignore', 'ignore', 'ipc'], windowsHide: true };
+      const helper = childProcess.fork(listHelperPath, [String(pid)], options);
       helper.on('error', logFailure);
       helper.on('message', ({ consoleProcessList }) => {
         clearTimeout(timer);

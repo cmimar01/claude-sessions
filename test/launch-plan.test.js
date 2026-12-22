@@ -75,7 +75,7 @@ test('PowerShell setup stops after a failing command', { skip: !isWindows && 'Po
     Buffer.from(args.at(-1), 'base64').toString('utf16le'),
     'git no-such-command\nif (-not $?) { exit 1 }\nWrite-Output reached\nif (-not $?) { exit 1 }',
   );
-  const run = spawnSync(shell, args, { encoding: 'utf8' });
+  const run = spawnSync(shell, args, { encoding: 'utf8', windowsHide: true });
   assert.equal(run.status, 1);
   assert.doesNotMatch(run.stdout, /reached/);
 });
