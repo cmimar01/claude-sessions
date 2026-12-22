@@ -312,8 +312,6 @@ async function main() {
       process.exit(1);
     }
   });
-  // Set by the client for the case that the executable is Electron; programs started from here must not inherit it.
-  delete process.env.ELECTRON_RUN_AS_NODE;
 
   const backend = await startSessionBackend({ dataDir });
   await backend?.ended;

@@ -27,8 +27,6 @@ const dataDir = path.resolve(defaultDataDir());
 app.setPath('userData', dataDir);
 const crashLogPath = path.join(dataDir, 'crash.log');
 const log = createLog(dataDir, { fileName: 'gui.log' });
-// From the source the backend runs with the Node.js that has installed its modules.
-const nodePath = app.isPackaged ? process.execPath : process.env.npm_node_execpath || 'node';
 const NOTIFICATION_TIMEOUT_MS = 1000;
 const END_TIMEOUT_MS = 10 * 1000;
 const UPDATE_INTERVAL_MS = 4 * 60 * 60 * 1000;
@@ -48,7 +46,7 @@ let leaving = null;
 let isReadyToQuit = false;
 
 const client = createSessionClient({
-  connect: () => connect({ kind: 'gui', dataDir, nodePath }),
+  connect: () => connect({ kind: 'gui', dataDir }),
   confirmTakeOver: (kind) => isConfirmed('question', messages.otherUiQuestion(kind), { isDefault: true }),
   onEvent: handleClientEvent,
 });

@@ -55,6 +55,13 @@
     ],
     "asar": false,
     "npmRebuild": false,
+    "beforePack": "./scripts/fetch-node.js",
+    "extraResources": [
+      {
+        "from": "build/node/${os}-${arch}",
+        "to": "node"
+      }
+    ],
     "win": {
       "target": "nsis"
     },

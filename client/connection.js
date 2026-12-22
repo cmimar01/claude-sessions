@@ -16,11 +16,11 @@ const {
   readMessages,
   uiProof,
 } = require('../backend/protocol');
+const { backendStart } = require('./runtime');
 
 const RETRY_INTERVAL_MS = 50;
 const FIRST_START_INTERVAL_MS = 200;
 const MAX_HELD_EVENTS = 1000;
-const backendPath = path.join(__dirname, '..', 'backend', 'index.js');
 
 function errorWith(message, details) {
   return Object.assign(new Error(message), details);
@@ -173,15 +173,10 @@ async function tryConnect(dataDir, timeoutMs, options) {
   }
 }
 
-function startBackendProcess(nodePath, dataDir) {
+function startBackendProcess(options) {
   const start = { exitCode: null, error: null };
-  const child = spawn(nodePath, [backendPath, path.resolve(dataDir)], {
-    detached: true,
-    windowsHide: true,
-    stdio: 'ignore',
-    cwd: os.homedir(),
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
-  });
+  const { file, args, env } = backendStart(options);
+  const child = spawn(file, args, { detached: true, windowsHide: true, stdio: 'ignore', cwd: os.homedir(), env });
   child.on('error', (err) => (start.error = err));
   child.on('exit', (code) => (start.exitCode = code ?? 1));
   child.unref();
@@ -193,11 +188,12 @@ function unreachableError(dataDir, start) {
   return errorWith(`Das Backend antwortet nicht.${hint}`, { code: 'unreachable' });
 }
 
+// With `nodePath` the backend next to this file runs with that Node.js, otherwise with the one of the app.
 async function connect({
   kind,
   takeOver = false,
   dataDir = defaultDataDir(),
-  nodePath = process.execPath,
+  nodePath,
   startTimeoutMs = 10000,
 }) {
   const deadline = Date.now() + startTimeoutMs;
@@ -211,7 +207,7 @@ async function connect({
     // Code 0 without a backend to connect to: ours met one that was just ending, so another is needed. If that one
     // stays, more starts do not help, hence the growing interval.
     if ((!start || start.exitCode === 0) && Date.now() >= nextStartAt) {
-      start = startBackendProcess(nodePath, dataDir);
+      start = startBackendProcess({ dataDir, nodePath });
       nextStartAt = Date.now() + startInterval;
       startInterval *= 2;
     }
