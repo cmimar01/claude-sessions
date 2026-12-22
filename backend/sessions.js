@@ -7,7 +7,7 @@ const { setupShell } = require('./launch-plan');
 const { isWebUrl, linkLabels } = require('./link');
 const { describeError } = require('./log');
 const { runFile } = require('./run-file');
-const { softColors, standardColors } = require('./screens');
+const { softColors, standardColors } = require('./terminal-model');
 const { spawnTerminal } = require('./terminal');
 const { truncate } = require('./text');
 

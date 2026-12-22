@@ -1,0 +1,24 @@
+
+
+
+
+
+
+        ╭─ Einstellungen ──────────────────────────────────────────────╮
+        │                                                              │
+        │  Standardpfad                                                │
+        │  C:\src                                                      │
+        │  Tab vervollständigt den Pfad                                │
+        │                                                              │
+        │   Version 0.7.0 ist da. Client und Backend jetzt             │
+        │   aktualisieren?                                             │
+        │                                                              │
+        │   Speichern    Abbrechen                                     │
+        ╰──────────────────────────────────────────────────────────────╯
+
+
+
+
+
+
+ Tab nächstes Feld   Enter speichern   Esc abbrechen

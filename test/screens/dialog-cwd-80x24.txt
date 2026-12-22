@@ -1,0 +1,24 @@
+
+
+
+
+
+
+
+        ╭─ Arbeitsverzeichnis ändern ──────────────────────────────────╮
+        │                                                              │
+        │  Arbeitsverzeichnis                                          │
+        │  C:\src\infra                                                │
+        │  Tab vervollständigt den Pfad                                │
+        │                                                              │
+        │   Ändern    Abbrechen                                        │
+        ╰──────────────────────────────────────────────────────────────╯
+
+
+
+
+
+
+
+
+ Enter ändern   Esc abbrechen

@@ -1,0 +1,32 @@
+╭─ Freigaben (1) ──────────────────╮╭─ Terraform Staging ──────────────────────────────────────────────────────────────╮
+│ ■ ABC-821 Haushalt lädt · Bash   ││                                                                                  │
+│   npm test -- haushalt · 2 min   ││                                                                                  │
+╰──────────────────────────────────╯│                                                                                  │
+╭─ Sessions ───────────────────────╮│                                                                                  │
+│ / filtern, #tag                  ││                                                                                  │
+│                                  ││                                                                                  │
+│   ■ ABC-821 Haushalt lädt        ││                                                                                  │
+│     #abc Review bis Freitag      ││                                                                                  │
+│   ● shop#38 Suche                ││                                                                                  │
+│     #shop C:\src\shop            ││                                                                                  │
+│   ◆ Doku überarbeiten            ││         ╭─ Arbeitsverzeichnis ändern ──────────────────────────────────╮         │
+│     #doku Kapitel 3 fehlt        ││         │                                                              │         │
+│ ▸ ● Terraform Staging ↻          ││         │  Arbeitsverzeichnis                                          │         │
+│     #infra C:\src\infra          ││         │  C:\src\infra                                                │         │
+│   ● ABC-905 Migration der Adres… ││         │  Tab vervollständigt den Pfad                                │         │
+│     #abc #migration Zuerst die…  ││         │                                                              │         │
+╰──────────────────────────── ↓ 3 ─╯│         │   Ändern    Abbrechen                                        │         │
+╭─ Aktionen ───────────────────────╮│         ╰──────────────────────────────────────────────────────────────╯         │
+│  Neue Session               [N]  ││                                                                                  │
+│  Umbenennen                 [U]  ││                                                                                  │
+│  Notiz und Tags             [O]  ││                                                                                  │
+│  Neu starten                [R]  ││                                                                                  │
+│  Forken                     [F]  ││                                                                                  │
+│  Archivieren                [A]  ││                                                                                  │
+│  Mehr zur Session…          [M]  ││                                                                                  │
+│  Tools aktualisieren        [P]  ││                                                                                  │
+│  Einstellungen              [E]  ││                                                                                  │
+│  TUI schliessen             [X]  ││                                                                                  │
+│  Alles beenden              [Q]  ││                                                                                  │
+╰──────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────────╯
+ Enter ändern   Esc abbrechen

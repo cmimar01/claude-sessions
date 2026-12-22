@@ -1,0 +1,24 @@
+
+
+
+        ╭─ Neue Session ───────────────────────────────────────────────╮
+        │                                                              │
+        │  Name oder Link                                              │
+        │                                                              │
+        │                                                              │
+        │  Notiz (optional)                                            │
+        │                                                              │
+        │                                                              │
+        │  Arbeitsverzeichnis                                          │
+        │  …Ordner mit langem Namen\ein Ordner mit langem Namen\ende   │
+        │  Ordner nicht gefunden: C:\Projekte\ein Ordner mit langem    │
+        │  Namen\ein Ordner mit langem Namen\ein Ordner mit langem     │
+        │  Namen\ein Ordner mit langem Namen\ein Ordner mit langem     │
+        │  Namen\ein Ordner mit langem Namen\ende                      │
+        │                                                              │
+        │   Starten    Abbrechen                                       │
+        ╰──────────────────────────────────────────────────────────────╯
+
+
+
+ Tab nächstes Feld   Enter starten   Esc abbrechen

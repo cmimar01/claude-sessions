@@ -9,6 +9,7 @@ const {
 const messages = require('../client/messages');
 const { actionCount, actionsFor } = require('./actions');
 const { cut, cutPath, cutStart, widthOf, wrap } = require('./cells');
+const { dialogHints, drawDialog } = require('./dialog-box');
 const { ARCHIVE_ID, listItems, visibleRange } = require('./list');
 const { marks, onBar, outdatedMark, styles } = require('./theme');
 
@@ -27,7 +28,8 @@ const PERMISSION_ROWS = 2;
 const MIN_SESSIONS_ROWS = BORDER_ROWS + 3;
 const NARROW_ACTION_COLUMNS = 2;
 const LABEL_COLS = 9;
-const DIALOG_COLS = 72;
+const ACTION_GAP = 2;
+const ACTIONS_BY_NEED = 'nmxqraoufep';
 // More than any window has room for.
 const MAX_NOTICE_LINES = 100;
 
@@ -84,7 +86,8 @@ function noticeLines({ title, detail, hint }, areaWidth) {
 }
 
 function noticeRowsOf(notice, view, cols) {
-  if (!notice) return 0;
+  const isInWay = notice?.isNews && isOnlyClaude({ cols, view });
+  if (!notice || isInWay) return 0;
   const { text, hint } = noticeLines(notice, isOnlyClaude({ cols, view }) ? cols : listCols(cols));
   return text.length + hint.length + BORDER_ROWS;
 }
@@ -147,7 +150,7 @@ function drawNotice(grid, area, notice) {
     const last = shown.pop();
     shown.push({ ...last, text: cut(`${last.text} …`, area.width - 4) });
   }
-  drawBox(grid, area, 'Hinweis', { border: styles.waiting });
+  drawBox(grid, area, 'Hinweis', { border: notice.isNews ? styles.border : styles.waiting });
   [...shown, ...hint].forEach(({ text: line, style }, index) => grid.put(area.x + 2, area.y + 1 + index, line, style));
 }
 
@@ -201,7 +204,9 @@ function emptyText({ state, view, isLoaded }) {
 function drawSessions(grid, area, model) {
   const { state, view } = model;
   const { items, first, count } = visibleList(model, area);
-  drawBox(grid, area, 'Sessions', { isFocused: view.focus === 'list' });
+  // An open dialog has the focus.
+  const isFocused = view.focus === 'list' && !model.dialog;
+  drawBox(grid, area, 'Sessions', { isFocused });
   drawFilter(grid, area, view);
   const x = area.x + 2;
   let y = area.y + 1 + itemRows(area).offset;
@@ -209,7 +214,7 @@ function drawSessions(grid, area, model) {
   items.slice(first, first + count).forEach((item) => {
     const headRow = item.session ? y : y + item.rows - 1;
     const isSelected = item.id === view.selectedId;
-    if (isSelected) grid.put(x, headRow, '▸', view.focus === 'list' ? styles.focus : styles.text);
+    if (isSelected) grid.put(x, headRow, '▸', isFocused ? styles.focus : styles.text);
     if (item.session) drawSession(grid, x + 2, y, area.width - 6, item.session, { state, isSelected });
     else grid.put(x + 2, headRow, `${item.isOpen ? '-' : '+'} Archiv (${item.archivedCount})`, styles.secondary);
     y += item.rows;
@@ -219,12 +224,12 @@ function drawSessions(grid, area, model) {
   drawHiddenCount(grid, area, area.y + area.height - 1, '↓', hidden(items.slice(first + count)));
 }
 
-function drawActions(grid, area, { state, view }) {
+function drawActions(grid, area, { state, view, toolsPhase }) {
   const rows = area.height - BORDER_ROWS;
   const columns = Math.ceil(actionCount / rows);
   const width = Math.floor((area.width - 2) / columns);
   drawBox(grid, area, 'Aktionen');
-  actionsFor(state, view.selectedId).forEach(({ key, label, isAllowed }, index) => {
+  actionsFor(state, view.selectedId, toolsPhase).forEach(({ key, label, isAllowed }, index) => {
     const x = area.x + 1 + Math.floor(index / rows) * width;
     const y = area.y + 1 + (index % rows);
     grid.put(x + 2, y, label, isAllowed ? styles.text : styles.secondary);
@@ -248,22 +253,35 @@ function drawHints(grid, { x, y, width }, hints) {
   });
 }
 
-// If not all have room, those that would do nothing are left out.
-function drawActionLine(grid, { x, y, width }, { state, view }) {
-  const gap = 2;
-  const all = actionsFor(state, view.selectedId);
-  const needed = all.reduce((sum, { short }) => sum + widthOf(short) + 2 + gap, 1 - gap);
-  let column = x + 1;
-  all
-    .filter(({ isAllowed }) => isAllowed || needed <= width)
-    .forEach(({ key, short, isAllowed }) => {
-      column = grid.put(column, y, `${key.toUpperCase()} `, isAllowed ? styles.hint : styles.secondary);
-      column = grid.put(column, y, short, isAllowed ? styles.text : styles.secondary) + gap;
+// If not all have room, those that would do nothing are left out, and then those that are needed least. Their letters
+// still work.
+function shownInLine(actions, width) {
+  const widthIn = ({ short }) => widthOf(short) + 2 + ACTION_GAP;
+  const rank = ({ key }) => ACTIONS_BY_NEED.indexOf(key);
+  let room = width - 1 + ACTION_GAP;
+  const total = actions.reduce((sum, action) => sum + widthIn(action), 0);
+  if (total <= room) return actions;
+  const shown = actions
+    .filter(({ isAllowed }) => isAllowed)
+    .sort((one, other) => rank(one) - rank(other))
+    .filter((action) => {
+      const hasRoom = widthIn(action) <= room;
+      if (hasRoom) room -= widthIn(action);
+      return hasRoom;
     });
+  return actions.filter((action) => shown.includes(action));
 }
 
-// Lines as { text, style, label, mark }, until Claude itself is shown here.
-function detailLines(state, id, now, width, maxLines) {
+function drawActionLine(grid, { x, y, width }, { state, view, toolsPhase }) {
+  let column = x + 1;
+  shownInLine(actionsFor(state, view.selectedId, toolsPhase), width).forEach(({ key, short, isAllowed }) => {
+    column = grid.put(column, y, `${key.toUpperCase()} `, isAllowed ? styles.hint : styles.secondary);
+    column = grid.put(column, y, short, isAllowed ? styles.text : styles.secondary) + ACTION_GAP;
+  });
+}
+
+// Lines as { text, style, label, mark }, as long as there is no screen of Claude.
+function detailLines({ state, now, isStarting }, id, width, maxLines) {
   const session = findSession(state, id);
   const current = sessionState(state, id);
   const permission = state.permissions.find((entry) => entry.id === id);
@@ -288,18 +306,37 @@ function detailLines(state, id, now, width, maxLines) {
     ...field('Tags', tagText(session)),
     ...field('Notiz', session.note ?? ''),
     { text: '' },
-    ...(wantsStart ? [{ text: 'Enter startet die Session.', style: styles.secondary }] : []),
+    ...(isStarting ? [{ text: 'Die Session startet…', style: styles.secondary }] : []),
+    ...(wantsStart && !isStarting ? [{ text: 'Enter startet die Session.', style: styles.secondary }] : []),
   ];
 }
 
-function drawClaude(grid, area, { state, view, now }) {
+// While the pane changes its size, the picture still has the one from before.
+function drawPicture(grid, area, { picture }, isFocused) {
+  const inner = rect(area.x + 1, area.y + 1, area.width - 2, area.height - 2);
+  grid.place(inner, picture.rows);
+  const { cursor, hiddenBelow } = picture;
+  if (hiddenBelow) {
+    const text = ` ↓ ${hiddenBelow} ${hiddenBelow === 1 ? 'Zeile' : 'Zeilen'} `;
+    grid.put(area.x + area.width - 2 - widthOf(text), area.y + area.height - 1, text, styles.hint);
+  }
+  const isInside = cursor && cursor.x < inner.width && cursor.y < inner.height;
+  if (isFocused && isInside) grid.cursor = { ...cursor, x: inner.x + cursor.x, y: inner.y + cursor.y };
+}
+
+function drawClaude(grid, area, model) {
+  const { state, view, picture } = model;
   const session = findSession(state, view.selectedId);
-  const isFocused = view.focus === 'claude';
+  const isFocused = view.focus === 'claude' && !model.dialog;
   if (!view.isFullScreen) drawBox(grid, area, session?.name ?? '', { isFocused });
-  if (!session) return;
+  if (!session || model.dialog) return;
+  if (picture) {
+    drawPicture(grid, area, model, isFocused && isRunning(state, session.id));
+    return;
+  }
   const width = area.width - 4;
   const maxLines = Math.max(0, area.height - BORDER_ROWS);
-  detailLines(state, session.id, now, width, maxLines)
+  detailLines(model, session.id, width, maxLines)
     .slice(0, maxLines)
     .forEach(({ text, style, label, mark }, index) => {
       const x = area.x + 2;
@@ -334,17 +371,6 @@ const claudeHints = [
   'alle anderen Tasten gehen an Claude',
 ];
 
-const sentencesOf = (text) => text.split(/(?<=\.)\s+/).filter(Boolean);
-
-function drawQuestion(grid, area, { message, detail, confirm, cancel, isDialog }) {
-  const answers = [['J', confirm], ['N', cancel]];
-  const details = isDialog ? [] : sentencesOf(detail);
-  const needed = widthOf(message) + widthOf(confirm) + widthOf(cancel) + 12;
-  const hints = isDialog ? answers : [message, ...answers, ...details];
-  if (isDialog || needed <= area.width) drawHints(grid, area, hints);
-  else drawHints(grid, area, [message, ['J', 'Ja'], ['N', 'Nein']]);
-}
-
 function drawBar(grid, area, { state, view }) {
   const { x, y, width } = area;
   const text = onBar(styles.text);
@@ -372,38 +398,38 @@ function drawBar(grid, area, { state, view }) {
   drawParts(grid, x + width - partsWidth, y, partsWidth, parts.map(([part, style]) => [part, onBar(style)]));
 }
 
-function drawFooter(grid, area, model) {
-  const { view, question, message } = model;
+// A dialog stands in the middle of the area of Claude, or of the screen if that is not shown.
+const dialogArea = ({ claude }, { cols, rows }) => claude ?? rect(0, 0, cols, rows - 1);
+
+function drawFooter(grid, areas, model) {
+  const area = areas.footer;
+  const { view, dialog, message } = model;
   if (message) grid.put(area.x + 1, area.y, cut(message, area.width - 2), styles.hint);
-  else if (question) drawQuestion(grid, area, question);
+  else if (dialog) drawHints(grid, area, dialogHints(dialog, dialogArea(areas, grid)));
   else if (view.focus === 'claude' && view.isFullScreen) drawBar(grid, area, model);
   else drawHints(grid, area, view.focus === 'claude' ? claudeHints : listHints(model));
 }
 
-// In the middle of the area of Claude, or of the screen if that is not shown.
-function drawDialog(grid, area, { message, detail, confirm, cancel }) {
-  const width = Math.min(DIALOG_COLS, area.width - 4);
-  const lines = [...wrap(message, width - 6), ...wrap(detail, width - 6)];
-  const height = lines.length + 6;
-  const x = area.x + Math.floor((area.width - width) / 2);
-  const y = area.y + Math.max(0, Math.floor((area.height - height) / 2));
-  for (let row = 0; row < height; row++) grid.put(x, y + row, ' '.repeat(width));
-  grid.box(x, y, width, height, 'Claude Sessions', styles.focus);
-  lines.forEach((line, index) => grid.put(x + 3, y + 2 + index, line, styles.name));
-  drawHints(grid, rect(x + 2, y + height - 3, width - 4, 1), [['J', confirm], ['N', cancel]]);
-}
-
-// `model` is { state, view, isLoaded, notice, question, message, now }:
+// `model` is { state, view, isLoaded, notice, dialog, message, toolsPhase, now, picture, isStarting }:
 // - `state` as in session-list.js, `isLoaded` says that it comes from the backend
 // - `view` { focus: 'list' or 'claude', selectedId, filter, isFiltering, scroll, isArchiveOpen, isFullScreen }
-// - `notice` { title, detail, hint } at the top, null if there is none
-// - `message` a line in the footer, also over a question there, null if there is none
-// - `question` as in messages.js, in the footer or with `isDialog` in the middle of the screen
+// - `notice` { title, detail, hint } at the top, null if there is none. With `isNews` it is not worth taking rows from
+//   Claude if only he is shown
+// - `message` a line in the footer, null if there is none
+// - `picture` what the screen of the selected session shows, as in claude-picture.js, null if it is not known.
+//   `isStarting` says that it will come soon
+// - `dialog` what a dialog of dialogs.js gives as its `view()`, null if none is open
+// - `toolsPhase` as in tools-update.js
 function drawCockpit(grid, model) {
   const areas = areasOf(model, grid);
   if (areas.isTooSmall) {
     wrap(TOO_SMALL, grid.cols).forEach((line, y) => grid.put(0, y, line, styles.text));
     if (model.message) grid.put(0, grid.rows - 1, cut(model.message, grid.cols), styles.hint);
+    return;
+  }
+  if (model.dialog && !areas.claude) {
+    drawDialog(grid, dialogArea(areas, grid), model.dialog);
+    drawFooter(grid, areas, model);
     return;
   }
   if (areas.notice) drawNotice(grid, areas.notice, model.notice);
@@ -412,10 +438,8 @@ function drawCockpit(grid, model) {
   if (areas.actions) drawActions(grid, areas.actions, model);
   if (areas.actionLine) drawActionLine(grid, areas.actionLine, model);
   if (areas.claude) drawClaude(grid, areas.claude, model);
-  if (model.question?.isDialog) {
-    drawDialog(grid, areas.claude ?? rect(0, 0, grid.cols, grid.rows - 1), model.question);
-  }
-  drawFooter(grid, areas.footer, model);
+  if (model.dialog) drawDialog(grid, dialogArea(areas, grid), model.dialog);
+  drawFooter(grid, areas, model);
 }
 
-module.exports = { areasOf, drawCockpit, layout, visibleList };
+module.exports = { areasOf, dialogArea, drawCockpit, layout, visibleList };

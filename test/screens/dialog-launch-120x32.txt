@@ -1,0 +1,32 @@
+╭─ Freigaben (1) ──────────────────╮╭─ Terraform Staging ──────────────────────────────────────────────────────────────╮
+│ ■ ABC-821 Haushalt lädt · Bash   ││                                                                                  │
+│   npm test -- haushalt · 2 min   ││                                                                                  │
+╰──────────────────────────────────╯│                                                                                  │
+╭─ Sessions ───────────────────────╮│                                                                                  │
+│ / filtern, #tag                  ││ ╭─ Claude Sessions ────────────────────────────────────────────────────────────╮ │
+│                                  ││ │                                                                              │ │
+│   ■ ABC-821 Haushalt lädt        ││ │  Befehle als neue Session starten?                                           │ │
+│     #abc Review bis Freitag      ││ │                                                                              │ │
+│   ● shop#38 Suche                ││ │  Arbeitsverzeichnis: C:\Projekte\ein Ordner mit langem Namen\ein Ordner      │ │
+│     #shop C:\src\shop            ││ │  mit langem Namen\ein Ordner mit langem Namen\ein Ordner mit langem          │ │
+│   ◆ Doku überarbeiten            ││ │  Namen\ein Ordner mit langem Namen\ein Ordner mit langem Namen\ende          │ │
+│     #doku Kapitel 3 fehlt        ││ │                                                                              │ │
+│ ▸ ● Terraform Staging ↻          ││ │  Vorbereitung, einmalig in C:\src:                                           │ │
+│     #infra C:\src\infra          ││ │    npm ci                                                                    │ │
+│   ● ABC-905 Migration der Adres… ││ │                                                                              │ │
+│     #abc #migration Zuerst die…  ││ │  claude --append-system-prompt "Achte auf  doppelte Leerzeichen. Achte auf   │ │
+╰──────────────────────────── ↓ 3 ─╯│ │   doppelte Leerzeichen. Achte auf  doppelte Leerzeichen. Achte auf           │ │
+╭─ Aktionen ───────────────────────╮│ │  doppelte Leerzeichen. Achte auf  doppelte Leerzeichen. Achte auf            │ │
+│  Neue Session               [N]  ││ │  doppelte Leerzeichen. Achte auf  doppelte Leerzeichen. Achte auf            │ │
+│  Umbenennen                 [U]  ││ │  doppelte Leerzeichen. Achte auf  doppelte Leerzeichen. Achte auf            │ │
+│  Notiz und Tags             [O]  ││ │  doppelte Leerzeichen. Achte auf  doppelte Leerzeichen. Achte auf            │ │
+│  Neu starten                [R]  ││ │  doppelte Leerzeichen. ende"                                                 │ │
+│  Forken                     [F]  ││ │                                                                              │ │
+│  Archivieren                [A]  ││ │   J Starten  ▸ N Abbrechen                                                   │ │
+│  Mehr zur Session…          [M]  ││ ╰──────────────────────────────────────────────────────────────────────────────╯ │
+│  Tools aktualisieren        [P]  ││                                                                                  │
+│  Einstellungen              [E]  ││                                                                                  │
+│  TUI schliessen             [X]  ││                                                                                  │
+│  Alles beenden              [Q]  ││                                                                                  │
+╰──────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────────╯
+ ←→ wählen   Enter bestätigen   Esc abbrechen

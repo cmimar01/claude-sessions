@@ -3,6 +3,7 @@ const { connect, endBackend } = require('../client/connection');
 const { createSessionClient } = require('../client/session-client');
 const { drawCockpit } = require('./cockpit');
 const { createController } = require('./controller');
+const { createDesktopShell } = require('./desktop-shell');
 const { createGrid, diff } = require('./grid');
 const { createTerminal, defaultKeyMode } = require('./terminal');
 const { version } = require('../package.json');
@@ -26,13 +27,14 @@ function start() {
   let shown = null;
   let shownTitle = null;
   let drawTimer = null;
-  let drawnAt = 0;
+  let nextDrawAt = 0;
 
   const client = createSessionClient({
     version,
     connect: () => connect({ kind: 'tui' }),
     endBackend,
     confirmTakeOver: (kind) => controller.confirmTakeOver(kind),
+    confirmReplace: (answer) => controller.confirmReplace(answer),
     onEvent: (...event) => controller.handleEvent(...event),
   });
   const terminal = createTerminal({
@@ -50,6 +52,8 @@ function start() {
     onChange: requestDraw,
     onBell: () => terminal.write(BELL),
     leave,
+    shell: createDesktopShell(),
+    copy: terminal.copy,
     ...(defaultKeyMode() === 'win32' && { repeatMs: KNOWN_REPEAT_MS }),
   });
 
@@ -76,12 +80,12 @@ function start() {
 
   // Everything that happens within the interval becomes one drawing.
   function requestDraw() {
-    drawTimer ??= setTimeout(draw, Math.max(0, drawnAt + DRAW_INTERVAL_MS - Date.now()));
+    drawTimer ??= setTimeout(draw, Math.max(0, nextDrawAt - performance.now()));
   }
 
   function draw() {
     drawTimer = null;
-    drawnAt = Date.now();
+    const startedAt = performance.now();
     const { cols, rows } = terminal.size();
     const grid = createGrid(cols, rows);
     drawCockpit(grid, controller.model());
@@ -89,6 +93,9 @@ function start() {
     if (output) terminal.write(output);
     shown = grid;
     showTitle(controller.title());
+    // Also if a terminal takes long for it, at least half of the time is left for the keys and the output.
+    const endedAt = performance.now();
+    nextDrawAt = Math.max(startedAt + DRAW_INTERVAL_MS, endedAt + (endedAt - startedAt));
   }
 
   function showTitle(title) {

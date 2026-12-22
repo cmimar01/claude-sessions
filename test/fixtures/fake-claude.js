@@ -1,6 +1,6 @@
 // Stands in for claude. Appends what happens to it to the file in FAKE_CLAUDE_LOG, one JSON object per line, because
 // a pseudo console wraps long output. Lines typed into it: "exit <code>", "hook <event as JSON>",
-// "print <output as JSON>", "count <number>" and "flood".
+// "print <output as JSON>", "count <number>" and "flood". After "keys" it only logs and repeats what arrives.
 // With FAKE_CLAUDE_TOOLS it answers the commands around versions and updates. That file holds { cli, plugins },
 // { marketplaces }, the versions after an update as { newCli, newPlugins } and the commands that fail as { failing }.
 // "update" only ends once the file named in { updateWaitsFor } exists.
@@ -43,12 +43,15 @@ function count(from, to) {
   });
 }
 
+let repeatsKeys = false;
+
 function handleLine(line) {
   log('input', { line });
   const [command, rest] = [line.split(' ')[0], line.slice(line.indexOf(' ') + 1)];
   if (command === 'exit') process.exit(Number(rest));
   if (command === 'flood') flood();
   if (command === 'print') process.stdout.write(JSON.parse(rest));
+  if (command === 'keys') repeatsKeys = true;
   if (command === 'count') count(0, Number(rest));
   if (command === 'hook') log('hook', { answer: runHook(JSON.parse(rest)) });
 }
@@ -71,6 +74,11 @@ function runInteractive() {
   process.stdin.setRawMode(true);
   process.stdin.setEncoding('utf8');
   process.stdin.on('data', (data) => {
+    if (repeatsKeys) {
+      log('keys', { data });
+      process.stdout.write(data.replace(/[\0-\x1f\x7f]/g, ''));
+      return;
+    }
     typed += data;
     // Until raw mode is on, Linux turns the return into a line feed.
     const lines = typed.split(/[\r\n]/);

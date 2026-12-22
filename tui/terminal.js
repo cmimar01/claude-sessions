@@ -22,6 +22,9 @@ function defaultKeyMode(platform = process.platform, env = process.env) {
 // Control characters would end the sequence and let the rest act as another one.
 const titleSequence = (text) => `\x1b]0;${text.replace(/[\0-\x1f\x7f-\x9f]/g, '')}\x07`;
 
+// Asks the terminal to put a text into the clipboard, also through SSH. Nothing is ever read from there.
+const copySequence = (text) => `\x1b]52;c;${Buffer.from(text).toString('base64')}\x07`;
+
 // Windows knows the title that was there before. Elsewhere only the terminal does, if it can keep it.
 const keepTitle = isWindows ? '' : '\x1b[22;0t';
 const restoreTitle = () => (isWindows ? titleSequence(process.title) : '\x1b[23;0t');
@@ -83,6 +86,7 @@ function createTerminal({ input, output, onInput, onResize, keyMode = defaultKey
     size,
     write,
     setTitle: (text) => write(titleSequence(text)),
+    copy: (text) => write(copySequence(text)),
     // Without the mouse the terminal itself can select text.
     suspendMouse: (isSuspended) => write(isSuspended ? MOUSE_OFF : MOUSE_ON),
     close,

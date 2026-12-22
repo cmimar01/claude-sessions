@@ -5,6 +5,7 @@ const samples = [
     name: 'ABC-821 Haushalt lädt',
     folder: 'webclient',
     tags: ['abc'],
+    link: 'https://tickets.example/ABC-821',
     note: 'Review bis Freitag',
     state: 'permission',
     permission: { tool: 'Bash', summary: 'npm test -- haushalt' },
@@ -26,4 +27,12 @@ const samples = [
   { name: 'Alte Startseite', folder: 'webclient', state: null, archived: true },
 ];
 
-module.exports = { samples };
+// Besides those of the sessions, to have something to complete.
+const otherFolders = [
+  'webservice',
+  'webshop-alt',
+  ...Array.from({ length: 12 }, (_, index) => `kunden/gemeinde-${String(index + 1).padStart(2, '0')}`),
+  'vorlagen/Briefe und Berichte 2026/Entwürfe mit einem sehr langen Namen, der in kein Feld passt',
+];
+
+module.exports = { otherFolders, samples };

@@ -1,4 +1,4 @@
-// The backend of the demo, with the fake claude and folders of its own. It ends when the demo has gone, in whatever way
+// The backend of the demo, with a claude and folders of its own. It ends when the demo has gone, in whatever way
 // that happened, and then removes everything. With the argument "play" it also brings the sessions into their states.
 const fs = require('node:fs');
 const { once } = require('node:events');
@@ -6,13 +6,16 @@ const net = require('node:net');
 const path = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
 const { pipeAddress } = require('../../backend/address');
-const { startSessionBackend } = require('../../backend/index');
 const { foldersIn } = require('./folders');
 const { createPlay } = require('./play');
+const { installStandIns } = require('./stand-ins');
+
+installStandIns(process.env.CLAUDE_SESSIONS_DEMO_DIR);
+const { startSessionBackend } = require('../../backend/index');
 
 // Between two ends: node-pty can fail if many terminals end at the same moment.
 const END_PAUSE_MS = 150;
-const fakeClaudePath = path.join(__dirname, '..', 'fixtures', 'fake-claude.js');
+const demoClaudePath = path.join(__dirname, 'claude-cli.js');
 
 function openBackend(folders) {
   const { NODE_OPTIONS, ...env } = process.env;
@@ -20,8 +23,8 @@ function openBackend(folders) {
     dataDir: folders.dataDir,
     homeDir: folders.homeDir,
     imageDir: path.join(folders.tempDir, 'images'),
-    claude: { file: process.execPath, args: [fakeClaudePath] },
-    env: { ...env, FAKE_CLAUDE_LOG: folders.logFile, FAKE_CLAUDE_TITLE: '' },
+    claude: { file: process.execPath, args: [demoClaudePath] },
+    env,
     notify: () => {},
     standby: { setActive: () => {} },
     startupCheckMs: 500,

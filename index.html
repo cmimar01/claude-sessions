@@ -26,7 +26,7 @@
         <h2 id="update-result-title"></h2>
         <p id="update-result-detail"></p>
         <div class="form-buttons" id="update-result-buttons">
-          <button type="button" id="restart-outdated">Alle neu starten</button>
+          <button type="button" id="restart-outdated"></button>
           <button type="button" id="close-update-result"></button>
         </div>
       </section>
@@ -60,14 +60,13 @@
       </div>
       <footer id="sidebar-footer">
         <section id="settings" hidden>
-          <label for="default-cwd">Standardpfad</label>
+          <label for="default-cwd" id="default-cwd-label"></label>
           <div class="path-row">
             <input id="default-cwd" />
             <button id="pick-default" title="Ordner wählen">…</button>
           </div>
-          <label class="checkbox-row" title="Startet Sessions mit --dangerously-skip-permissions. Gilt ab dem nächsten Start einer Session.">
+          <label class="checkbox-row" id="bypass-permissions-row">
             <input type="checkbox" id="bypass-permissions" />
-            Berechtigungen überspringen
           </label>
           <label class="checkbox-row" title="Dunkelgrauer Hintergrund, gedämpfte Schrift und mehr Zeilenabstand im Terminal. Gilt sofort für alle Sessions.">
             <input type="checkbox" id="soft-terminal" />
@@ -97,6 +96,7 @@
     <script src="client/session-list.js"></script>
     <script src="client/terminal-text.js"></script>
     <script src="client/messages.js"></script>
+    <script src="client/session-input.js"></script>
     <script src="renderer.js"></script>
   </body>
 </html>

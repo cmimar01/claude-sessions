@@ -6,7 +6,11 @@ const foldersIn = (dir) => ({
   homeDir: path.join(dir, 'home'),
   tempDir: path.join(dir, 'temp'),
   sourceDir: path.join(dir, 'src'),
+  playDir: path.join(dir, 'play'),
   logFile: path.join(dir, 'fake-claude.log'),
 });
 
-module.exports = { foldersIn };
+// Where the demo claude of a session reads what it has to do, one line each.
+const playFile = ({ playDir }, claudeSessionId) => path.join(playDir, `${claudeSessionId}.jsonl`);
+
+module.exports = { foldersIn, playFile };

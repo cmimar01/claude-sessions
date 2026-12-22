@@ -21,6 +21,8 @@ const styles = {
   title: { fg: colors.name, bold: true },
   permission: { fg: colors.permission },
   waiting: { fg: colors.waiting },
+  // What is typed into a dialog.
+  field: { fg: colors.name, bg: colors.bar },
 };
 
 // By the states of session-list.js.

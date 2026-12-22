@@ -1,0 +1,60 @@
+╭─ Freigaben (1) ──────────────────────────╮╭─ Terraform Staging ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ ■ ABC-821 Haushalt lädt · Bash           ││                                                                                                                                                          │
+│   npm test -- haushalt · 2 min           ││                                                                                                                                                          │
+╰──────────────────────────────────────────╯│                                                                                                                                                          │
+╭─ Sessions ───────────────────────────────╮│                                                                                                                                                          │
+│ / filtern, #tag                          ││                                                                                                                                                          │
+│                                          ││                                                                                                                                                          │
+│   ■ ABC-821 Haushalt lädt                ││                                                                                                                                                          │
+│     #abc Review bis Freitag              ││                                                                                                                                                          │
+│   ● shop#38 Suche                        ││                                                                                                                                                          │
+│     #shop C:\src\shop                    ││                                                                                                                                                          │
+│   ◆ Doku überarbeiten                    ││                                                                                                                                                          │
+│     #doku Kapitel 3 fehlt                ││                                                                                                                                                          │
+│ ▸ ● Terraform Staging ↻                  ││                                                                                                                                                          │
+│     #infra C:\src\infra                  ││                                                                                                                                                          │
+│   ● ABC-905 Migration der Adressverwalt… ││                                                                                                                                                          │
+│     #abc #migration Zuerst die Tabelle…  ││                                                                                                                                                          │
+│   ● Übersetzung 日本語 🌏 prüfen         ││                                                                                                                                                          │
+│     #i18n Platzhalter 数 und 名前        ││                                                                                                                                                          │
+│     Notizen Workshop                     ││                                                                                                                                                          │
+│     Folien fehlen noch                   ││                                                                                                                                                          │
+│     Rechnungslauf Dezember               ││                                             ╭─ Neue Session ───────────────────────────────────────────────╮                                             │
+│     C:\src\rechnungen                    ││                                             │                                                              │                                             │
+│                                          ││                                             │  Name oder Link                                              │                                             │
+│   + Archiv (2)                           ││                                             │                                                              │                                             │
+│                                          ││                                             │                                                              │                                             │
+│                                          ││                                             │  Notiz (optional)                                            │                                             │
+│                                          ││                                             │                                                              │                                             │
+│                                          ││                                             │                                                              │                                             │
+│                                          ││                                             │  Arbeitsverzeichnis                                          │                                             │
+│                                          ││                                             │  C:\src\projekt-                                             │                                             │
+│                                          ││                                             │  projekt-1  projekt-3  projekt-5  projekt-7                  │                                             │
+│                                          ││                                             │  projekt-2  projekt-4  projekt-6  projekt-8                  │                                             │
+│                                          ││                                             │  und 3 weitere                                               │                                             │
+│                                          ││                                             │                                                              │                                             │
+│                                          ││                                             │   Starten    Abbrechen                                       │                                             │
+│                                          ││                                             ╰──────────────────────────────────────────────────────────────╯                                             │
+│                                          ││                                                                                                                                                          │
+│                                          ││                                                                                                                                                          │
+│                                          ││                                                                                                                                                          │
+│                                          ││                                                                                                                                                          │
+│                                          ││                                                                                                                                                          │
+│                                          ││                                                                                                                                                          │
+│                                          ││                                                                                                                                                          │
+│                                          ││                                                                                                                                                          │
+╰──────────────────────────────────────────╯│                                                                                                                                                          │
+╭─ Aktionen ───────────────────────────────╮│                                                                                                                                                          │
+│  Neue Session                       [N]  ││                                                                                                                                                          │
+│  Umbenennen                         [U]  ││                                                                                                                                                          │
+│  Notiz und Tags                     [O]  ││                                                                                                                                                          │
+│  Neu starten                        [R]  ││                                                                                                                                                          │
+│  Forken                             [F]  ││                                                                                                                                                          │
+│  Archivieren                        [A]  ││                                                                                                                                                          │
+│  Mehr zur Session…                  [M]  ││                                                                                                                                                          │
+│  Tools aktualisieren                [P]  ││                                                                                                                                                          │
+│  Einstellungen                      [E]  ││                                                                                                                                                          │
+│  TUI schliessen                     [X]  ││                                                                                                                                                          │
+│  Alles beenden                      [Q]  ││                                                                                                                                                          │
+╰──────────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ Tab nächstes Feld   Enter starten   Esc abbrechen

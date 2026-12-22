@@ -1,30 +1,49 @@
 const messages = require('../client/messages');
-const { countText, findSession, isRunning, nextWaiting, waitingCounts } = require('../client/session-list');
+const { createDesktop } = require('../client/desktop');
+const { countText, findSession, nextWaiting, waitingCounts } = require('../client/session-list');
 const { actionsFor } = require('./actions');
+const { createAppUpdate } = require('./app-update');
 const { clustersOf } = require('./cells');
-const { areasOf, visibleList } = require('./cockpit');
+const { createClaudePane } = require('./claude-pane');
+const { areasOf, dialogArea, visibleList } = require('./cockpit');
+const { dialogLayout } = require('./dialog-box');
+const { createQuestion } = require('./dialogs');
 const { ARCHIVE_ID, keepSelected, listItems, movedBy } = require('./list');
+const { createSessionDialogs } = require('./session-dialogs');
+const { createToolsUpdate } = require('./tools-update');
 
 const TITLE = 'Claude Sessions';
 const TAKEN_OVER = 'Eine andere Oberfläche von Claude Sessions hat übernommen. Die Sessions laufen weiter.';
 const RESUME_HINT = 'Enter setzt eine Session fort.';
 const END_HINT = 'Zum Beenden diese Oberfläche wieder öffnen und Q drücken.';
+const NOT_CONNECTED = 'Das Backend ist nicht verbunden.';
 const LEAVE_AGAIN = 'Nochmals Strg+C schliesst diese Oberfläche. Die Sessions laufen weiter.';
 const MESSAGE_MS = 3000;
 // Where the terminal does not tell a held key, this has to be longer than the delay before the keyboard repeats it.
 const REPEAT_MS = 600;
-// What is typed behind an answer, like the rest of «ja», is meant for the question.
-const AFTER_ANSWER_MS = 600;
+// What is typed right after the keys have got another meaning was still meant for the old one: behind the answer to a
+// dialog, for a session that has just gone, or before a dialog that has appeared by itself was seen.
+const AFTER_CHANGE_MS = 600;
 // Usually it takes only a moment.
 const CONNECTING_NOTICE_DELAY_MS = 1000;
-const DEFAULT_SIZE = { cols: 80, rows: 24 };
 
 const waitingIds = ({ permissions, attention }) => new Set([...permissions.map(({ id }) => id), ...attention]);
 
 // What the keys and the events of the backend do to the view, without any drawing. `client` is a session client,
 // `size` gives the size of the terminal, `leave(exitCode, text)` ends the UI, `onChange` asks for a new drawing.
+// `shell` opens things as in client/desktop.js, `copy(text)` puts a text into the clipboard.
 // A letter that comes again within `repeatMs` is taken for a held key.
-function createController({ client, size, onChange, onBell, leave, now = Date.now, repeatMs = REPEAT_MS }) {
+function createController({
+  client,
+  size,
+  onChange,
+  onBell,
+  leave,
+  shell,
+  copy,
+  now = Date.now,
+  repeatMs = REPEAT_MS,
+}) {
   const view = {
     focus: 'list',
     selectedId: null,
@@ -47,11 +66,18 @@ function createController({ client, size, onChange, onBell, leave, now = Date.no
   let isEnding = false;
   let reportedId = null;
   let failure = null;
-  let question = null;
+  // The open dialog as { dialog, sessionId, isAboutConnection, onDropped }: the session it belongs to, whether it does
+  // without a backend, and what to do if it closes by itself.
+  let current = null;
   let message = null;
   let leaveUntil = 0;
   let lastLetter = { key: null, at: 0 };
-  let answeredUntil = 0;
+  let strayUntil = 0;
+  // The last key that can open a dialog, and that same key as long as it may still be held in the dialog.
+  let pressed = null;
+  let opener = null;
+
+  const pane = createClaudePane({ client, onChange, report: showFailure });
 
   const drawLater = (ms) => setTimeout(onChange, ms).unref();
   const selectedSession = () => findSession(client.state, view.selectedId);
@@ -61,13 +87,17 @@ function createController({ client, size, onChange, onBell, leave, now = Date.no
     drawLater(ms);
   }
 
+  function showFailure(error) {
+    failure = messages.failureNotice(error) ?? failure;
+    onChange();
+  }
+
   // Resolves to undefined if it has failed, which is then shown above the list.
   async function attempt(run) {
     try {
       return await run();
     } catch (error) {
-      failure = messages.failureNotice(error) ?? failure;
-      onChange();
+      showFailure(error);
       return undefined;
     }
   }
@@ -83,15 +113,26 @@ function createController({ client, size, onChange, onBell, leave, now = Date.no
     lastSelectedId = view.selectedId ?? lastSelectedId;
     const isInClaude = view.focus === 'claude';
     const isGone = view.selectedId !== selectedBefore || !selectedSession() || selectedSession().archived;
-    if (isInClaude && isGone) toList();
-    const { sessions } = areasOf(model(), size());
+    if (isInClaude && isGone) {
+      toList();
+      ignoreStray();
+    }
+    const { sessions } = currentAreas();
     if (sessions) view.scroll = visibleList({ state: client.state, view }, sessions).first;
     reportView();
+    if (isLinked) showInPane();
+  }
+
+  function showInPane() {
+    const session = selectedSession();
+    const id = session && !session.archived ? session.id : null;
+    pane.show(id, claudeSize(), view.focus === 'claude');
   }
 
   // The backend marks sessions that finish while nobody looks at them. Without it nobody needs to know.
   function reportView() {
     const id = view.focus === 'claude' && isTerminalFocused ? view.selectedId : null;
+    pane.setFocus(id);
     if (id === reportedId || !isLinked) return;
     reportedId = id;
     client.call('view', { id, focused: id !== null }).catch(() => {});
@@ -108,14 +149,12 @@ function createController({ client, size, onChange, onBell, leave, now = Date.no
     view.selectedId = id;
   }
 
-  function claudeSize() {
-    const { claude } = areasOf(model(), size());
-    return claude ? { cols: claude.width - 2, rows: claude.height - 2 } : DEFAULT_SIZE;
-  }
+  const currentAreas = () => areasOf(layoutModel(), size());
 
-  function startIfEnded() {
-    const { selectedId: id } = view;
-    if (!isRunning(client.state, id)) void attempt(() => client.attach({ id, ...claudeSize() }));
+  // Null if there is no room for it.
+  function claudeSize() {
+    const { claude } = currentAreas();
+    return claude ? { cols: claude.width - 2, rows: claude.height - 2 } : null;
   }
 
   function open() {
@@ -129,7 +168,7 @@ function createController({ client, size, onChange, onBell, leave, now = Date.no
     view.isFiltering = false;
     // First, so that a session in view is not marked.
     reportView();
-    startIfEnded();
+    pane.open(session.id, claudeSize());
   }
 
   function openNextWaiting() {
@@ -180,28 +219,87 @@ function createController({ client, size, onChange, onBell, leave, now = Date.no
     leave(0, runningCount ? `${title}. ${body}` : '');
   }
 
-  function ask(asked) {
-    question?.answer(false);
+  // `isUnexpected` says that it does not follow a key at once, so the user may still be typing something else.
+  function openDialog(dialog, { isUnexpected = false, isAboutConnection = false, ...options } = {}) {
+    if (current) dropDialog();
+    if (!isLinked && !isAboutConnection) {
+      options.onDropped?.();
+      showMessage(NOT_CONNECTED);
+      return;
+    }
+    current = { dialog, isAboutConnection, ...options };
+    opener = isUnexpected ? null : pressed;
+    strayUntil = isUnexpected ? now() + AFTER_CHANGE_MS : 0;
+    onChange();
+  }
+
+  const isOpen = (dialog) => current?.dialog === dialog;
+
+  function closeDialog(dialog) {
+    if (!isOpen(dialog)) return;
+    current = null;
+    ignoreStray();
+    onChange();
+  }
+
+  // What it is about has gone.
+  function dropDialog(text) {
+    const { onDropped } = current;
+    current = null;
+    ignoreStray();
+    onDropped?.();
+    if (text) showMessage(text);
+    onChange();
+  }
+
+  // Resolves to null if the question went away without an answer.
+  function ask(question, options) {
     return new Promise((resolve) => {
-      const answer = (isYes) => {
-        question = null;
-        answeredUntil = now() + AFTER_ANSWER_MS;
-        resolve(isYes);
-        onChange();
-      };
-      question = { ...asked, answer };
-      onChange();
+      const dialog = createQuestion({
+        ...question,
+        onAnswer(isYes) {
+          closeDialog(dialog);
+          resolve(isYes);
+        },
+      });
+      openDialog(dialog, { ...options, onDropped: () => resolve(null) });
     });
   }
 
+  // For what comes up by itself and is about the connection, so that it is asked without one too.
+  const confirm = async (question) => Boolean(await ask(question, { isUnexpected: true, isAboutConnection: true }));
+
+  const appUpdate = createAppUpdate({ client, ask, attempt, request });
+  const tools = createToolsUpdate({ client, ask, request, onChange });
+  const dialogs = createSessionDialogs({
+    client,
+    open: openDialog,
+    close: closeDialog,
+    isOpen,
+    ask,
+    request,
+    attempt,
+    say: showMessage,
+    openSession(id) {
+      select(id);
+      open();
+      changed();
+    },
+    onChange,
+    desktop: createDesktop({ call: client.call, shell }),
+    copy,
+    appUpdate,
+  });
+
   async function endEverything() {
     // Without waiting, since the next letter must already be an answer.
-    if (connection.status !== 'connected' && !(await client.isConnected())) {
+    const isUnexpected = connection.status !== 'connected';
+    if (isUnexpected && !(await client.isConnected())) {
       leave(0);
       return;
     }
     const { state } = client;
-    if (state.running.length && !(await ask(messages.endEverythingQuestion(state)))) return;
+    if (state.running.length && !(await ask(messages.endEverythingQuestion(state), { isUnexpected }))) return;
     isEnding = true;
     onChange();
     const isEnded = await attempt(() => client.shutdown().then(() => true));
@@ -210,6 +308,12 @@ function createController({ client, size, onChange, onBell, leave, now = Date.no
   }
 
   const run = {
+    new: dialogs.newSession,
+    rename: dialogs.rename,
+    note: dialogs.editNote,
+    more: dialogs.showMenu,
+    settings: dialogs.editSettings,
+    'update-tools': tools.run,
     restart,
     fork,
     archive,
@@ -218,52 +322,87 @@ function createController({ client, size, onChange, onBell, leave, now = Date.no
     'end-everything': endEverything,
   };
 
-  // One press acts once. Each repeat extends the time in which another one is ignored.
-  function isStray(letter, isRepeat) {
-    const isHeld = isRepeat || (letter === lastLetter.key && now() - lastLetter.at < repeatMs);
-    lastLetter = { key: letter, at: now() };
-    return isHeld || isBehindAnswer();
-  }
+  const ignoreStray = () => (strayUntil = now() + AFTER_CHANGE_MS);
 
-  function isBehindAnswer() {
-    if (now() >= answeredUntil) return false;
-    answeredUntil = now() + AFTER_ANSWER_MS;
+  // Each one extends the time, it ends with a pause.
+  function isStray() {
+    if (now() >= strayUntil) return false;
+    ignoreStray();
     return true;
   }
 
+  // One press acts once. Each repeat extends the time in which another one is ignored.
+  function isIgnoredLetter(letter, isRepeat) {
+    const isHeld = isRepeat || (letter === lastLetter.key && now() - lastLetter.at < repeatMs);
+    lastLetter = { key: letter, at: now() };
+    return isStray() || isHeld;
+  }
+
+  // In a dialog the same key can be the first letter of a text.
+  function isOpenerHeld(key, isRepeat) {
+    if (opener?.key !== key) {
+      opener = null;
+      return false;
+    }
+    const isHeld = isRepeat || now() - opener.at < repeatMs;
+    opener = isHeld ? { key, at: now() } : null;
+    return isHeld;
+  }
+
   function handleLetter(letter) {
-    const action = actionsFor(client.state, view.selectedId).find(({ key }) => key === letter);
+    if (letter === 'v' && appUpdate.isAvailable()) {
+      appUpdate.install();
+      return;
+    }
+    const action = actionsFor(client.state, view.selectedId, tools.phase()).find(({ key }) => key === letter);
     if (!action) return;
     const session = selectedSession();
-    if (action.isComing) showMessage(`«${action.label}» kommt noch`);
-    else if (action.isAllowed) void run[action.name](session);
+    if (action.isAllowed) void run[action.name](session);
+    else if (action.name === 'update-tools') showMessage('Die Aktualisierung läuft noch');
     else if (session?.archived) showMessage('Die Session ist archiviert, A stellt sie wieder her');
     else showMessage('Zuerst eine Session wählen');
   }
 
   function typeInList(char, isRepeat) {
+    const letter = char.toLowerCase();
     if (view.isFiltering) view.filter += char;
-    else if (char === '/') view.isFiltering = !isBehindAnswer();
-    else if (!isStray(char.toLowerCase(), isRepeat)) handleLetter(char.toLowerCase());
+    else if (char === '/') view.isFiltering = !isStray();
+    else if (!isIgnoredLetter(letter, isRepeat)) {
+      pressed = { key: letter, at: now() };
+      handleLetter(letter);
+    }
   }
 
-  function typeAnswer(char) {
-    if (char.toLowerCase() === 'j') question.answer(true);
-    else if (char.toLowerCase() === 'n') question.answer(false);
+  function typeInDialog(text, isRepeat) {
+    if (isTooSmall() || isStray() || isOpenerHeld(text.toLowerCase(), isRepeat)) return;
+    pressed = { key: text.toLowerCase(), at: now() };
+    current.dialog.type(text);
+  }
+
+  // Nobody sees then what a letter does, so only leaving works, and only with a single key from the list.
+  function typeInTooSmall(text, isRepeat) {
+    if (view.focus === 'list' && text.toLowerCase() === 'x' && !isIgnoredLetter('x', isRepeat)) close();
   }
 
   // Several can come at once, and each can change what the next one means.
-  function handleText({ text, isRepeat = false }) {
-    clustersOf(text).forEach(({ text: char }) => {
-      if (isTooSmall()) {
-        if (char.toLowerCase() === 'x') close();
-        return;
-      }
-      if (isEnding) return;
-      if (question) typeAnswer(char);
-      else if (view.focus === 'list') typeInList(char, isRepeat);
+  function handleText({ text, raw, isRepeat = false }) {
+    if (isClaudeTyping()) {
+      if (!isStray()) pane.type(view.selectedId, raw);
+      return;
+    }
+    if (isEnding) return;
+    if (isTooSmall()) {
+      if (!current) typeInTooSmall(text, isRepeat);
+      return;
+    }
+    const characters = clustersOf(text).map((cluster) => cluster.text);
+    while (characters.length) {
+      const isWhole = current?.dialog.takesText() && !opener;
+      const next = isWhole ? characters.splice(0).join('') : characters.shift();
+      if (current) typeInDialog(next, isRepeat);
+      else if (view.focus === 'list') typeInList(next, isRepeat);
       settle();
-    });
+    }
   }
 
   function clearFilter() {
@@ -273,12 +412,15 @@ function createController({ client, size, onChange, onBell, leave, now = Date.no
 
   function closeNotice() {
     if (connectionNotice()) isConnectionNoticeClosed = true;
-    else failure = null;
+    else if (failure) failure = null;
+    else if (tools.notice()?.canClose) tools.dismiss();
+    else appUpdate.dismiss();
   }
 
   function handleEscape() {
+    if (isStray()) return;
     if (view.isFiltering) clearFilter();
-    else if (notice()) closeNotice();
+    else if (notice()?.canClose) closeNotice();
     else clearFilter();
   }
 
@@ -291,17 +433,18 @@ function createController({ client, size, onChange, onBell, leave, now = Date.no
   }
 
   function handleEnter() {
-    if (isBehindAnswer() || reconnect()) return;
+    if (isStray() || reconnect()) return;
     if (view.isFiltering) view.isFiltering = false;
     else if (view.selectedId === ARCHIVE_ID) view.isArchiveOpen = !view.isArchiveOpen;
     else open();
   }
 
   // Nobody sees then what a key does, so only leaving works.
-  const isTooSmall = () => Boolean(areasOf(model(), size()).isTooSmall);
+  const isTooSmall = () => Boolean(currentAreas().isTooSmall);
+  const isClaudeTyping = () => view.focus === 'claude' && !current && !isEnding && !isTooSmall();
 
   function pageLength() {
-    const { sessions } = areasOf(model(), size());
+    const { sessions } = currentAreas();
     return sessions ? Math.max(1, visibleList({ state: client.state, view }, sessions).count) : 1;
   }
 
@@ -324,14 +467,50 @@ function createController({ client, size, onChange, onBell, leave, now = Date.no
     f3: openNextWaiting,
   };
 
+  // The only keys that Claude does not get.
   const claudeKeys = {
     f2: toList,
     f3: openNextWaiting,
     f4: () => (view.isFullScreen = !view.isFullScreen),
-    enter: () => reconnect() || startIfEnded(),
   };
 
-  function handleKey({ name, ctrl }) {
+  function handleClaudeKey(event) {
+    const { name, ctrl, alt, shift } = event;
+    const isPlain = !ctrl && !alt && !shift;
+    if (isPlain && Object.hasOwn(claudeKeys, name)) claudeKeys[name]();
+    // Without a key mode the terminal sends the same with Shift.
+    else if (ctrl && !alt && name === 'q') toList();
+    else if (!isStray() && !(isPlain && name === 'enter' && reconnect())) pane.pressKey(view.selectedId, event);
+  }
+
+  function scrollRoom() {
+    const { mostScroll, page } = dialogLayout(current.dialog.view(), dialogArea(currentAreas(), size()));
+    return { mostScroll, page };
+  }
+
+  function pressInDialog(event) {
+    const { name, ctrl, isRepeat = false } = event;
+    if (isStray()) return;
+    if (name === 'escape' || (ctrl && name === 'c')) current.dialog.cancel();
+    else if (isTooSmall() || isOpenerHeld(name, isRepeat)) return;
+    // Held it would run through one dialog after the other.
+    else if (name !== 'enter') current.dialog.pressKey(event, scrollRoom());
+    else if (!isRepeat) {
+      pressed = { key: name, at: now() };
+      current.dialog.pressKey(event, scrollRoom());
+    }
+  }
+
+  function handleKey(event) {
+    const { name, ctrl } = event;
+    if (current) {
+      pressInDialog(event);
+      return;
+    }
+    if (isClaudeTyping()) {
+      handleClaudeKey(event);
+      return;
+    }
     if (ctrl && name === 'c') {
       if (now() < leaveUntil) {
         close();
@@ -342,25 +521,45 @@ function createController({ client, size, onChange, onBell, leave, now = Date.no
       return;
     }
     if (isEnding || isTooSmall()) return;
-    if (question) {
-      if (name === 'escape') question.answer(false);
-      return;
-    }
-    const keys = view.focus === 'list' ? listKeys : claudeKeys;
-    keys[ctrl && name === 'q' ? 'f2' : name]?.();
+    if (view.focus === 'list') listKeys[ctrl && name === 'q' ? 'f2' : name]?.();
   }
+
+  function handlePaste({ text }) {
+    if (isEnding || isTooSmall()) return;
+    if (current) {
+      opener = null;
+      if (!isStray()) current.dialog.paste(text);
+    } else if (view.focus === 'claude') {
+      if (!isStray()) pane.paste(view.selectedId, text);
+    } else if (view.isFiltering) {
+      view.filter += clustersOf(text.replace(/\s+/g, ' ')).map((cluster) => cluster.text).join('');
+    }
+  }
+
+  // Also while the list has the focus, as in the window.
+  function handleWheel(event) {
+    const { claude } = currentAreas();
+    const session = selectedSession();
+    if (!claude || !session || current) return;
+    const [x, y] = [event.x - claude.x - 1, event.y - claude.y - 1];
+    const isInside = x >= 0 && x < claude.width - 2 && y >= 0 && y < claude.height - 2;
+    if (isInside) pane.turnWheel(session.id, { ...event, x, y });
+  }
+
+  const isWheel = ({ type, action }) => type === 'mouse' && action.startsWith('wheel');
 
   // Everything except pointing with the mouse, which has no meaning here yet.
   function handleInput(event) {
     const isPressed = event.type === 'text' || event.type === 'key';
-    if (isPressed) message = null;
+    // What is ignored has not been an answer to the message.
+    if (isPressed && now() >= strayUntil) message = null;
     if (isPressed && event.name !== 'c') leaveUntil = 0;
     if (event.type === 'text') handleText(event);
     else if (event.type === 'key') handleKey(event);
     else if (event.type === 'focus') isTerminalFocused = event.focused;
-    else if (event.type === 'paste' && view.isFiltering && !question && !isTooSmall()) {
-      view.filter += clustersOf(event.text.replace(/\s+/g, ' ')).map(({ text }) => text).join('');
-    } else return;
+    else if (event.type === 'paste') handlePaste(event);
+    else if (isWheel(event)) handleWheel(event);
+    else return;
     changed();
   }
 
@@ -375,6 +574,8 @@ function createController({ client, size, onChange, onBell, leave, now = Date.no
     if (change.status === 'connecting') drawLater(CONNECTING_NOTICE_DELAY_MS);
     if (change.status === 'declined') leave(0);
     if (change.status === 'taken-over') leave(0, TAKEN_OVER);
+    // The installer waits for the end of this process.
+    if (change.status === 'updating') leave(0, appUpdate.endText());
   }
 
   // Once for each session that waits, also if first its answer ends and then it asks for a permission.
@@ -384,9 +585,21 @@ function createController({ client, size, onChange, onBell, leave, now = Date.no
     if ([...waitingIds(client.state)].some(isNew)) onBell();
   }
 
+  function dropOldDialog(event, before) {
+    if (!current) return;
+    const { sessionId, isAboutConnection } = current;
+    if (event === 'close' && !isAboutConnection) dropDialog(NOT_CONNECTED);
+    else if (sessionId && !findSession(client.state, sessionId)) {
+      dropDialog(`«${findSession(before ?? client.state, sessionId)?.name ?? 'Die Session'}» gibt es nicht mehr`);
+    }
+  }
+
   function handleEvent(event, params, before) {
-    // There is nothing to see of the output yet.
-    if (event === 'pty-data') return;
+    pane.handleEvent(event, params, before);
+    if (event === 'pty-data') {
+      if (params.id === view.selectedId) onChange();
+      return;
+    }
     if (event === 'connection-changed') handleConnection(params);
     if (event === 'state') {
       isLoaded = true;
@@ -394,7 +607,11 @@ function createController({ client, size, onChange, onBell, leave, now = Date.no
       // A new backend, or one that has forgotten it with the last connection.
       reportedId = null;
       if (client.state.warning) failure = { title: 'Hinweis', detail: client.state.warning };
-    } else if (event === 'permissions-changed' || event === 'attention-changed') ringIfWaiting(before);
+    }
+    tools.handleEvent(event, params);
+    appUpdate.handleEvent(event, params, before);
+    dropOldDialog(event, before);
+    if (event === 'permissions-changed' || event === 'attention-changed') ringIfWaiting(before);
     changed();
   }
 
@@ -405,39 +622,50 @@ function createController({ client, size, onChange, onBell, leave, now = Date.no
 
   function connectionNotice() {
     // While it is asked whether to take over, it still connects.
-    if (isConnectionNoticeClosed || question?.isDialog) return null;
+    if (isConnectionNoticeClosed || current?.isAboutConnection) return null;
     const isQuick = connection.status === 'connecting' && now() - connectionSince < CONNECTING_NOTICE_DELAY_MS;
     return isQuick ? null : messages.backendNotice(connection, client.state.running.length, RESUME_HINT);
   }
 
   function notice() {
     // In the pane of Claude, Esc belongs to Claude.
-    const closeHint = view.focus === 'list' ? 'Esc schliesst den Hinweis' : 'F2 zur Liste, dort schliesst Esc';
+    const isInList = view.focus === 'list';
+    const closeHint = isInList ? 'Esc schliesst den Hinweis' : 'F2 zur Liste, dort schliesst Esc';
     const shown = connectionNotice();
     if (shown) {
       const isFailed = connection.status === 'failed';
-      return { ...shown, hint: isFailed ? 'Enter versucht es erneut' : shown.button ? closeHint : '' };
+      const hint = isFailed ? 'Enter versucht es erneut' : shown.button ? closeHint : '';
+      return { ...shown, hint, canClose: true };
     }
-    return failure && { ...failure, hint: closeHint };
+    if (failure) return { ...failure, hint: closeHint, canClose: true };
+    const news = tools.notice() ?? appUpdate.notice();
+    if (!news) return null;
+    const { keyHint, canClose } = news;
+    const hint = isInList ? [keyHint, canClose && 'Esc schliesst'].filter(Boolean).join(', ') : 'F2 zur Liste';
+    return { ...news, hint: keyHint || canClose ? hint : '', isNews: true };
   }
 
-  // During a question only what a second Ctrl+C does.
+  // A dialog has its keys there.
   function shownMessage() {
-    const text = message && now() < message.until ? message.text : null;
-    if (text === LEAVE_AGAIN) return text;
     if (isEnding) return 'Alles wird beendet…';
-    return question ? null : text;
+    return !current && message && now() < message.until ? message.text : null;
   }
+
+  // What the areas of the screen depend on.
+  const layoutModel = () => ({ state: client.state, view, notice: notice() });
 
   function model() {
+    const { selectedId } = view;
     return {
-      state: client.state,
+      ...layoutModel(),
       view: { ...view },
       isLoaded,
-      notice: notice(),
-      question,
+      dialog: current?.dialog.view() ?? null,
+      toolsPhase: tools.phase(),
       message: shownMessage(),
       now: now(),
+      picture: pane.pictureOf(selectedId),
+      isStarting: pane.isStarting(selectedId),
     };
   }
 
@@ -450,7 +678,9 @@ function createController({ client, size, onChange, onBell, leave, now = Date.no
     handleInput,
     handleEvent,
     handleResize: changed,
-    confirmTakeOver: (kind) => ask({ ...messages.otherUiQuestion(kind), isDialog: true }),
+    confirmTakeOver: (kind) => confirm(messages.otherUiQuestion(kind)),
+    confirmReplace: (answer) => confirm(messages.otherVersionQuestion(answer)),
+    launchFromText: dialogs.launchFromText,
     model,
     title,
   };

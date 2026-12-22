@@ -1,0 +1,60 @@
+╭─ Freigaben (1) ──────────────────────────╮╭─ Terraform Staging ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ ■ ABC-821 Haushalt lädt · Bash           ││                                                                                                                                                          │
+│   npm test -- haushalt · 2 min           ││                                                                                                                                                          │
+╰──────────────────────────────────────────╯│                                                                                                                                                          │
+╭─ Sessions ───────────────────────────────╮│                                                                                                                                                          │
+│ / filtern, #tag                          ││                                                                                                                                                          │
+│                                          ││                                                                                                                                                          │
+│   ■ ABC-821 Haushalt lädt                ││                                                                                                                                                          │
+│     #abc Review bis Freitag              ││                                                                                                                                                          │
+│   ● shop#38 Suche                        ││                                                                                                                                                          │
+│     #shop C:\src\shop                    ││                                                                                                                                                          │
+│   ◆ Doku überarbeiten                    ││                                                                                                                                                          │
+│     #doku Kapitel 3 fehlt                ││                                                                                                                                                          │
+│ ▸ ● Terraform Staging ↻                  ││                                                                                                                                                          │
+│     #infra C:\src\infra                  ││                                                                                                                                                          │
+│   ● ABC-905 Migration der Adressverwalt… ││                                                                                                                                                          │
+│     #abc #migration Zuerst die Tabelle…  ││                                                                                                                                                          │
+│   ● Übersetzung 日本語 🌏 prüfen         ││                                                                                                                                                          │
+│     #i18n Platzhalter 数 und 名前        ││                                                                                                                                                          │
+│     Notizen Workshop                     ││                                                                                                                                                          │
+│     Folien fehlen noch                   ││                                                                                                                                                          │
+│     Rechnungslauf Dezember               ││                                             ╭─ Claude Sessions ────────────────────────────────────────────╮                                             │
+│     C:\src\rechnungen                    ││                                             │                                                              │                                             │
+│                                          ││                                             │  Claude Code und Plugins aktualisiert                        │                                             │
+│   + Archiv (2)                           ││                                             │                                                              │                                             │
+│                                          ││                                             │  Aktualisiert:                                               │                                             │
+│                                          ││                                             │  Claude Code: 2.1.0 → 2.2.0                                  │                                             │
+│                                          ││                                             │  review@beispiel: 1.4 → 1.5                                  │                                             │
+│                                          ││                                             │                                                              │                                             │
+│                                          ││                                             │  3 laufende Sessions haben den alten Stand.                  │                                             │
+│                                          ││                                             │  Wartende starten sofort neu, arbeitende und solche mit      │                                             │
+│                                          ││                                             │  offener Freigabe, sobald Claude die Antwort beendet hat.    │                                             │
+│                                          ││                                             │                                                              │                                             │
+│                                          ││                                             │  Fehlgeschlagen:                                             │                                             │
+│                                          ││                                             │  doku@beispiel: Netzwerk nicht erreichbar                    │                                             │
+│                                          ││                                             │                                                              │                                             │
+│                                          ││                                             │   J Alle neu starten  ▸ N Später                             │                                             │
+│                                          ││                                             ╰──────────────────────────────────────────────────────────────╯                                             │
+│                                          ││                                                                                                                                                          │
+│                                          ││                                                                                                                                                          │
+│                                          ││                                                                                                                                                          │
+│                                          ││                                                                                                                                                          │
+│                                          ││                                                                                                                                                          │
+│                                          ││                                                                                                                                                          │
+│                                          ││                                                                                                                                                          │
+╰──────────────────────────────────────────╯│                                                                                                                                                          │
+╭─ Aktionen ───────────────────────────────╮│                                                                                                                                                          │
+│  Neue Session                       [N]  ││                                                                                                                                                          │
+│  Umbenennen                         [U]  ││                                                                                                                                                          │
+│  Notiz und Tags                     [O]  ││                                                                                                                                                          │
+│  Neu starten                        [R]  ││                                                                                                                                                          │
+│  Forken                             [F]  ││                                                                                                                                                          │
+│  Archivieren                        [A]  ││                                                                                                                                                          │
+│  Mehr zur Session…                  [M]  ││                                                                                                                                                          │
+│  Tools aktualisieren                [P]  ││                                                                                                                                                          │
+│  Einstellungen                      [E]  ││                                                                                                                                                          │
+│  TUI schliessen                     [X]  ││                                                                                                                                                          │
+│  Alles beenden                      [Q]  ││                                                                                                                                                          │
+╰──────────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ ←→ wählen   Enter bestätigen   Esc abbrechen

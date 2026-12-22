@@ -1,5 +1,6 @@
 const { applyEvent, findSession, isRunning, sessionState, waitingCounts, waitingTime } = sessionList;
 const { imageNumberAt, launchableText, linkAt, pathCandidatesAt } = terminalText;
+const { createSessionInput } = sessionInput;
 
 const terminals = new Map();
 let state = sessionList.emptyState;
@@ -228,9 +229,7 @@ function createTerminal(id) {
     attaching: null,
     isAttached: false,
     isRestoring: false,
-    history: null,
-    historyIndex: -1,
-    recall: Promise.resolve(),
+    input: inputFor(id, term),
   };
   $('terminals').append(host);
   term.open(host);
@@ -285,21 +284,12 @@ function createTerminal(id) {
     e.preventDefault();
     if (e.type !== 'keydown') return false;
     if (isPaste) paste(id, term);
-    else if (isNewline) insertNewline(id);
-    else if (isFind) openTranscriptSearch(id);
-    else queueRecall(id, historyStep);
+    else if (isNewline) entry.input.insertNewline();
+    else if (isFind) entry.input.openSearch();
+    else entry.input.recall(historyStep);
     return false;
   });
-  term.onData((data) => {
-    Object.assign(entry, { history: null, historyIndex: -1 });
-    if (!takesInput(id)) {
-      if (data === '\r') attach(id);
-      return;
-    }
-    const isInterruptKey = data === '\x1b' || data === '\x03';
-    if (isInterruptKey) window.api.markWaiting(id);
-    window.api.write(id, data);
-  });
+  term.onData(entry.input.type);
   term.onResize(({ cols, rows }) => {
     const isShown = entry.isAttached || entry.attaching;
     if (isShown && !entry.isRestoring) window.api.resize(id, cols, rows);
@@ -311,49 +301,17 @@ function createTerminal(id) {
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-function queueRecall(id, step) {
-  const entry = terminals.get(id);
-  entry.recall = entry.recall.then(() => recallPrompt(id, step));
-}
-
-async function recallPrompt(id, step) {
-  const canRecall = isRunning(state, id) && !state.busy.includes(id);
-  if (!canRecall) return;
-  const entry = terminals.get(id);
-  entry.history ??= await window.api.promptHistory(id);
-  if (!entry.history) return;
-  const index = Math.max(-1, Math.min(entry.historyIndex + step, entry.history.length - 1));
-  if (index === entry.historyIndex) return;
-  entry.historyIndex = index;
-  await replaceInput(id, entry.term, index === -1 ? '' : entry.history[index]);
-}
-
-const killLinePair = '\x0b\x15';
-const killLinePairsPerChunk = 5;
-const killChunks = 10;
-
-async function replaceInput(id, term, text) {
-  for (let chunk = 0; chunk < killChunks; chunk++) {
-    window.api.write(id, killLinePair.repeat(killLinePairsPerChunk));
-    await pause(15);
-  }
-  await pause(50);
-  if (text && term.modes.bracketedPasteMode) window.api.write(id, `\x1b[200~${text}\x1b[201~`);
-}
-
-const transcriptModeKey = '\x0f';
-const transcriptModeDelayMs = 100;
-
-async function openTranscriptSearch(id) {
-  if (!takesInput(id)) return;
-  window.api.write(id, transcriptModeKey);
-  await pause(transcriptModeDelayMs);
-  window.api.write(id, '/');
-}
-
-// xterm.js sends a plain CR for Ctrl+Enter, which Claude Code treats as submit; LF (Ctrl+J) inserts a line break.
-function insertNewline(id) {
-  if (takesInput(id)) window.api.write(id, '\n');
+function inputFor(id, term) {
+  return createSessionInput({
+    write: (data) => window.api.write(id, data),
+    start: () => attach(id),
+    markWaiting: () => window.api.markWaiting(id),
+    pasteImage: () => window.api.pasteImage(id),
+    promptHistory: () => window.api.promptHistory(id),
+    takesInput: () => takesInput(id),
+    canRecall: () => isRunning(state, id) && !state.busy.includes(id),
+    hasBracketedPaste: () => term.modes.bracketedPasteMode,
+  });
 }
 
 // More than any path or link needs.
@@ -473,7 +431,7 @@ function copyOrPaste(id, term) {
 async function paste(id, term) {
   const { text, hasImage } = await window.api.readClipboard();
   if (text) term.paste(text);
-  else if (hasImage) window.api.pasteImage(id);
+  else if (hasImage) terminals.get(id)?.input.pasteImage();
 }
 
 // What is typed while the session starts already belongs to it: the backend gets it after the call to attach.
@@ -650,6 +608,10 @@ window.addEventListener('blur', reportView);
 
 $('list-filter').addEventListener('input', renderList);
 
+$('default-cwd-label').textContent = messages.settings.defaultCwd.label;
+$('bypass-permissions-row').append(messages.settings.bypassPermissions.label);
+$('bypass-permissions-row').title = messages.settings.bypassPermissions.hint;
+
 // If the backend has not taken it, the setting must not look as if it had.
 async function changeSetting(change) {
   if ((await change) === undefined) showSettings();
@@ -667,8 +629,10 @@ function showUpdateResult({ title, lines, outdatedCount }) {
   $('update-result-title').textContent = title;
   $('update-result-detail').textContent = lines.join('\n');
   $('update-result-buttons').hidden = false;
-  $('restart-outdated').hidden = !outdatedCount;
-  $('close-update-result').textContent = outdatedCount ? 'Später' : 'Schliessen';
+  const { confirm, cancel } = messages.updateResultButtons(outdatedCount);
+  $('restart-outdated').hidden = !confirm;
+  $('restart-outdated').textContent = confirm ?? '';
+  $('close-update-result').textContent = cancel;
   $('update-result').hidden = false;
 }
 

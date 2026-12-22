@@ -569,7 +569,7 @@ describe('the app', { concurrency: 4 }, () => {
     assert.equal(inputs()[1], process.platform === 'win32' ? '\x1bv' : '\x16');
 
     await app.press('f', 2);
-    await app.evaluate('pause(2 * transcriptModeDelayMs)');
+    await app.evaluate('terminals.get(selectedId).input.settled()');
     await app.press('Enter');
     await until(() => inputs().length === 3);
     assert.equal(inputs()[2], '\x0f/');
@@ -578,7 +578,7 @@ describe('the app', { concurrency: 4 }, () => {
     await app.evaluate(`new Promise((resolve) => terminals.get(selectedId).term.write('\\x1b[?2004h', resolve))`);
     await app.press('ArrowUp', 1);
     await app.press('ArrowUp', 1);
-    await app.evaluate('terminals.get(selectedId).recall');
+    await app.evaluate('terminals.get(selectedId).input.settled()');
     await app.press('Enter');
     await until(() => inputs().length === 4);
     assert.match(inputs()[3], /zweiter.*erster/);

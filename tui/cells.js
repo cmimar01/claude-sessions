@@ -1,7 +1,7 @@
 const { Unicode11Addon } = require('@xterm/addon-unicode11');
 
 // How many cells a text takes. The widths are those that the screens of the sessions are counted with, see
-// backend/screens.js, and the emoji that are newer than their table.
+// backend/terminal-model.js, and the emoji that are newer than their table.
 let table;
 new Unicode11Addon().activate({ unicode: { register: (provider) => (table = provider) } });
 
@@ -106,4 +106,31 @@ function wrap(text, width, maxLines = Infinity) {
   return lines.slice(0, maxLines);
 }
 
-module.exports = { clustersOf, cut, cutPath, cutStart, widthOf, wrap };
+// Shows characters that nobody would see, for texts that have to be read exactly.
+const revealed = (text) => {
+  const code = (char) => `<U+${char.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}>`;
+  return text.toWellFormed().replace(/\t/g, '    ').replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, code);
+};
+
+// Loses nothing: line breaks and blanks stay as they are, and what is invisible gets a visible name. Breaks behind a
+// blank if there is one.
+function wrapExactly(text, width) {
+  return text.split(/\r?\n/).flatMap((line) => {
+    const lines = [];
+    const clusters = clustersOf(revealed(line));
+    let start = 0;
+    for (;;) {
+      // None of them is without a width.
+      const next = clusters.slice(start, start + width + 1);
+      const part = fitting(next, width);
+      if (part.length === next.length || part.length === 0) return [...lines, textOf(next)];
+      const blank = part.findLastIndex((cluster) => cluster.text === ' ');
+      const isIndent = part.slice(0, blank + 1).every((cluster) => cluster.text === ' ');
+      const count = blank === -1 || isIndent ? part.length : blank + 1;
+      lines.push(textOf(part.slice(0, count)));
+      start += count;
+    }
+  });
+}
+
+module.exports = { clustersOf, printable, cut, cutPath, cutStart, widthOf, wrap, wrapExactly };

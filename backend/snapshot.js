@@ -321,4 +321,4 @@ function writeFreshStart(term) {
   ].join('');
 }
 
-module.exports = { RESET, writeFreshStart, writeSnapshot };
+module.exports = { RESET, styleSequence, writeFreshStart, writeSnapshot };

@@ -10,6 +10,7 @@ const shared = {
   'client/terminal-text.js': 'terminalText',
   'client/desktop.js': 'desktop',
   'client/messages.js': 'messages',
+  'client/session-input.js': 'sessionInput',
   'backend/erase-fix.js': 'eraseFix',
 };
 
