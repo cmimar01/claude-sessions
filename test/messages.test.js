@@ -50,6 +50,16 @@ test('the question before ending everything counts running and working sessions'
   assert.match(detail, /^3 Session\(s\) laufen, 1 davon arbeiten\./);
 });
 
+test('the question before replacing another version names it and its sessions', () => {
+  const { message, detail } = messages.otherVersionQuestion({ version: '0.7.0', running: 3, busy: 1 });
+  assert.equal(message, 'Es läuft noch das Backend der Version 0.7.0 mit 3 Session(s). Beenden und neu starten?');
+  assert.match(detail, /^1 davon arbeiten\./);
+});
+
+test('a kind of UI that only a later version knows has no name', () => {
+  assert.equal(messages.otherUiQuestion('web').message, 'Eine andere Oberfläche ist offen. Hierher wechseln?');
+});
+
 test('texts for both UIs leave it to the UI how something is done there', () => {
   const connection = { status: 'connected', wasLost: true };
   const texts = [

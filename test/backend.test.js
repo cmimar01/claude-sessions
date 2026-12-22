@@ -1,12 +1,12 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { spawn } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 const { once } = require('node:events');
 const fs = require('node:fs');
 const path = require('node:path');
 const { startSessionBackend } = require('../backend/index');
-const { readBackendInfo } = require('../backend/address');
-const { connect } = require('../client/connection');
+const { readBackendInfo, writeBackendInfo } = require('../backend/address');
+const { connect, endBackend } = require('../client/connection');
 const { claudeSetup, until } = require('./claude-setup');
 const { openTerminal, terminalState, writeTo } = require('./terminal-state');
 
@@ -518,4 +518,24 @@ test('the backend process serves the methods', async (t) => {
   assert.deepEqual([store, running, warning], [{ defaultCwd: homeDir, sessions: [] }, [], null]);
   await ui.call('shutdown');
   assert.deepEqual(await exited, [0, null]);
+});
+
+test('ending a backend from outside tells what runs, and with consent ends the sessions and the UI too', async (t) => {
+  const { backend, openUi, openSession, dataDir, alivePids } = await openBackend(t);
+  const ui = await openUi();
+  const { hook } = await openSession(ui);
+  await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'Hallo' });
+  const { ended, running, busy, occupiedBy } = await endBackend({ dataDir, takeOver: true });
+  assert.deepEqual([ended, running, busy, occupiedBy], [false, 1, 1, 'gui']);
+  assert.equal(alivePids().length, 1);
+
+  const takenOver = new Promise((resolve) => ui.on('taken-over', resolve));
+  // Its process is that of this test, whose end nobody can wait for.
+  const { pid } = spawnSync(process.execPath, ['--version'], { windowsHide: true });
+  writeBackendInfo(dataDir, { ...readBackendInfo(dataDir), pid });
+  const answer = await endBackend({ dataDir, takeOver: true, endSessions: true });
+  assert.equal(answer.ended, true);
+  await takenOver;
+  await backend.ended;
+  assert.deepEqual(alivePids(), []);
 });

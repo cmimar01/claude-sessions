@@ -24,7 +24,7 @@ const backendHome = fs.mkdtempSync(path.join(tmpDir, 'claude-sessions-test-home-
 ['HOME', 'USERPROFILE', 'TMPDIR', 'TEMP', 'TMP'].forEach((name) => (process.env[name] = backendHome));
 after(() => fs.rmSync(backendHome, { recursive: true, force: true, maxRetries: 10 }));
 
-const { connect, connectStream } = require('../client/connection');
+const { connect, connectStream, endBackend } = require('../client/connection');
 const { startBackend } = require('../backend/index');
 const { createServer } = require('../backend/server');
 const { lockAddress, pipeAddress, readBackendInfo, writeBackendInfo } = require('../backend/address');
@@ -615,4 +615,45 @@ test('connect reports a backend with another protocol at once and starts no othe
   );
   await assert.rejects(connect({ kind: 'gui', dataDir }), { code: 'protocol', version: '9.9.9' });
   assert.equal(started.length, 0);
+});
+
+test('endBackend ends an idle backend and resolves once its process has gone', async (t) => {
+  const dataDir = testDataDir(t);
+  assert.equal(await endBackend({ dataDir }), null, 'none runs');
+  (await connect({ kind: 'gui', dataDir })).close();
+  const { pid } = readBackendInfo(dataDir);
+  let answer;
+  // The end of the connection reaches the backend a moment later.
+  for (;;) {
+    answer = await endBackend({ dataDir });
+    if (!answer.occupiedBy) break;
+    await delay(10);
+  }
+  assert.deepEqual([answer.ended, answer.version], [true, version]);
+  assert.equal(isAlive(pid), false);
+  assert.equal(await endBackend({ dataDir }), null);
+});
+
+test('endBackend passes on what it may end and what the backend answers, whatever its protocol', async (t) => {
+  const dataDir = testDataDir(t);
+  const hellos = [];
+  await serveByHand(dataDir, (stream, { id, params }) => {
+    hellos.push(params);
+    const answer = { version: '9.9.9', running: 2, ended: false, proof: backendProof(token, params.nonce) };
+    writeMessage(stream, params.takeOver ? { id, error: { ...answer, message: 'warte', code: 'update-running' } } : { id, result: answer });
+  });
+  const { running, ended } = await endBackend({ dataDir });
+  assert.deepEqual([running, ended], [2, false]);
+  await assert.rejects(endBackend({ dataDir, takeOver: true, endSessions: true }), { code: 'update-running' });
+  const asked = hellos.map(({ end, takeOver, endSessions }) => [end, takeOver, endSessions]);
+  assert.deepEqual(asked, [[true, false, false], [true, true, true]]);
+});
+
+test('endBackend believes no impostor and waits for none for ever', async (t) => {
+  const dataDir = testDataDir(t);
+  let answer = { ended: true, proof: 'wrong' };
+  await serveByHand(dataDir, (stream, { id }) => answer && writeMessage(stream, { id, result: answer }));
+  await assert.rejects(endBackend({ dataDir }), { code: 'proof' });
+  answer = null;
+  await assert.rejects(endBackend({ dataDir, timeoutMs: 50 }), { code: 'unreachable' });
 });

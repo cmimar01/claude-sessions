@@ -73,6 +73,7 @@ async function startBackend({
   prepare = async () => {},
   createMethods = onlyShutdown,
   isInUse = () => false,
+  countSessions,
   onStop = () => {},
   onConnectionChange = () => {},
   log = createLog(dataDir),
@@ -131,6 +132,7 @@ async function startBackend({
     token,
     version,
     methods,
+    countSessions,
     onConnectionChange: () => {
       lastUsedAt = Date.now();
       onConnectionChange();
@@ -275,6 +277,10 @@ async function startSessionBackend({
       return createMethods(services);
     },
     isInUse: () => services.sessions.hasProcesses() || services.toolsUpdate.isRunning(),
+    countSessions: () => ({
+      running: services.sessions.runningIds().length,
+      busy: services.status.snapshot().busy.length,
+    }),
     onConnectionChange: () => {
       services.status.setView({ id: null, focused: false });
       services.sessions.detachAll();

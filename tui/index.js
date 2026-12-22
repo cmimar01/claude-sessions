@@ -1,10 +1,11 @@
 const os = require('os');
-const { connect } = require('../client/connection');
+const { connect, endBackend } = require('../client/connection');
 const { createSessionClient } = require('../client/session-client');
 const { drawCockpit } = require('./cockpit');
 const { createController } = require('./controller');
 const { createGrid, diff } = require('./grid');
 const { createTerminal, defaultKeyMode } = require('./terminal');
+const { version } = require('../package.json');
 
 const NO_TERMINAL = 'Die Terminal-Oberfläche von Claude Sessions läuft nur in einem Terminal.';
 const CRASHED = 'Die Terminal-Oberfläche hat sich wegen eines Fehlers beendet. Die Sessions laufen weiter.';
@@ -28,7 +29,9 @@ function start() {
   let drawnAt = 0;
 
   const client = createSessionClient({
+    version,
     connect: () => connect({ kind: 'tui' }),
+    endBackend,
     confirmTakeOver: (kind) => controller.confirmTakeOver(kind),
     onEvent: (...event) => controller.handleEvent(...event),
   });

@@ -97,7 +97,18 @@
   const uiNames = { gui: 'Das Fenster von Claude Sessions', tui: 'Die Terminal-Oberfläche' };
 
   function otherUiQuestion(kind) {
-    return { message: `${uiNames[kind]} ist offen. Hierher wechseln?`, detail: '', confirm: 'Wechseln', cancel: 'Abbrechen' };
+    const name = uiNames[kind] ?? 'Eine andere Oberfläche';
+    return { message: `${name} ist offen. Hierher wechseln?`, detail: '', confirm: 'Wechseln', cancel: 'Abbrechen' };
+  }
+
+  // For the answer of a backend of another version that was asked to end.
+  function otherVersionQuestion({ version, running, busy }) {
+    return {
+      message: `Es läuft noch das Backend der Version ${version} mit ${running} Session(s). Beenden und neu starten?`,
+      detail: `${busy} davon arbeiten. Das Beenden bricht laufende Antworten ab. Alle Sessions lassen sich später fortsetzen.`,
+      confirm: 'Beenden und neu starten',
+      cancel: 'Abbrechen',
+    };
   }
 
   function permissionNotice(sessionName, { tool, summary }) {
@@ -148,6 +159,7 @@
     launchQuestion,
     noClaudeLine,
     otherUiQuestion,
+    otherVersionQuestion,
     outdatedHint,
     permissionNotice,
     removeQuestion,

@@ -17,7 +17,7 @@ const { setTimeout: delay } = require('timers/promises');
 const { autoUpdater } = require('electron-updater');
 const { defaultDataDir } = require('./backend/address');
 const { createLog, describeError } = require('./backend/log');
-const { connect } = require('./client/connection');
+const { connect, endBackend } = require('./client/connection');
 const { createDesktop } = require('./client/desktop');
 const messages = require('./client/messages');
 const { createSessionClient } = require('./client/session-client');
@@ -46,8 +46,11 @@ let leaving = null;
 let isReadyToQuit = false;
 
 const client = createSessionClient({
+  version: app.getVersion(),
   connect: () => connect({ kind: 'gui', dataDir }),
+  endBackend: (options) => endBackend({ dataDir, ...options }),
   confirmTakeOver: (kind) => isConfirmed('question', messages.otherUiQuestion(kind), { isDefault: true }),
+  confirmReplace: (answer) => isConfirmed('warning', messages.otherVersionQuestion(answer)),
   onEvent: handleClientEvent,
 });
 const desktop = createDesktop({ call: client.call, shell });
@@ -290,12 +293,12 @@ async function installAppUpdate() {
   const canEndBackend = await client.isConnected();
   const workingCount = client.state.busy.length;
   if (workingCount && !(await isConfirmed('warning', messages.appUpdateQuestion(workingCount)))) return;
-  if (canEndBackend && !(await endBackend())) return;
+  if (canEndBackend && !(await shutdownBackend())) return;
   isReadyToQuit = true;
   autoUpdater.quitAndInstall();
 }
 
-async function endBackend() {
+async function shutdownBackend() {
   isBackendEnded = (await attempt('shutdown', () => client.shutdown().then(() => true))) ?? false;
   return isBackendEnded;
 }
@@ -307,7 +310,7 @@ async function endEverything() {
   }
   const { state } = client;
   if (state.running.length && !(await isConfirmed('warning', messages.endEverythingQuestion(state)))) return;
-  if (await endBackend()) app.quit();
+  if (await shutdownBackend()) app.quit();
 }
 
 // The window may already be closed, so this must not take long.
@@ -316,7 +319,7 @@ async function leave() {
   // Without a connection sessions may be running that this process does not know of.
   const canInstall = isUpdateDownloaded && !runningCount && (isBackendEnded || connectionState.status === 'connected');
   autoUpdater.autoInstallOnAppQuit =
-    canInstall && (isBackendEnded || (await Promise.race([endBackend(), delay(END_TIMEOUT_MS, false)])));
+    canInstall && (isBackendEnded || (await Promise.race([shutdownBackend(), delay(END_TIMEOUT_MS, false)])));
   client.close();
   if (runningCount) {
     // From here on the app can be opened again.
