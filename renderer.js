@@ -600,7 +600,8 @@ function showConnection(newConnection) {
 }
 
 function showBackendNotice() {
-  const notice = messages.backendNotice(connection, state.running.length);
+  const resumeHint = 'Enter im Terminal setzt eine Session fort.';
+  const notice = messages.backendNotice(connection, state.running.length, resumeHint);
   const button = $('backend-notice').querySelector('button');
   showNotice($('backend-notice'), notice);
   button.hidden = !notice?.button;

@@ -50,6 +50,17 @@ test('the question before ending everything counts running and working sessions'
   assert.match(detail, /^3 Session\(s\) laufen, 1 davon arbeiten\./);
 });
 
+test('texts for both UIs leave it to the UI how something is done there', () => {
+  const connection = { status: 'connected', wasLost: true };
+  const texts = [
+    messages.endEverythingQuestion(emptyState).detail,
+    messages.sessionsGoOnNotice(2, '').body,
+    messages.backendNotice(connection, 0, '').detail,
+  ];
+  texts.forEach((text) => assert.doesNotMatch(text, /Enter|Einstellungen|Terminal|Fenster/));
+  assert.deepEqual(messages.sessionsGoOnNotice(2, 'Hinweis.'), { title: '2 Session(s) laufen weiter', body: 'Hinweis.' });
+});
+
 test('the question before updating the app counts the working sessions', () => {
   assert.equal(messages.appUpdateQuestion(2).message, '2 Session(s) arbeiten noch');
 });
@@ -80,10 +91,10 @@ test('every action has a label, the one for outdated sessions with their number'
 });
 
 test('the state of the backend is only mentioned if there is something to say', () => {
-  const notice = (connection, running = 0) => messages.backendNotice(connection, running);
+  const notice = (connection, running = 0) => messages.backendNotice(connection, running, 'Enter setzt fort.');
   assert.equal(notice({ status: 'connected', wasLost: false }), null);
   assert.equal(notice({ status: 'restarting' }).button, null);
-  assert.match(notice({ status: 'connected', wasLost: true }).detail, /Enter/);
+  assert.match(notice({ status: 'connected', wasLost: true }).detail, / Enter setzt fort\.$/);
   assert.match(notice({ status: 'connected', wasLost: true }, 2).detail, /laufen weiter/);
   const failed = notice({ status: 'failed', error: { message: 'Es antwortet nicht.' } });
   assert.deepEqual([failed.detail, failed.button], ['Es antwortet nicht.', 'Erneut versuchen']);

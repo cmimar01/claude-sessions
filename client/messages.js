@@ -79,7 +79,7 @@
       message: 'Alle Sessions und das Backend beenden?',
       detail:
         `${running.length} Session(s) laufen, ${busy.length} davon arbeiten. ` +
-        'Das Beenden bricht laufende Antworten ab. Danach lassen sich alle Sessions mit Enter fortsetzen.',
+        'Das Beenden bricht laufende Antworten ab. Alle Sessions lassen sich später fortsetzen.',
       confirm: 'Alles beenden',
       cancel: 'Abbrechen',
     };
@@ -88,7 +88,7 @@
   function appUpdateQuestion(workingCount) {
     return {
       message: `${workingCount} Session(s) arbeiten noch`,
-      detail: 'Der Neustart bricht ihre laufenden Antworten ab. Danach lassen sich alle Sessions mit Enter fortsetzen.',
+      detail: 'Der Neustart bricht ihre laufenden Antworten ab. Danach lassen sich alle Sessions fortsetzen.',
       confirm: 'Neu starten',
       cancel: 'Abbrechen',
     };
@@ -104,15 +104,14 @@
     return { title: `Freigabe: ${sessionName}`, body: summary ? `${tool}: ${summary}` : tool };
   }
 
-  function sessionsGoOnNotice(count) {
-    return {
-      title: `${count} Session(s) laufen weiter`,
-      body: 'Zum Beenden Claude Sessions öffnen und in den Einstellungen «Alles beenden» wählen.',
-    };
+  // `endHint` tells how to end them in this UI.
+  function sessionsGoOnNotice(count, endHint) {
+    return { title: `${count} Session(s) laufen weiter`, body: endHint };
   }
 
-  // What to say about the connection as { title, detail, button }, or null.
-  function backendNotice({ status, wasLost, error }, runningCount) {
+  // What to say about the connection as { title, detail, button }, or null. `resumeHint` tells how to go on with a
+  // session in this UI.
+  function backendNotice({ status, wasLost, error }, runningCount, resumeHint) {
     if (status === 'connecting') return { title: 'Verbinde mit dem Backend…', detail: '', button: null };
     if (status === 'restarting') {
       return { title: 'Das Backend hat sich beendet', detail: 'Es wird neu gestartet…', button: null };
@@ -129,7 +128,7 @@
     }
     return {
       title: 'Das Backend wurde neu gestartet',
-      detail: 'Es hat sich unerwartet beendet, die Sessions ebenso. Enter im Terminal setzt eine Session fort.',
+      detail: `Es hat sich unerwartet beendet, die Sessions ebenso. ${resumeHint}`,
       button: 'Schliessen',
     };
   }

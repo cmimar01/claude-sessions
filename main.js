@@ -308,8 +308,9 @@ async function leave() {
 }
 
 async function notifySessionsGoOn(count) {
+  const endHint = 'Zum Beenden Claude Sessions öffnen und in den Einstellungen «Alles beenden» wählen.';
   if (!Notification.isSupported()) return;
-  const notification = new Notification(messages.sessionsGoOnNotice(count));
+  const notification = new Notification(messages.sessionsGoOnNotice(count, endHint));
   const isShown = once(notification, 'show');
   notification.show();
   await Promise.race([isShown, delay(NOTIFICATION_TIMEOUT_MS)]);
