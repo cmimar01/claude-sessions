@@ -1,5 +1,6 @@
 const { applyEvent, findSession, isRunning, sessionState, waitingCounts, waitingTime } = sessionList;
-const { imageNumberAt, launchableText, linkAt, pathCandidatesAt } = terminalText;
+const { columnsOf, copiedText, imageNumberAt, launchableText, linkAt, linkOrPathAt, pathCandidatesAt, textAround } =
+  terminalText;
 const { createSessionInput } = sessionInput;
 
 const terminals = new Map();
@@ -314,22 +315,6 @@ function inputFor(id, term) {
   });
 }
 
-// More than any path or link needs.
-const maxRowsAround = 50;
-
-function rowText(term, row) {
-  const line = term.buffer.active.getLine(row);
-  if (!line) return { text: '', indexByCol: [] };
-  let text = '';
-  const indexByCol = [];
-  for (let col = 0; col < term.cols; col++) {
-    const cell = line.getCell(col);
-    indexByCol[col] = text.length;
-    if (cell.getWidth() > 0) text += cell.getChars() || ' ';
-  }
-  return { text, indexByCol };
-}
-
 function clickedCell(term, event) {
   const screen = term.element.querySelector('.xterm-screen').getBoundingClientRect();
   const col = Math.floor(((event.clientX - screen.left) / screen.width) * term.cols);
@@ -338,44 +323,15 @@ function clickedCell(term, event) {
   return isInsideScreen ? { col, row: row + term.buffer.active.viewportY } : null;
 }
 
-// The rows around a cell with everything the terminal has wrapped, in the form that terminal-text.js reads.
-function textAround(term, { col, row }) {
-  const buffer = term.buffer.active;
-  const isWrapped = (y) => Boolean(buffer.getLine(y)?.isWrapped);
-  let first = row - 1;
-  while (isWrapped(first) && first > row - maxRowsAround) first--;
-  let last = row + 1;
-  while (isWrapped(last + 1) && last < row + maxRowsAround) last++;
-  const rows = [];
-  for (let y = first; y <= last; y++) rows.push({ text: rowText(term, y).text, isWrapped: isWrapped(y) });
-  return { rows, position: { row: row - first, index: rowText(term, row).indexByCol[col] } };
-}
-
-function selectAndCopy(term, row, found) {
-  const { text, indexByCol } = rowText(term, row);
-  const colOf = (index) => Math.max(0, indexByCol.findIndex((i) => i >= index));
-  const startCol = colOf(found.start);
-  const endIndex = Math.min(found.start + found.text.length, text.length);
-  const endCol = endIndex >= text.length ? term.cols : colOf(endIndex);
-  term.select(startCol, row, endCol - startCol);
-  window.api.writeClipboard(found.text);
-}
-
 async function selectPathOrUrl(id, term, event) {
   const cell = clickedCell(term, event);
-  if (!cell) return false;
+  if (!cell) return;
   const { rows, position } = textAround(term, cell);
-  const url = linkAt(rows, position);
-  if (url) {
-    selectAndCopy(term, cell.row, url);
-    return true;
-  }
-  const candidates = pathCandidatesAt(rows, position);
-  if (candidates.length === 0) return false;
-  const existing = (await window.api.findFile(id, candidates.map((c) => c.text)))?.candidate;
-  const token = candidates.reduce((shortest, c) => (c.text.length < shortest.text.length ? c : shortest));
-  selectAndCopy(term, cell.row, candidates.find((c) => c.text === existing) ?? token);
-  return true;
+  const found = await linkOrPathAt(rows, position, (candidates) => window.api.findFile(id, candidates));
+  if (!found) return;
+  const { start, end } = columnsOf(term, cell.row, found);
+  term.select(start, cell.row, end - start);
+  window.api.writeClipboard(found.text);
 }
 
 function openLinkOnCtrlClick(term, event, url) {
@@ -408,11 +364,8 @@ async function watchAppSelection(id) {
 }
 
 function copyFromOsc52(data) {
-  const payload = data.slice(data.indexOf(';') + 1);
-  const isBase64 = /^[A-Za-z0-9+/]+=*$/.test(payload);
-  if (!isBase64) return true;
-  const bytes = Uint8Array.from(atob(payload), (char) => char.charCodeAt(0));
-  window.api.writeClipboard(new TextDecoder().decode(bytes));
+  const text = copiedText(data);
+  if (text !== null) window.api.writeClipboard(text);
   return true;
 }
 

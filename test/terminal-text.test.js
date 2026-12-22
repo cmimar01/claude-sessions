@@ -1,6 +1,16 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { imageNumberAt, launchableText, linkAt, pathCandidatesAt } = require('../client/terminal-text');
+const {
+  columnsOf,
+  copiedText,
+  imageNumberAt,
+  launchableText,
+  linkAt,
+  linkOrPathAt,
+  pathCandidatesAt,
+  textAround,
+} = require('../client/terminal-text');
+const { createTerminalModel } = require('../backend/terminal-model');
 
 // Rows of a terminal that wraps at `cols` by itself, padded with spaces as in the buffer.
 function wrapped(text, cols) {
@@ -120,4 +130,47 @@ test('only a selection with a line that starts with claude can be launched', () 
   assert.equal(launchableText(text), text);
   assert.equal(launchableText('CLAUDE.exe'), 'CLAUDE.exe');
   ['claudette', 'run claude', '', null].forEach((other) => assert.equal(launchableText(other), null));
+});
+
+function terminal(t, output, size = { cols: 20, rows: 6 }) {
+  const { term, write, dispose } = createTerminalModel(size);
+  t.after(dispose);
+  write(output);
+  return term;
+}
+
+test('the text around a cell of a terminal contains everything that it has wrapped', (t) => {
+  const link = 'https://example.com/eine/lange/adresse';
+  const term = terminal(t, `Text\r\nSiehe ${link}\r\ndanach`);
+  const { rows, position } = textAround(term, { col: 3, row: 2 });
+  assert.equal(rows.length, 3);
+  assert.deepEqual(position, { row: 1, index: 3 });
+  assert.deepEqual(linkAt(rows, position), { start: -14, text: link });
+  assert.deepEqual(columnsOf(term, 2, linkAt(rows, position)), { start: 0, end: 20 });
+  assert.deepEqual(columnsOf(term, 1, linkAt(rows, { row: 0, index: 8 })), { start: 6, end: 20 });
+});
+
+test('wide characters before a path do not move its columns', (t) => {
+  const term = terminal(t, '日本 a/b.js x');
+  const { rows, position } = textAround(term, { col: 7, row: 0 });
+  const found = pathCandidatesAt(rows, position).at(-1);
+  assert.deepEqual(found, { start: 3, text: 'a/b.js' });
+  assert.deepEqual(columnsOf(term, 0, found), { start: 5, end: 11 });
+});
+
+test('a double click means a link, the longest path that exists, or the shortest', async () => {
+  const rows = broken('C:\\a b\\c.txt ist da, https://a.b/c.js');
+  const find = (existing) => async (candidates) => (candidates.includes(existing) ? { candidate: existing } : null);
+  const at = (word, existing) => linkOrPathAt(rows, positionOf(rows, word), find(existing));
+  assert.deepEqual(await at('c.txt', 'C:\\a b\\c.txt'), { start: 0, text: 'C:\\a b\\c.txt' });
+  assert.deepEqual(await at('c.txt'), { start: 5, text: 'b\\c.txt' });
+  assert.deepEqual(await at('a.b/c'), { start: 21, text: 'https://a.b/c.js' });
+  assert.equal(await linkOrPathAt(broken('nur Text'), { row: 0, index: 5 }, find()), null);
+});
+
+test('a copy of a program is read only if it is one', () => {
+  const encoded = (text) => Buffer.from(text).toString('base64');
+  assert.equal(copiedText(`c;${encoded('Grüsse 🌏\nzwei')}`), 'Grüsse 🌏\nzwei');
+  assert.equal(copiedText(`;${encoded('x')}`), 'x');
+  ['c;?', 'c;', 'c;kein base64!', 'c;A', `c;${encoded('x')};\x1b[A`].forEach((data) => assert.equal(copiedText(data), null, data));
 });
