@@ -153,6 +153,14 @@ test('restart starts a new process in the size of the last resize without report
   assert.deepEqual(eventsOf('pty-exit'), []);
 });
 
+test('a resize between the end of the process and its report does no harm', async (t) => {
+  const { id, sessions, alivePids, eventsOf } = await openRunning(t);
+  sessions.write({ id, data: 'exit 0\r' });
+  await until(() => alivePids().length === 0);
+  sessions.resize({ id, cols: 91, rows: 27 });
+  await until(() => eventsOf('pty-exit').length);
+});
+
 test('a size that no terminal can have is refused and forgotten', async (t) => {
   const { id, sessions, log } = await openRunning(t);
   assert.throws(() => sessions.resize({ id, cols: 0, rows: 27 }), /Ungültige Terminalgrösse/);
@@ -297,5 +305,12 @@ test('stopAll leaves no process and nothing starts afterwards', async (t) => {
   assert.deepEqual(alivePids(), []);
   assert.equal(sessions.hasProcesses(), false);
   sessions.attach({ id, cols: 80, rows: 24 });
+  assert.equal(sessions.hasProcesses(), false);
+});
+
+test('stopAll also ends a process that ignores the hangup', { skip: isWindows }, async (t) => {
+  const { sessions, alivePids } = await openRunning(t, { FAKE_CLAUDE_IGNORES_HANGUP: '1' });
+  await sessions.stopAll();
+  assert.deepEqual(alivePids(), []);
   assert.equal(sessions.hasProcesses(), false);
 });

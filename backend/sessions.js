@@ -198,7 +198,11 @@ function createSessions({ store, status, hooks, emit, claude, env, projectsDir }
   function resize({ id, cols, rows }) {
     checkSize({ cols, rows });
     rememberSize(id, { cols, rows });
-    ptys.get(id)?.resize(cols, rows);
+    try {
+      ptys.get(id)?.resize(cols, rows);
+    } catch {
+      // The process has just ended, which is reported a moment later. The size is kept for the next start.
+    }
   }
 
   function kill(id) {

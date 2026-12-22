@@ -38,8 +38,7 @@ async function openBackend(t, options) {
 
   async function openSession(ui) {
     const id = await ui.call('create', { name: 'Eins', cwd: setup.workDir });
-    // A cleanup of its own, as an ended backend does not wait for its sessions. Runs after the UIs have closed.
-    setup.cleanUp(async () => backend.sessions.stopAll());
+    setup.cleanUp(() => backend.sessions.stopAll());
     await ui.call('attach', { id, cols: 100, rows: 30 });
     await until(() => setup.log('start').length);
     const hook = async (event) => {
@@ -86,6 +85,7 @@ test('without a UI nothing is in view and a new permission is notified once', as
   assert.deepEqual((await ui.call('list')).attention, [], 'in view');
 
   ui.close();
+  // The backend notices the end of the connection a moment later; until then it leaves the permission to the UI.
   await until(async () => {
     await hook({ hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: { command: 'ls' } });
     return toasts.length || (await hook({ hook_event_name: 'Stop' }));

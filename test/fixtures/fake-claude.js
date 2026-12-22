@@ -4,7 +4,8 @@ const { execFileSync } = require('child_process');
 const fs = require('fs');
 
 const args = process.argv.slice(2);
-const { FAKE_CLAUDE_LOG, FAKE_CLAUDE_TITLE, CLAUDE_CODE_CHILD_SESSION, CLAUDE_CODE_NO_FLICKER } = process.env;
+const { FAKE_CLAUDE_LOG, FAKE_CLAUDE_TITLE, FAKE_CLAUDE_IGNORES_HANGUP } = process.env;
+const { CLAUDE_CODE_CHILD_SESSION, CLAUDE_CODE_NO_FLICKER } = process.env;
 
 function log(type, fields) {
   fs.appendFileSync(FAKE_CLAUDE_LOG, `${JSON.stringify({ type, pid: process.pid, ...fields })}\n`);
@@ -40,6 +41,7 @@ function answerTitle() {
 }
 
 function runInteractive() {
+  if (FAKE_CLAUDE_IGNORES_HANGUP) process.on('SIGHUP', () => {});
   let typed = '';
   process.stdin.setRawMode(true);
   process.stdin.setEncoding('utf8');
