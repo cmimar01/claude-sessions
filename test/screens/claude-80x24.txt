@@ -1,0 +1,24 @@
+╭─ ABC-821 Haushalt lädt ──────────────────────────────────────────────────────╮
+│ ■ Braucht Freigabe                                                           │
+│ Bash: npm test -- haushalt · 2 min                                           │
+│                                                                              │
+│ Ordner   C:\src\webclient                                                    │
+│ Tags     #abc                                                                │
+│ Notiz    Review bis Freitag                                                  │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ F2 zur Liste   F3 nächste wartende Session   F4 Vollbild

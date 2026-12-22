@@ -1,0 +1,15 @@
+╭─ Freigaben (1) ──────────────────────────────────────────╮
+│ ■ ABC-821 Haushalt lädt · Bash                           │
+│   npm test -- haushalt · 2 min                           │
+╰──────────────────────────────────────────────────────────╯
+╭─ Sessions ───────────────────────────────────────────────╮
+│ / filtern, #tag                                          │
+│                                                          │
+│ ▸ ■ ABC-821 Haushalt lädt                                │
+│     #abc Review bis Freitag                              │
+│   ● shop#38 Suche                                        │
+│     #shop C:\src\shop                                    │
+│                                                          │
+╰──────────────────────────────────────────────────── ↓ 6 ─╯
+ R Neustart  F Forken  A Archiv  X Schliessen  Q Beenden
+ ↑↓ wählen   Enter öffnen   / filtern   F2 zurück zu Claude

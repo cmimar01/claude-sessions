@@ -1,0 +1,29 @@
+// The sessions of the demo and of the stored screens, the latest first. `folder` is relative to the folder with the
+// sources, `state` as in `sessionState` of session-list.js.
+const samples = [
+  {
+    name: 'ABC-821 Haushalt lädt',
+    folder: 'webclient',
+    tags: ['abc'],
+    note: 'Review bis Freitag',
+    state: 'permission',
+    permission: { tool: 'Bash', summary: 'npm test -- haushalt' },
+  },
+  { name: 'shop#38 Suche', folder: 'shop', tags: ['shop'], state: 'busy' },
+  { name: 'Doku überarbeiten', folder: 'doku', tags: ['doku'], note: 'Kapitel 3 fehlt', state: 'attention' },
+  { name: 'Terraform Staging', folder: 'infra', tags: ['infra'], state: 'running', isOutdated: true },
+  {
+    name: 'ABC-905 Migration der Adressverwaltung auf die neue Schnittstelle samt Rückbau der alten Tabellen',
+    folder: 'adressen',
+    tags: ['abc', 'migration'],
+    note: 'Zuerst die Tabelle der Kontakte, danach alles andere. Der Rückbau braucht ein Wartungsfenster.',
+    state: 'busy',
+  },
+  { name: 'Übersetzung 日本語 🌏 prüfen', folder: 'texte', tags: ['i18n'], note: 'Platzhalter 数 und 名前', state: 'running' },
+  { name: 'Notizen Workshop', folder: 'notizen', note: 'Folien fehlen noch', state: null },
+  { name: 'Rechnungslauf Dezember', folder: 'rechnungen', state: null },
+  { name: 'Login mit SSO', folder: 'webclient', tags: ['abc'], note: 'Ist ausgeliefert', state: null, archived: true },
+  { name: 'Alte Startseite', folder: 'webclient', state: null, archived: true },
+];
+
+module.exports = { samples };

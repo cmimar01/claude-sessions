@@ -1,0 +1,32 @@
+
+  ■ Braucht Freigabe
+  Bash: npm test -- haushalt · 2 min
+
+  Ordner   C:\src\webclient
+  Tags     #abc
+  Notiz    Review bis Freitag
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ ABC-821 Haushalt lädt                                                 ■ 1 Freigabe · ◆ 1 wartet   F2 Liste   F4 zurück

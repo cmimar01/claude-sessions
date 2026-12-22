@@ -1,0 +1,396 @@
+const {
+  findSession,
+  isRunning,
+  openPermissions,
+  sessionState,
+  waitingCounts,
+  waitingTime,
+} = require('../client/session-list');
+const messages = require('../client/messages');
+const { actionCount, actionsFor } = require('./actions');
+const { cut, cutPath, cutStart, widthOf, wrap } = require('./cells');
+const { ARCHIVE_ID, listItems, visibleRange } = require('./list');
+const { marks, onBar, outdatedMark, styles } = require('./theme');
+
+const MIN_COLS = 60;
+const MIN_ROWS = 15;
+const TOO_SMALL = `Das Fenster ist zu klein. Nötig sind ${MIN_COLS} x ${MIN_ROWS} Zeichen.`;
+// Below, either the list or Claude is shown.
+const SPLIT_COLS = 100;
+// Below, the actions are a single line.
+const ACTION_PANEL_ROWS = 24;
+const LIST_COLS = 36;
+const MAX_LIST_COLS = 44;
+const BORDER_ROWS = 2;
+const PERMISSION_ROWS = 2;
+// The filter and one session.
+const MIN_SESSIONS_ROWS = BORDER_ROWS + 3;
+const NARROW_ACTION_COLUMNS = 2;
+const LABEL_COLS = 9;
+const DIALOG_COLS = 72;
+
+const clamp = (value, min, max) => Math.max(min, Math.min(value, max));
+const rect = (x, y, width, height) => ({ x, y, width, height });
+
+const listCols = (cols) =>
+  cols < SPLIT_COLS ? cols : clamp(LIST_COLS + Math.floor((cols - 120) / 10), LIST_COLS, MAX_LIST_COLS);
+
+// The areas of the screen, null for what is not shown. `isTooSmall` if nothing has room. The list and Claude have their
+// borders within their areas. `noticeRows` is how many the notice needs, with its border.
+function layout({ cols, rows, view, permissionCount = 0, noticeRows = 0 }) {
+  if (cols < MIN_COLS || rows < MIN_ROWS) return { isTooSmall: true };
+  const footer = rect(0, rows - 1, cols, 1);
+  const none = { notice: null, permissions: null, sessions: null, actions: null, actionLine: null, claude: null };
+  const isSplit = cols >= SPLIT_COLS;
+  const isOnlyClaude = view.focus === 'claude' && (view.isFullScreen || !isSplit);
+  if (isOnlyClaude) return { ...none, footer, claude: rect(0, 0, cols, rows - 1) };
+
+  const width = listCols(cols);
+  const hasPanel = rows >= ACTION_PANEL_ROWS;
+  const contentRows = rows - (hasPanel ? 1 : 2);
+  const actionRows = isSplit ? actionCount : Math.ceil(actionCount / NARROW_ACTION_COLUMNS);
+  const upperRows = hasPanel ? contentRows - actionRows - BORDER_ROWS : contentRows;
+
+  const noticeHeight = Math.min(noticeRows, upperRows - MIN_SESSIONS_ROWS);
+  const freeRows = Math.min(Math.floor(upperRows / 2), upperRows - noticeHeight - MIN_SESSIONS_ROWS);
+  const shownPermissions = clamp(Math.floor((freeRows - BORDER_ROWS) / PERMISSION_ROWS), 0, permissionCount);
+  const permissionHeight = shownPermissions ? shownPermissions * PERMISSION_ROWS + BORDER_ROWS : 0;
+  const sessionsTop = noticeHeight + permissionHeight;
+  return {
+    footer,
+    notice: noticeHeight > BORDER_ROWS ? rect(0, 0, width, noticeHeight) : null,
+    permissions: permissionHeight ? rect(0, noticeHeight, width, permissionHeight) : null,
+    sessions: rect(0, sessionsTop, width, upperRows - sessionsTop),
+    actions: hasPanel ? rect(0, upperRows, width, actionRows + BORDER_ROWS) : null,
+    actionLine: hasPanel ? null : rect(0, rows - 2, cols, 1),
+    claude: isSplit ? rect(width, 0, cols - width, contentRows) : null,
+  };
+}
+
+function noticeLines({ title, detail, hint }, cols) {
+  const width = listCols(cols) - 4;
+  return [
+    ...wrap(title, width).map((text) => ({ text, style: styles.name })),
+    ...wrap(detail, width).map((text) => ({ text, style: styles.text })),
+    ...(hint ? wrap(hint, width).map((text) => ({ text, style: styles.secondary })) : []),
+  ];
+}
+
+function areasOf({ state, view, notice }, { cols, rows }) {
+  return layout({
+    cols,
+    rows,
+    view,
+    permissionCount: openPermissions(state).length,
+    noticeRows: notice ? noticeLines(notice, cols).length + BORDER_ROWS : 0,
+  });
+}
+
+// Behind the line of the filter, and an empty one if there is room.
+function itemRows({ height }) {
+  const inner = height - BORDER_ROWS - 1;
+  return { rows: inner > 5 ? inner - 1 : inner, offset: inner > 5 ? 2 : 1 };
+}
+
+// What the list shows as { items, first, count }.
+function visibleList({ state, view }, sessionsArea) {
+  const items = listItems(state, view);
+  return { items, ...visibleRange(items, view, itemRows(sessionsArea).rows) };
+}
+
+// Draws parts as [text, style] one behind the other. The last one that does not fit is cut.
+function drawParts(grid, x, y, width, parts) {
+  let column = x;
+  parts.forEach(([text, style]) => {
+    if (column < x + width) column = grid.put(column, y, cut(text, x + width - column), style);
+  });
+  return column;
+}
+
+// The end stays, the text before it is cut.
+function drawWithEnd(grid, x, y, width, [text, style], [end, endStyle]) {
+  const shownEnd = cut(end, Math.floor(width / 2));
+  const column = grid.put(x, y, cut(text, width - widthOf(shownEnd)), style);
+  grid.put(column, y, shownEnd, endStyle);
+}
+
+function drawBox(grid, { x, y, width, height }, title, { isFocused = false, border = styles.border } = {}) {
+  grid.box(x, y, width, height, title, isFocused ? styles.focus : border, isFocused ? styles.focus : styles.text);
+}
+
+// In the border, so that it takes no line from the list.
+function drawHiddenCount(grid, { x, width }, y, mark, count) {
+  if (count === 0) return;
+  const text = ` ${mark} ${count} `;
+  grid.put(x + width - 2 - widthOf(text), y, text, styles.hint);
+}
+
+function drawNotice(grid, area, notice) {
+  drawBox(grid, area, 'Hinweis', { border: styles.waiting });
+  noticeLines(notice, grid.cols)
+    .slice(0, area.height - BORDER_ROWS)
+    .forEach(({ text, style }, index) => grid.put(area.x + 2, area.y + 1 + index, text, style));
+}
+
+function drawPermissions(grid, area, { state, now }) {
+  const entries = openPermissions(state);
+  const shown = entries.slice(0, (area.height - BORDER_ROWS) / PERMISSION_ROWS);
+  const width = area.width - 6;
+  drawBox(grid, area, `Freigaben (${entries.length})`);
+  shown.forEach(({ id, tool, summary, since }, index) => {
+    const y = area.y + 1 + index * PERMISSION_ROWS;
+    const { char, style } = marks.permission;
+    grid.put(area.x + 2, y, char, style);
+    drawWithEnd(grid, area.x + 4, y, width, [findSession(state, id).name, styles.name], [` · ${tool}`, styles.name]);
+    const age = waitingTime(since, now);
+    const detail = summary ? [summary, ` · ${age}`] : ['', age];
+    drawWithEnd(grid, area.x + 4, y + 1, width, [detail[0], styles.secondary], [detail[1], styles.secondary]);
+  });
+  drawHiddenCount(grid, area, area.y + area.height - 1, '↓', entries.length - shown.length);
+}
+
+function drawFilter(grid, { x, y, width }, { filter, isFiltering }) {
+  const text = filter || (isFiltering ? '' : 'filtern, #tag');
+  grid.put(x + 2, y + 1, '/', styles.hint);
+  // One cell stays for the cursor.
+  const column = grid.put(x + 4, y + 1, cutStart(text, width - 7), filter ? styles.name : styles.secondary);
+  if (isFiltering) grid.cursor = { x: column, y: y + 1 };
+}
+
+function tagText({ tags }) {
+  return (tags ?? []).map((tag) => `#${tag} `).join('');
+}
+
+function drawSession(grid, x, y, width, session, { state, isSelected }) {
+  const mark = marks[sessionState(state, session.id)];
+  if (mark) grid.put(x, y, mark.char, mark.style);
+  const textWidth = width - 2;
+  const nameStyle = isSelected ? styles.title : session.archived ? styles.text : styles.name;
+  const end = state.outdated.includes(session.id) ? [` ${outdatedMark.char}`, outdatedMark.style] : ['', nameStyle];
+  drawWithEnd(grid, x + 2, y, textWidth, [session.name, nameStyle], end);
+  const tags = cut(tagText(session), textWidth);
+  const rest = textWidth - widthOf(tags);
+  const detail = session.note ? cut(session.note, rest) : cutPath(session.cwd, rest);
+  drawParts(grid, x + 2, y + 1, textWidth, [[`${tags}${detail}`, styles.secondary]]);
+}
+
+function emptyText({ state, view, isLoaded }) {
+  if (!isLoaded) return '';
+  return state.store.sessions.length && view.filter ? 'Keine Treffer' : 'Noch keine Sessions';
+}
+
+function drawSessions(grid, area, model) {
+  const { state, view } = model;
+  const { items, first, count } = visibleList(model, area);
+  drawBox(grid, area, 'Sessions', { isFocused: view.focus === 'list' });
+  drawFilter(grid, area, view);
+  const x = area.x + 2;
+  let y = area.y + 1 + itemRows(area).offset;
+  if (items.length === 0) grid.put(x + 4, y, emptyText(model), styles.secondary);
+  items.slice(first, first + count).forEach((item) => {
+    const headRow = item.session ? y : y + item.rows - 1;
+    const isSelected = item.id === view.selectedId;
+    if (isSelected) grid.put(x, headRow, '▸', view.focus === 'list' ? styles.focus : styles.text);
+    if (item.session) drawSession(grid, x + 2, y, area.width - 6, item.session, { state, isSelected });
+    else grid.put(x + 2, headRow, `${item.isOpen ? '-' : '+'} Archiv (${item.archivedCount})`, styles.secondary);
+    y += item.rows;
+  });
+  const hidden = (list) => list.filter(({ session }) => session).length;
+  drawHiddenCount(grid, area, area.y, '↑', hidden(items.slice(0, first)));
+  drawHiddenCount(grid, area, area.y + area.height - 1, '↓', hidden(items.slice(first + count)));
+}
+
+function drawActions(grid, area, { state, view }) {
+  const rows = area.height - BORDER_ROWS;
+  const columns = Math.ceil(actionCount / rows);
+  const width = Math.floor((area.width - 2) / columns);
+  drawBox(grid, area, 'Aktionen');
+  actionsFor(state, view.selectedId).forEach(({ key, label, isAllowed }, index) => {
+    const x = area.x + 1 + Math.floor(index / rows) * width;
+    const y = area.y + 1 + (index % rows);
+    grid.put(x + 2, y, label, isAllowed ? styles.text : styles.secondary);
+    grid.put(x + width - 5, y, `[${key.toUpperCase()}]`, isAllowed ? styles.hint : styles.secondary);
+  });
+}
+
+const hintWidth = (hint) => (Array.isArray(hint) ? widthOf(hint.join(' ')) : widthOf(hint));
+
+// Hints as [key, what it does], or a text alone. As many as fit, none of them cut.
+function drawHints(grid, { x, y, width }, hints) {
+  let column = x + 1;
+  hints.every((hint) => {
+    if (column + hintWidth(hint) > x + width) return false;
+    if (Array.isArray(hint)) {
+      column = grid.put(column, y, `${hint[0]} `, styles.hint);
+      column = grid.put(column, y, hint[1], styles.text);
+    } else column = grid.put(column, y, hint, styles.text);
+    column += 3;
+    return true;
+  });
+}
+
+// If not all have room, those that would do nothing are left out.
+function drawActionLine(grid, { x, y, width }, { state, view }) {
+  const gap = 2;
+  const all = actionsFor(state, view.selectedId);
+  const needed = all.reduce((sum, { short }) => sum + widthOf(short) + 2 + gap, 1 - gap);
+  let column = x + 1;
+  all
+    .filter(({ isAllowed }) => isAllowed || needed <= width)
+    .forEach(({ key, short, isAllowed }) => {
+      column = grid.put(column, y, `${key.toUpperCase()} `, isAllowed ? styles.hint : styles.secondary);
+      column = grid.put(column, y, short, isAllowed ? styles.text : styles.secondary) + gap;
+    });
+}
+
+// Lines as { text, style, label, mark }, until Claude itself is shown here.
+function detailLines(state, id, now, width) {
+  const session = findSession(state, id);
+  const current = sessionState(state, id);
+  const permission = state.permissions.find((entry) => entry.id === id);
+  const label = session.archived ? 'Archiviert' : messages.stateLabels[current ?? 'stopped'];
+  const field = (name, text) =>
+    wrap(text, width - LABEL_COLS).map((line, index) => ({ label: index ? '' : name, text: line, style: styles.text }));
+  const asked = permission && [permission.tool, permission.summary].filter(Boolean).join(': ');
+  const wantsStart = !session.archived && !isRunning(state, id);
+  return [
+    { mark: marks[current], text: label, style: marks[current]?.style ?? styles.secondary },
+    ...(permission
+      ? wrap(`${asked} · ${waitingTime(permission.since, now)}`, width).map((text) => ({ text, style: styles.text }))
+      : []),
+    ...(state.outdated.includes(id)
+      ? wrap(`${outdatedMark.char} ${messages.outdatedHint}`, width).map((text) => ({ text, style: styles.secondary }))
+      : []),
+    { text: '' },
+    ...field('Ordner', cutPath(session.cwd, width - LABEL_COLS)),
+    ...field('Tags', tagText(session)),
+    ...field('Notiz', session.note ?? ''),
+    { text: '' },
+    ...(wantsStart ? [{ text: 'Enter startet die Session.', style: styles.secondary }] : []),
+  ];
+}
+
+function drawClaude(grid, area, { state, view, now }) {
+  const session = findSession(state, view.selectedId);
+  const isFocused = view.focus === 'claude';
+  if (!view.isFullScreen) drawBox(grid, area, session?.name ?? '', { isFocused });
+  if (!session) return;
+  const width = area.width - 4;
+  detailLines(state, session.id, now, width)
+    .slice(0, area.height - BORDER_ROWS)
+    .forEach(({ text, style, label, mark }, index) => {
+      const x = area.x + 2;
+      const y = area.y + 1 + index;
+      if (mark) grid.put(x, y, mark.char, mark.style);
+      if (label !== undefined) grid.put(x, y, label, styles.secondary);
+      const indent = label === undefined ? (mark ? 2 : 0) : LABEL_COLS;
+      grid.put(x + indent, y, cut(text, width - indent), style);
+    });
+}
+
+function listHints({ state, view, notice }) {
+  if (view.isFiltering) return [['Enter', 'übernehmen'], ['Esc', 'löschen'], ['↑↓', 'wählen'], 'Text oder #tag'];
+  const session = findSession(state, view.selectedId);
+  const isActive = Boolean(session) && !session.archived;
+  const isOnArchive = view.selectedId === ARCHIVE_ID;
+  return [
+    ['↑↓', 'wählen'],
+    ...(isActive ? [['Enter', 'öffnen']] : []),
+    ...(isOnArchive ? [['Enter', view.isArchiveOpen ? 'Archiv schliessen' : 'Archiv öffnen']] : []),
+    ...(session?.archived ? [['A', 'wiederherstellen']] : []),
+    ['/', 'filtern'],
+    ...(view.filter && !notice ? [['Esc', 'Filter löschen']] : []),
+    ...(isActive ? [['F2', 'zurück zu Claude']] : []),
+  ];
+}
+
+const claudeHints = [
+  ['F2', 'zur Liste'],
+  ['F3', 'nächste wartende Session'],
+  ['F4', 'Vollbild'],
+  'alle anderen Tasten gehen an Claude',
+];
+
+const sentencesOf = (text) => text.split(/(?<=\.)\s+/).filter(Boolean);
+
+function drawQuestion(grid, area, { message, detail, confirm, cancel, isDialog }) {
+  const answers = [['J', confirm], ['N', cancel]];
+  const details = isDialog ? [] : sentencesOf(detail);
+  const needed = widthOf(message) + widthOf(confirm) + widthOf(cancel) + 12;
+  const hints = isDialog ? answers : [message, ...answers, ...details];
+  if (isDialog || needed <= area.width) drawHints(grid, area, hints);
+  else drawHints(grid, area, [message, ['J', 'Ja'], ['N', 'Nein']]);
+}
+
+function drawBar(grid, area, { state, view }) {
+  const { x, y, width } = area;
+  const text = onBar(styles.text);
+  grid.put(x, y, ' '.repeat(width), text);
+  const { permissions, attention } = waitingCounts(state);
+  const counts = [
+    ...(permissions ? [[marks.permission, `${permissions} ${permissions === 1 ? 'Freigabe' : 'Freigaben'}`]] : []),
+    ...(attention ? [[marks.attention, `${attention} ${attention === 1 ? 'wartet' : 'warten'}`]] : []),
+  ];
+  const parts = [
+    ...counts.flatMap(([{ char, style }, label], index) => [
+      ...(index ? [[' · ', styles.secondary]] : []),
+      [`${char} `, style],
+      [label, styles.text],
+    ]),
+    ...(counts.length ? [['   ', styles.text]] : []),
+    ['F2 ', styles.hint],
+    ['Liste   ', styles.text],
+    ['F4 ', styles.hint],
+    ['zurück ', styles.text],
+  ];
+  const partsWidth = parts.reduce((sum, [part]) => sum + widthOf(part), 0);
+  const name = findSession(state, view.selectedId)?.name ?? '';
+  grid.put(x + 1, y, cut(name, width - partsWidth - 4), onBar(styles.name));
+  drawParts(grid, x + width - partsWidth, y, partsWidth, parts.map(([part, style]) => [part, onBar(style)]));
+}
+
+function drawFooter(grid, area, model) {
+  const { view, question, message } = model;
+  if (question) drawQuestion(grid, area, question);
+  else if (message) grid.put(area.x + 1, area.y, cut(message, area.width - 2), styles.hint);
+  else if (view.focus === 'claude' && view.isFullScreen) drawBar(grid, area, model);
+  else drawHints(grid, area, view.focus === 'claude' ? claudeHints : listHints(model));
+}
+
+// In the middle of the area of Claude, or of the screen if that is not shown.
+function drawDialog(grid, area, { message, detail, confirm, cancel }) {
+  const width = Math.min(DIALOG_COLS, area.width - 4);
+  const lines = [...wrap(message, width - 6), ...wrap(detail, width - 6)];
+  const height = lines.length + 6;
+  const x = area.x + Math.floor((area.width - width) / 2);
+  const y = area.y + Math.max(0, Math.floor((area.height - height) / 2));
+  for (let row = 0; row < height; row++) grid.put(x, y + row, ' '.repeat(width));
+  grid.box(x, y, width, height, 'Claude Sessions', styles.focus);
+  lines.forEach((line, index) => grid.put(x + 3, y + 2 + index, line, styles.name));
+  drawHints(grid, rect(x + 2, y + height - 3, width - 4, 1), [['J', confirm], ['N', cancel]]);
+}
+
+// `model` is { state, view, isLoaded, notice, question, message, now }:
+// - `state` as in session-list.js, `isLoaded` says that it comes from the backend
+// - `view` { focus: 'list' or 'claude', selectedId, filter, isFiltering, scroll, isArchiveOpen, isFullScreen }
+// - `notice` { title, detail, hint } above the list, `message` a line in the footer, each null if there is none
+// - `question` as in messages.js, in the footer or with `isDialog` in the middle of the screen
+function drawCockpit(grid, model) {
+  const areas = areasOf(model, grid);
+  if (areas.isTooSmall) {
+    wrap(TOO_SMALL, grid.cols).forEach((line, y) => grid.put(0, y, line, styles.text));
+    return;
+  }
+  if (areas.notice) drawNotice(grid, areas.notice, model.notice);
+  if (areas.permissions) drawPermissions(grid, areas.permissions, model);
+  if (areas.sessions) drawSessions(grid, areas.sessions, model);
+  if (areas.actions) drawActions(grid, areas.actions, model);
+  if (areas.actionLine) drawActionLine(grid, areas.actionLine, model);
+  if (areas.claude) drawClaude(grid, areas.claude, model);
+  if (model.question?.isDialog) {
+    drawDialog(grid, areas.claude ?? rect(0, 0, grid.cols, grid.rows - 1), model.question);
+  }
+  drawFooter(grid, areas.footer, model);
+}
+
+module.exports = { areasOf, drawCockpit, layout, visibleList };

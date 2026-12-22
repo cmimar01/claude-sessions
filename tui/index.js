@@ -1,31 +1,51 @@
 const os = require('os');
 const { connect } = require('../client/connection');
-const messages = require('../client/messages');
 const { createSessionClient } = require('../client/session-client');
-const { version } = require('../package.json');
+const { drawCockpit } = require('./cockpit');
+const { createController } = require('./controller');
+const { createGrid, diff } = require('./grid');
 const { createTerminal } = require('./terminal');
 
 const NO_TERMINAL = 'Die Terminal-Oberfläche von Claude Sessions läuft nur in einem Terminal.';
 const CRASHED = 'Die Terminal-Oberfläche hat sich wegen eines Fehlers beendet. Die Sessions laufen weiter.';
-const TAKEN_OVER = 'Eine andere Oberfläche von Claude Sessions hat übernommen. Die Sessions laufen weiter.';
-const LEAVE_HINT = 'Q oder Strg+C schliesst diese Oberfläche. Die Sessions laufen weiter.';
-const RESUME_HINT = 'Sie lassen sich fortsetzen.';
 
 // Not 1: that is what a process that was killed ends with on Windows, see start.js.
 const CRASH_EXIT_CODE = 70;
 const PARENT_CHECK_MS = 500;
+const DRAW_INTERVAL_MS = 16;
+// The ages in the list are in minutes.
+const AGE_INTERVAL_MS = 30000;
+const BELL = '\x07';
 const signalExitCode = (signal) => 128 + os.constants.signals[signal];
 
 function start() {
-  let connection = { status: 'connecting', wasLost: false };
-  let question = null;
+  // What the terminal shows, null if that is not known.
+  let shown = null;
+  let shownTitle = null;
+  let drawTimer = null;
+  let drawnAt = 0;
 
   const client = createSessionClient({
     connect: () => connect({ kind: 'tui' }),
-    confirmTakeOver: (kind) => ask(messages.otherUiQuestion(kind)),
-    onEvent: handleClientEvent,
+    confirmTakeOver: (kind) => controller.confirmTakeOver(kind),
+    onEvent: (...event) => controller.handleEvent(...event),
   });
-  const terminal = createTerminal({ input: process.stdin, output: process.stdout, onInput: handleInput, onResize: draw });
+  const terminal = createTerminal({
+    input: process.stdin,
+    output: process.stdout,
+    onInput: (event) => controller.handleInput(event),
+    onResize: () => {
+      shown = null;
+      controller.handleResize();
+    },
+  });
+  const controller = createController({
+    client,
+    size: terminal.size,
+    onChange: requestDraw,
+    onBell: () => terminal.write(BELL),
+    leave,
+  });
 
   // Every way out leads through here, except being killed, see start.js. The text is for the user.
   function leave(exitCode, text = '') {
@@ -48,50 +68,31 @@ function start() {
   const { ppid } = process;
   setInterval(() => process.ppid !== ppid && leaveClosedTerminal(), PARENT_CHECK_MS);
 
-  function handleClientEvent(event, params) {
-    if (event === 'connection-changed') {
-      connection = params;
-      if (params.status === 'declined') leave(0);
-      if (params.status === 'taken-over') leave(0, TAKEN_OVER);
-    }
-    draw();
-  }
-
-  function ask(asked) {
-    return new Promise((resolve) => {
-      const answer = (isYes) => {
-        question = null;
-        draw();
-        resolve(isYes);
-      };
-      question = { ...asked, answer };
-      draw();
-    });
-  }
-
-  function handleInput(event) {
-    const pressed = event.type === 'text' ? event.text.toLowerCase() : null;
-    if (event.name === 'c' && event.ctrl) leave(0);
-    else if (question) {
-      if (pressed === 'j') question.answer(true);
-      if (pressed === 'n' || event.name === 'escape') question.answer(false);
-    } else if (pressed === 'q') leave(0);
-  }
-
-  function content() {
-    if (question) return [question.message, '', `J ${question.confirm}   N ${question.cancel}`];
-    const { sessions } = client.state.store;
-    const notice = messages.backendNotice(connection, client.state.running.length, RESUME_HINT);
-    return [...(notice ? [notice.title, notice.detail, ''] : []), `${sessions.length} Session(s)`, '', LEAVE_HINT];
+  // Everything that happens within the interval becomes one drawing.
+  function requestDraw() {
+    drawTimer ??= setTimeout(draw, Math.max(0, drawnAt + DRAW_INTERVAL_MS - Date.now()));
   }
 
   function draw() {
-    const lines = [`Claude Sessions ${version}`, '', ...content()];
-    terminal.write(`\x1b[?25l\x1b[2J${lines.map((line, y) => `\x1b[${y + 1};1H${line}`).join('')}`);
+    drawTimer = null;
+    drawnAt = Date.now();
+    const { cols, rows } = terminal.size();
+    const grid = createGrid(cols, rows);
+    drawCockpit(grid, controller.model());
+    const output = diff(shown, grid);
+    if (output) terminal.write(output);
+    shown = grid;
+    showTitle(controller.title());
   }
 
-  terminal.setTitle('Claude Sessions');
+  function showTitle(title) {
+    if (title === shownTitle) return;
+    shownTitle = title;
+    terminal.setTitle(title);
+  }
+
   draw();
+  setInterval(requestDraw, AGE_INTERVAL_MS);
   void client.start();
 }
 
