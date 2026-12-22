@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { setImmediate: tick, setTimeout: delay } = require('node:timers/promises');
 const { connect } = require('../client/connection');
 const { until } = require('./claude-setup');
-const { openShell, press, question } = require('./tui-shell');
+const { ANSWERABLE_MS, openShell, press, question } = require('./tui-shell');
 
 const isWindows = process.platform === 'win32';
 const KEY_COUNT = 40;
@@ -40,9 +40,9 @@ describe('claude in the terminal UI', { concurrency: true }, () => {
     await until(() => claude.claudeLog('input').length === 1);
 
     let typed = '';
-    let slowest = Infinity;
+    let percentile95 = Infinity;
     // The other tests can keep all processors busy for a while. Alone the first round is enough.
-    for (let round = 0; round < MAX_ROUNDS && slowest >= LIMIT_MS; round++) {
+    for (let round = 0; round < MAX_ROUNDS && percentile95 >= LIMIT_MS; round++) {
       const times = [];
       for (let i = 0; i < KEY_COUNT; i++) {
         const char = letters[i % letters.length];
@@ -52,10 +52,10 @@ describe('claude in the terminal UI', { concurrency: true }, () => {
         await delay(i % 20);
       }
       times.sort((a, b) => a - b);
-      slowest = times[Math.floor(KEY_COUNT * 0.95)];
-      t.diagnostic(`key to screen: ${times[KEY_COUNT / 2].toFixed(1)} ms, 95 % within ${slowest.toFixed(1)} ms`);
+      percentile95 = times[Math.floor(KEY_COUNT * 0.95)];
+      t.diagnostic(`key to screen: ${times[KEY_COUNT / 2].toFixed(1)} ms, 95 % within ${percentile95.toFixed(1)} ms`);
     }
-    assert.ok(slowest < LIMIT_MS, `${slowest} ms`);
+    assert.ok(percentile95 < LIMIT_MS, `${percentile95} ms`);
     await until(() => claude.screen().replace(/[│\s]/g, '').includes(typed));
 
     const shiftEnter = isWindows ? press(13, 28, '\r', 16) : '\x1b[13;2u';
@@ -78,6 +78,7 @@ describe('claude in the terminal UI', { concurrency: true }, () => {
     await gui.call('write', { id: shell.id, data: 'count 60000\r' });
     await shell.startTui(question);
     await until(() => hasBegun);
+    await delay(ANSWERABLE_MS);
     shell.proc.write('j');
     await until(() => shell.screen().includes('─ Eins ─'));
     await delay(700);

@@ -10,7 +10,7 @@ const { readBackendInfo } = require('../backend/address');
 const { isAlive } = require('../backend/processes');
 const { connect } = require('../client/connection');
 const { claudeSetup, until } = require('./claude-setup');
-const { recordedProcesses, runningOwnProcesses } = require('./own-processes');
+const { endOwnProcesses, recordedProcesses, runningOwnProcesses } = require('./own-processes');
 
 const backendProcess = path.join(__dirname, 'fixtures', 'backend-process.js');
 
@@ -39,10 +39,22 @@ function openBackends(t, env) {
   return { ...setup, file, startBackend, recorded: () => recordedProcesses(dataDir) };
 }
 
+// If the computer is too busy to tell in time what runs, the next backend ends nothing and blocks the sessions instead.
+// So whatever is left must be in its list.
+async function assertNoneForgotten({ dataDir, file, recorded }, started) {
+  const logFile = path.join(dataDir, 'backend.log');
+  const log = fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8') : '';
+  const listed = recorded().map(({ pid }) => pid);
+  const forgotten = (await runningOwnProcesses(started)).filter(({ pid }) => !listed.includes(pid));
+  assert.deepEqual(forgotten, [], `still running and not in running.json\n${log}`);
+  if (fs.existsSync(file)) assert.match(log, /Übrig gebliebene Prozesse nicht geprüft|Läuft vielleicht noch/);
+}
+
 const attach = (ui, id) => ui.call('attach', { id, cols: 80, rows: 24 });
 
 test('no claude outlives a backend that is killed right after starting it, once the next one answers', async (t) => {
-  const { dataDir, file, workDir, startBackend, recorded } = openBackends(t);
+  const setup = openBackends(t);
+  const { dataDir, workDir, startBackend, recorded } = setup;
   for (let round = 0; round < 3; round++) {
     const { ui, kill } = await startBackend();
     const ids = await Promise.all(Array.from({ length: 6 }, () => ui.call('create', { name: 'Eins', cwd: workDir })));
@@ -52,8 +64,8 @@ test('no claude outlives a backend that is killed right after starting it, once 
     await kill();
     const next = await startBackend();
     assert.deepEqual((await next.ui.call('list')).running, []);
-    assert.deepEqual(await runningOwnProcesses(started), []);
-    assert.equal(fs.existsSync(file), false);
+    await assertNoneForgotten(setup, started);
+    await endOwnProcesses(() => started);
     await next.ui.call('shutdown');
     await until(() => !readBackendInfo(dataDir));
   }

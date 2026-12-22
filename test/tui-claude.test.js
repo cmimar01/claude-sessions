@@ -43,7 +43,8 @@ function setup(t, { cols = 120, rows = 32, running = ['a', 'b'], ...listed } = {
     colors: () => standardColors,
     log: (text) => errors.push(text),
   });
-  const list = () => ({ ...emptyState, store: { sessions }, running: [...isRunning], ...listed });
+  let store = { sessions };
+  const list = () => ({ ...emptyState, store, running: [...isRunning], ...listed });
 
   function resize({ id, ...newSize }) {
     displays.resize(id, newSize);
@@ -70,6 +71,7 @@ function setup(t, { cols = 120, rows = 32, running = ['a', 'b'], ...listed } = {
   const methods = {
     list,
     view: () => {},
+    restart: () => {},
     'mark-waiting': () => {},
     'prompt-history': () => ['zweiter', 'erster'],
     'paste-image': ({ id }) => void written.push([id, PASTE_KEY]),
@@ -139,6 +141,10 @@ function setup(t, { cols = 120, rows = 32, running = ['a', 'b'], ...listed } = {
     print,
     screen,
     setRunning,
+    changeSessions(change) {
+      store = { sessions: change(store.sessions) };
+      server.emit('list-changed', { store });
+    },
     size,
     written,
     writtenTo: (id) => written.filter(([to]) => to === id).map(([, data]) => data),
@@ -387,6 +393,47 @@ test('a paste is one piece if claude has asked for it, and cursor keys have the 
   ui.key('left', '\x1b[1;2D', { shift: true });
   await ui.settled();
   assert.deepEqual(ui.writtenTo('a'), [typed, `\x1b[200~${typed}\x1b[201~`, '\x1bOA', '\x1bOF', '\x1b[1;2D']);
+});
+
+test('a paste cannot end itself and go on as keys', async (t) => {
+  const ui = await openSession(t);
+  ui.print('a', '\x1b[?2004h');
+  await ui.settled();
+  ui.input({ type: 'paste', text: 'eins\x1b[201~\x1b[A\nzwei' });
+  await ui.settled();
+  assert.deepEqual(ui.writtenTo('a'), ['\x1b[200~eins␛[201~␛[A\rzwei\x1b[201~']);
+});
+
+test('the model of a session that is archived or removed is released', async (t) => {
+  for (const change of [(all) => all.slice(1), ([a, ...rest]) => [{ ...a, archived: true }, ...rest]]) {
+    const ui = await openSession(t);
+    ui.changeSessions(change);
+    await ui.settled();
+    ui.changeSessions(() => sessions);
+    await ui.settled();
+    ui.key('home', '');
+    assert.equal(ui.controller.model().view.selectedId, 'a');
+    // Only a new attach would bring one.
+    assert.equal(ui.controller.model().picture, null);
+  }
+});
+
+test('what is typed for a session that has just gone does nothing in the list', async (t) => {
+  const ui = await openSession(t);
+  ui.changeSessions((all) => all.slice(1));
+  await ui.settled();
+  assert.equal(ui.controller.model().view.focus, 'list');
+  ui.calls.length = 0;
+  ui.text('ar/f');
+  ui.key('enter', '\r');
+  await ui.settled();
+  assert.equal(ui.controller.model().view.focus, 'list');
+  assert.equal(ui.controller.model().view.isFiltering, false);
+  assert.deepEqual(ui.calls.filter(([method]) => !['nothing', 'attach'].includes(method)), []);
+  await delay(650);
+  ui.text('r');
+  await ui.settled();
+  assert.deepEqual(ui.calls.find(([method]) => method === 'restart'), ['restart', { id: 'b' }]);
 });
 
 test('what is typed belongs to the session that was visible then', async (t) => {

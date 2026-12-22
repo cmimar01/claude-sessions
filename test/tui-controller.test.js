@@ -314,12 +314,14 @@ test('the question before taking over is answered with J or N', async () => {
   const { controller, type, model, event, later } = setup();
   event('connection-changed', { status: 'connecting', wasLost: false });
   const yes = controller.confirmTakeOver('gui');
+  assert.equal(model().question.isDialog, true);
   later(5000);
   assert.equal(model().question.isDialog, true);
   assert.equal(model().notice, null);
   type('J');
   assert.equal(await yes, true);
   const no = controller.confirmTakeOver('gui');
+  later(1000);
   type('n');
   assert.equal(await no, false);
 });
@@ -364,6 +366,7 @@ test('where repeats are known, the second press can follow sooner', () => {
 test('what is typed behind an answer is no command', async () => {
   const { controller, type, key, view, calls, later } = setup({ state: running });
   const answer = controller.confirmTakeOver('gui');
+  later(1000);
   type('ja');
   assert.equal(await answer, true);
   later(200);
@@ -438,13 +441,14 @@ test('F2 and F3 end the typing of the filter', () => {
 
 test('in a window that is too small only leaving works', () => {
   const size = { cols: 59, rows: 15 };
-  const { controller, type, key, view, calls, left, ctrlC, model } = setup({ state: running, size });
+  const { controller, type, key, view, calls, left, ctrlC, model, later } = setup({ state: running, size });
   const before = view();
   for (const letter of 'arfq/') type(letter);
   for (const name of ['down', 'enter', 'f2', 'f3', 'end']) key(name);
   controller.handleInput({ type: 'paste', text: 'x' });
   assert.deepEqual([view(), calls, left, model().question], [before, [], [], null]);
   void controller.confirmTakeOver('gui');
+  later(1000);
   type('j');
   key('escape');
   assert.notEqual(model().question, null);
@@ -453,6 +457,45 @@ test('in a window that is too small only leaving works', () => {
   ctrlC();
   type('x');
   assert.equal(left.length, 2);
+});
+
+test('what is typed to claude does not close a window that is too small, and from the list only one X does', () => {
+  const size = { cols: 120, rows: 32 };
+  const { controller, type, key, left, ctrlC, later } = setup({ state: running, size });
+  key('enter');
+  size.cols = 59;
+  type('x');
+  later(1000);
+  type('x');
+  assert.deepEqual(left, []);
+  ctrlC();
+  ctrlC();
+  assert.equal(left.length, 1);
+
+  size.cols = 120;
+  key('f2');
+  size.cols = 59;
+  type('extra');
+  controller.handleInput({ type: 'text', text: 'x', isRepeat: true });
+  assert.equal(left.length, 1);
+  later(1000);
+  type('X');
+  assert.equal(left.length, 2);
+});
+
+test('what was meant for claude does not answer a question that has just appeared', async () => {
+  const { controller, type, key, model, later } = setup({ state: running });
+  key('enter');
+  const answer = controller.confirmTakeOver('gui');
+  for (const char of 'ja, nein') {
+    type(char);
+    later(300);
+  }
+  key('escape');
+  assert.notEqual(model().question, null);
+  later(700);
+  type('n');
+  assert.equal(await answer, false);
 });
 
 test('Ctrl+C says what it does during a question too, other messages do not hide it', async () => {

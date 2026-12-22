@@ -2,6 +2,7 @@ const { spawn } = require('node:child_process');
 const { once } = require('node:events');
 const fs = require('node:fs');
 const path = require('node:path');
+const { setTimeout: delay } = require('node:timers/promises');
 const { readBackendInfo } = require('../backend/address');
 const { connect } = require('../client/connection');
 const { claudeSetup, until } = require('./claude-setup');
@@ -10,6 +11,8 @@ const { openPty } = require('./open-pty');
 const isWindows = process.platform === 'win32';
 const tuiPath = path.join(__dirname, '..', 'tui', 'start.js');
 const fixture = (name) => path.join(__dirname, 'fixtures', name);
+// A question that has just appeared does not take an answer yet.
+const ANSWERABLE_MS = 700;
 const question = 'Das Fenster von Claude Sessions ist offen.';
 // As Windows Terminal sends a key.
 const press = (vk, scan, char, state) =>
@@ -70,9 +73,13 @@ async function openShell(t) {
   async function startTui(text = '─ Eins ─') {
     fs.rmSync(processFile, { force: true });
     const before = await run([tuiPath]);
-    await until(() => {
+    await until(async () => {
       // The backend may not have noticed yet that the UI before has gone.
-      if (text !== question && shell.screen().includes(question)) shell.proc.write('j');
+      if (text !== question && shell.screen().includes(question)) {
+        await delay(ANSWERABLE_MS);
+        shell.proc.write('j');
+        await until(() => !shell.screen().includes(question));
+      }
       return shell.screen().includes(text);
     });
     return { before, ...JSON.parse(fs.readFileSync(processFile, 'utf8')) };
@@ -103,4 +110,4 @@ async function openShell(t) {
   };
 }
 
-module.exports = { fixture, openShell, press, question, tuiPath };
+module.exports = { ANSWERABLE_MS, fixture, openShell, press, question, tuiPath };

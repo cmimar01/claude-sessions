@@ -258,8 +258,8 @@ function createClaudePane({ client, onChange, report }) {
       entry.input.pasteImage();
       return;
     }
-    // As the key would send it.
-    const typed = text.replace(/\r?\n/g, '\r');
+    // Line breaks as the key would send them. An escape character could end the paste, the rest would be keys.
+    const typed = text.replace(/\r?\n/g, '\r').replaceAll('\x1b', '␛');
     entry.input.type(() => (modesOf(entry).bracketedPasteMode ? bracketed(typed) : typed));
   }
 

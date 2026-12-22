@@ -15,7 +15,7 @@ const MESSAGE_MS = 3000;
 // Where the terminal does not tell a held key, this has to be longer than the delay before the keyboard repeats it.
 const REPEAT_MS = 600;
 // What is typed behind an answer, like the rest of «ja», is meant for the question. So is what is typed for a session
-// that has just gone.
+// that has just gone, or before a question that has just appeared was seen.
 const AFTER_ANSWER_MS = 600;
 // Usually it takes only a moment.
 const CONNECTING_NOTICE_DELAY_MS = 1000;
@@ -206,6 +206,7 @@ function createController({ client, size, onChange, onBell, leave, now = Date.no
         onChange();
       };
       question = { ...asked, answer };
+      if (asked.isDialog) answeredUntil = now() + AFTER_ANSWER_MS;
       onChange();
     });
   }
@@ -264,6 +265,7 @@ function createController({ client, size, onChange, onBell, leave, now = Date.no
   }
 
   function typeAnswer(char) {
+    if (isBehindAnswer()) return;
     if (char.toLowerCase() === 'j') question.answer(true);
     else if (char.toLowerCase() === 'n') question.answer(false);
   }
@@ -276,7 +278,8 @@ function createController({ client, size, onChange, onBell, leave, now = Date.no
     }
     clustersOf(text).forEach(({ text: char }) => {
       if (isTooSmall()) {
-        if (char.toLowerCase() === 'x') close();
+        const isLeaving = view.focus === 'list' && text.toLowerCase() === 'x' && !isStray('x', isRepeat);
+        if (isLeaving) close();
         return;
       }
       if (isEnding) return;
@@ -378,7 +381,7 @@ function createController({ client, size, onChange, onBell, leave, now = Date.no
     }
     if (isEnding || isTooSmall()) return;
     if (question) {
-      if (name === 'escape') question.answer(false);
+      if (name === 'escape' && !isBehindAnswer()) question.answer(false);
       return;
     }
     if (view.focus === 'list') listKeys[ctrl && name === 'q' ? 'f2' : name]?.();

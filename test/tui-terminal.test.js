@@ -11,7 +11,7 @@ const { createTerminal, defaultKeyMode, resetSequence } = require('../tui/termin
 const { claudeSetup, isAlive, until } = require('./claude-setup');
 const { openPty } = require('./open-pty');
 const { openTerminal, terminalState, writeTo } = require('./terminal-state');
-const { fixture, openShell, press, question, tuiPath } = require('./tui-shell');
+const { ANSWERABLE_MS, fixture, openShell, press, question, tuiPath } = require('./tui-shell');
 
 const isWindows = process.platform === 'win32';
 
@@ -236,11 +236,13 @@ test('it asks before it takes over from the window', async (t) => {
   const shell = await openShell(t);
   const gui = await connect({ kind: 'gui', dataDir: shell.dataDir, takeOver: true });
   await shell.startTui(question);
+  await delay(ANSWERABLE_MS);
   shell.proc.write('n');
   assert.equal(await shell.untilEnded(), '0');
   assert.equal((await gui.call('list')).running.length, 1);
 
   await shell.startTui(question);
+  await delay(ANSWERABLE_MS);
   shell.proc.write('j');
   await until(() => shell.screen().includes('─ Eins ─'));
   await assert.rejects(gui.call('list'), { code: 'closed' });
