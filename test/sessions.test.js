@@ -2,6 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { setTimeout: delay } = require('node:timers/promises');
 const { claudeArgs, createSessions, resumeCommand, sessionEnv } = require('../backend/sessions');
 const { createStatus } = require('../backend/status');
 const { createStore } = require('../backend/store');
@@ -24,6 +25,7 @@ function openSessions(t, env) {
     claude: setup.claude,
     env: setup.env,
     projectsDir: setup.projectsDir,
+    log: () => {},
   });
   setup.cleanUp(() => sessions.stopAll());
   return {
@@ -84,8 +86,8 @@ test('the resume command changes the folder and quotes args with spaces', () => 
 });
 
 test('attach starts claude in the folder and size of the session, its output arrives', async (t) => {
-  const { id, sessions, log, workDir, eventsOf } = await openRunning(t);
-  const [start] = log('start');
+  const { id, sessions, claudeLog, workDir, eventsOf } = await openRunning(t);
+  const [start] = claudeLog('start');
   assert.deepEqual(start.args, ['--session-id', id, '-n', 'Eins', '--settings', `{"for":"${id}"}`]);
   assert.equal(start.cwd, workDir);
   assert.deepEqual([start.cols, start.rows], [100, 30]);
@@ -98,24 +100,24 @@ test('attach starts claude in the folder and size of the session, its output arr
 });
 
 test('a session with a transcript is resumed, skipped permissions apply', async (t) => {
-  const { sessions, store, log, workDir, projectsDir } = openSessions(t);
+  const { sessions, store, claudeLog, workDir, projectsDir } = openSessions(t);
   const { id } = store.create({ name: 'Eins', cwd: workDir });
   store.setOptions({ bypassPermissions: true });
   fs.mkdirSync(path.join(projectsDir, 'some-project'), { recursive: true });
   fs.writeFileSync(path.join(projectsDir, 'some-project', `${id}.jsonl`), '');
   sessions.attach({ id, cols: 80, rows: 24 });
-  const [start] = await until(() => log('start').length && log('start'));
+  const [start] = await until(() => claudeLog('start').length && claudeLog('start'));
   assert.deepEqual(start.args.slice(0, 3), ['--resume', id, '--dangerously-skip-permissions']);
 });
 
 test('input reaches claude and its own exit is reported', async (t) => {
-  const { id, sessions, status, log, events } = await openRunning(t);
+  const { id, sessions, status, claudeLog, events } = await openRunning(t);
   status.setBusy(id, true);
   status.setPermission(id, 'Bash', 'ls');
   events.length = 0;
   sessions.write({ id, data: 'exit 3\r' });
   await until(() => events.some(({ event }) => event === 'pty-exit'));
-  assert.equal(log('input')[0].line, 'exit 3');
+  assert.equal(claudeLog('input')[0].line, 'exit 3');
   assert.deepEqual(events.filter(({ event }) => event !== 'pty-data'), [
     { event: 'busy-changed', ids: [] },
     { event: 'permissions-changed', entries: [] },
@@ -142,38 +144,65 @@ test('stop ends the process and reports the exit once', async (t) => {
 });
 
 test('restart starts a new process in the size of the last resize without reporting an exit', async (t) => {
-  const { id, sessions, log, alivePids, eventsOf } = await openRunning(t);
+  const { id, sessions, claudeLog, alivePids, eventsOf } = await openRunning(t);
   sessions.resize({ id, cols: 91, rows: 27 });
-  await until(() => log('resize').some(({ cols, rows }) => cols === 91 && rows === 27));
+  await until(() => claudeLog('resize').some(({ cols, rows }) => cols === 91 && rows === 27));
   sessions.restart({ id });
-  const [first, second] = await until(() => log('start').length === 2 && log('start'));
+  const [first, second] = await until(() => claudeLog('start').length === 2 && claudeLog('start'));
   assert.deepEqual([second.cols, second.rows], [91, 27]);
   await until(() => !alivePids().includes(first.pid));
   assert.deepEqual(sessions.runningIds(), [id]);
   assert.deepEqual(eventsOf('pty-exit'), []);
 });
 
-test('a resize between the end of the process and its report does no harm', async (t) => {
+// Only Windows reports the end that much later that something can happen in between.
+test('a resize between the end of the process and its report does no harm', { skip: !isWindows }, async (t) => {
   const { id, sessions, alivePids, eventsOf } = await openRunning(t);
   sessions.write({ id, data: 'exit 0\r' });
   await until(() => alivePids().length === 0);
+  assert.deepEqual(eventsOf('pty-exit'), []);
   sessions.resize({ id, cols: 91, rows: 27 });
   await until(() => eventsOf('pty-exit').length);
 });
 
-test('a size that no terminal can have is refused and forgotten', async (t) => {
-  const { id, sessions, log } = await openRunning(t);
-  assert.throws(() => sessions.resize({ id, cols: 0, rows: 27 }), /Ungültige Terminalgrösse/);
+for (const end of ['stop', 'restart']) {
+  test(`${end} while a large input is pending leaves the other session alone`, async (t) => {
+    // node-pty writes there when it goes on writing to a terminal that is closed.
+    const errors = t.mock.method(console, 'error', () => {});
+    const { id, sessions, store, workDir, claudeLog, output, alivePids } = await openRunning(t);
+    const [{ pid }] = claudeLog('start');
+    const other = store.create({ name: 'Zwei', cwd: workDir });
+    sessions.attach({ id: other.id, cols: 80, rows: 24 });
+    await until(() => output(other.id).includes('bereit'));
+    sessions.write({ id, data: 'x'.repeat(1024 * 1024) });
+    sessions[end]({ id });
+    await until(() => claudeLog('start').length === (end === 'restart' ? 3 : 2));
+    sessions.write({ id: other.id, data: 'noch da\r' });
+    await until(() => claudeLog('input').some(({ line }) => line === 'noch da'));
+    assert.ok(sessions.runningIds().includes(other.id));
+    await until(() => !alivePids().includes(pid));
+    await delay(100);
+    assert.equal(errors.mock.callCount(), 0);
+  });
+}
+
+test('the old process no longer writes into the terminal after a restart', async (t) => {
+  const { id, sessions, claudeLog, events, output, alivePids } = await openRunning(t);
+  const [{ pid }] = claudeLog('start');
+  sessions.write({ id, data: 'flood\r' });
+  await until(() => output(id).includes(`flut-${pid}`));
+  events.length = 0;
   sessions.restart({ id });
-  const [, second] = await until(() => log('start').length === 2 && log('start'));
-  assert.deepEqual([second.cols, second.rows], [100, 30]);
+  await until(() => output(id).includes('bereit') && !alivePids().includes(pid));
+  await delay(100);
+  assert.equal(output(id).includes(`flut-${pid}`), false);
 });
 
 test('a session never shown restarts in the size of the last one shown', async (t) => {
-  const { sessions, store, log, workDir } = await openRunning(t);
+  const { sessions, store, claudeLog, workDir } = await openRunning(t);
   const other = store.create({ name: 'Zwei', cwd: workDir });
   sessions.restart({ id: other.id });
-  const [, second] = await until(() => log('start').length === 2 && log('start'));
+  const [, second] = await until(() => claudeLog('start').length === 2 && claudeLog('start'));
   assert.deepEqual([second.cols, second.rows], [100, 30]);
 });
 
@@ -200,6 +229,7 @@ test('a program that cannot be started is reported in the terminal', { skip: !is
     hooks: { settingsFor: () => '{}' },
     emit: (event, params) => events.push({ event, ...params }),
     claude: { file: path.join(setup.dir, 'missing.exe'), args: [] },
+    log: () => {},
   });
   const { id } = store.create({ name: 'Eins', cwd: setup.workDir });
   sessions.attach({ id, cols: 80, rows: 24 });
@@ -214,11 +244,11 @@ test('attach to an unknown session fails', (t) => {
 });
 
 test('a changed folder is used at once by a running session, a missing one is refused', async (t) => {
-  const { id, sessions, store, log, dir, homeDir, workDir } = await openRunning(t);
+  const { id, sessions, store, claudeLog, dir, homeDir, workDir } = await openRunning(t);
   assert.throws(() => sessions.setCwd({ id, cwd: path.join(dir, 'missing') }), /Pfad nicht gefunden/);
   assert.equal(store.find(id).cwd, workDir);
   sessions.setCwd({ id, cwd: homeDir });
-  const [, second] = await until(() => log('start').length === 2 && log('start'));
+  const [, second] = await until(() => claudeLog('start').length === 2 && claudeLog('start'));
   assert.equal(second.cwd, homeDir);
 });
 
@@ -262,13 +292,13 @@ test('launch creates a session from a plan', (t) => {
 });
 
 test('setup runs once in its own folder, then claude starts in the same size', async (t) => {
-  const { sessions, store, log, output, homeDir, workDir, eventsOf } = openSessions(t);
+  const { sessions, store, claudeLog, output, homeDir, workDir, eventsOf } = openSessions(t);
   const setup = { cwd: homeDir, commands: ['mkdir vorbereitet'] };
   const { id } = store.create({ name: 'Eins', cwd: workDir, setup });
   sessions.attach({ id, cols: 101, rows: 31 });
   assert.equal(store.find(id).setup, undefined);
   assert.deepEqual(sessions.runningIds(), [id]);
-  const [start] = await until(() => log('start').length && log('start'));
+  const [start] = await until(() => claudeLog('start').length && claudeLog('start'));
   assert.ok(output(id).startsWith('\x1b[36m> mkdir vorbereitet\x1b[0m\r\n'));
   assert.equal(fs.existsSync(path.join(homeDir, 'vorbereitet')), true);
   assert.deepEqual([start.cwd, start.cols, start.rows], [workDir, 101, 31]);
@@ -276,16 +306,39 @@ test('setup runs once in its own folder, then claude starts in the same size', a
 });
 
 test('a failed setup does not start claude', async (t) => {
-  const { sessions, store, log, output, workDir, eventsOf } = openSessions(t);
+  const { sessions, store, claudeLog, output, workDir, eventsOf } = openSessions(t);
   const setup = { cwd: workDir, commands: ['git keinbefehl', 'mkdir danach'] };
   const { id } = store.create({ name: 'Eins', cwd: workDir, setup });
   sessions.attach({ id, cols: 80, rows: 24 });
   await until(() => eventsOf('pty-exit').length);
   assert.match(output(id), /\x1b\[31mVorbereitung fehlgeschlagen \(Exit-Code \d+\)\x1b\[0m\r\n$/);
   assert.deepEqual(sessions.runningIds(), []);
-  assert.deepEqual(log(), []);
+  assert.deepEqual(claudeLog(), []);
   assert.equal(fs.existsSync(path.join(workDir, 'danach')), false);
 });
+
+const endsOfSetup = {
+  stop: (sessions, id) => sessions.stop({ id }),
+  remove: (sessions, id) => sessions.remove({ id }),
+  archive: (sessions, id) => sessions.archive({ id, archived: true }),
+};
+for (const [name, end] of Object.entries(endsOfSetup)) {
+  test(`${name} while the setup runs ends it, claude does not start`, async (t) => {
+    const { sessions, store, claudeLog, output, workDir, events, eventsOf } = openSessions(t);
+    const setup = { cwd: workDir, commands: ['mkdir begonnen', 'sleep 30', 'mkdir danach'] };
+    const { id } = store.create({ name: 'Eins', cwd: workDir, setup });
+    sessions.attach({ id, cols: 80, rows: 24 });
+    await until(() => fs.existsSync(path.join(workDir, 'begonnen')));
+    events.length = 0;
+    end(sessions, id);
+    assert.deepEqual(sessions.runningIds(), []);
+    await until(() => !sessions.hasProcesses());
+    assert.equal(eventsOf('pty-exit').length, name === 'stop' ? 1 : 0);
+    assert.equal(output(id), '');
+    assert.deepEqual(claudeLog(), []);
+    assert.equal(fs.existsSync(path.join(workDir, 'danach')), false);
+  });
+}
 
 test('a setup folder that is missing is reported', (t) => {
   const { sessions, store, output, dir, workDir } = openSessions(t);
@@ -296,10 +349,10 @@ test('a setup folder that is missing is reported', (t) => {
 });
 
 test('stopAll leaves no process and nothing starts afterwards', async (t) => {
-  const { id, sessions, store, workDir, log, alivePids } = await openRunning(t);
+  const { id, sessions, store, workDir, claudeLog, alivePids } = await openRunning(t);
   const other = store.create({ name: 'Zwei', cwd: workDir });
   sessions.attach({ id: other.id, cols: 80, rows: 24 });
-  await until(() => log('start').length === 2);
+  await until(() => claudeLog('start').length === 2);
   assert.equal(alivePids().length, 2);
   await sessions.stopAll();
   assert.deepEqual(alivePids(), []);

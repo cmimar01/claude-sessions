@@ -1,4 +1,5 @@
 const childProcess = require('child_process');
+const { describeError } = require('./log');
 const { powershellCommand } = require('./powershell');
 const { truncate } = require('./text');
 
@@ -16,11 +17,9 @@ $appId = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\power
 $manager::CreateToastNotifier($appId).Show($toast)
 `;
 
-function logFailure(reason) {
-  console.warn(`Benachrichtigung fehlgeschlagen: ${reason}`);
-}
+function createNotify({ platform = process.platform, spawn = childProcess.spawn, log }) {
+  const logFailure = (reason) => log(`Benachrichtigung fehlgeschlagen: ${reason}`);
 
-function createNotify({ platform = process.platform, spawn = childProcess.spawn } = {}) {
   return function notify({ title, body }) {
     const [shownTitle, shownBody] = [title, body].map((text) => truncate(text, maxTextLength));
     const [file, args] =
@@ -30,12 +29,12 @@ function createNotify({ platform = process.platform, spawn = childProcess.spawn 
     const env = { ...process.env, CLAUDE_SESSIONS_TOAST_TITLE: shownTitle, CLAUDE_SESSIONS_TOAST_BODY: shownBody };
     try {
       const child = spawn(file, args, { env, stdio: 'ignore', windowsHide: true });
-      child.on('error', (error) => logFailure(error.message));
+      child.on('error', (error) => logFailure(describeError(error)));
       child.on('exit', (code) => {
         if (code) logFailure(`Exit-Code ${code}`);
       });
     } catch (error) {
-      logFailure(error.message);
+      logFailure(describeError(error));
     }
   };
 }

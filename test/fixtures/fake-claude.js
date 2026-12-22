@@ -1,5 +1,5 @@
 // Stands in for claude. Appends what happens to it to the file in FAKE_CLAUDE_LOG, one JSON object per line, because
-// a pseudo console wraps long output. Lines typed into it: "exit <code>" and "hook <event as JSON>".
+// a pseudo console wraps long output. Lines typed into it: "exit <code>", "hook <event as JSON>" and "flood".
 const { execFileSync } = require('child_process');
 const fs = require('fs');
 
@@ -21,10 +21,18 @@ function runHook(event) {
   return execFileSync(command, hookArgs, { input: JSON.stringify(event), encoding: 'utf8', windowsHide: true });
 }
 
+// Goes on writing for a while although the terminal has been closed.
+function flood() {
+  process.on('SIGHUP', () => {});
+  setInterval(() => process.stdout.write(`flut-${process.pid} `), 1);
+  setTimeout(() => process.exit(0), 700);
+}
+
 function handleLine(line) {
   log('input', { line });
   const [command, rest] = [line.split(' ')[0], line.slice(line.indexOf(' ') + 1)];
   if (command === 'exit') process.exit(Number(rest));
+  if (command === 'flood') flood();
   if (command === 'hook') log('hook', { answer: runHook(JSON.parse(rest)) });
 }
 
@@ -47,7 +55,8 @@ function runInteractive() {
   process.stdin.setEncoding('utf8');
   process.stdin.on('data', (data) => {
     typed += data;
-    const lines = typed.split('\r');
+    // Until raw mode is on, Linux turns the return into a line feed.
+    const lines = typed.split(/[\r\n]/);
     typed = lines.pop();
     lines.forEach(handleLine);
   });

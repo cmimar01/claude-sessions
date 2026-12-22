@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const http = require('http');
 const path = require('path');
+const { describeError } = require('./log');
 const { truncate } = require('./text');
 
 const autoNameLength = 40;
@@ -74,7 +75,7 @@ function parseEvent(body) {
   }
 }
 
-function createHooks({ onEvent }) {
+function createHooks({ onEvent, log }) {
   const token = crypto.randomUUID();
   const prefix = `/${token}/`;
   let urlBase;
@@ -83,13 +84,13 @@ function createHooks({ onEvent }) {
   function answer(id, body) {
     const event = parseEvent(body);
     if (!event) {
-      console.warn(`Hook mit ungültigem JSON für Eintrag ${id} ignoriert`);
+      log(`Hook mit ungültigem JSON für Eintrag ${id} ignoriert`);
       return undefined;
     }
     try {
       return onEvent(id, event);
     } catch (error) {
-      console.warn(`Hook für Eintrag ${id} fehlgeschlagen: ${error.message}`);
+      log(`Hook für Eintrag ${id} fehlgeschlagen: ${describeError(error)}`);
       return undefined;
     }
   }

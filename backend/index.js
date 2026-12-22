@@ -12,6 +12,7 @@ const {
   writeBackendInfo,
 } = require('./address');
 const { createHooks, handleHookEvent } = require('./hooks');
+const { createLog } = require('./log');
 const { createMethods } = require('./methods');
 const { createNotify } = require('./notify');
 const { createServer } = require('./server');
@@ -63,6 +64,7 @@ async function startBackend({
   createMethods = onlyShutdown,
   isInUse = () => false,
   onConnectionChange = () => {},
+  log = createLog(dataDir),
 }) {
   let server;
   let checkTimer;
@@ -118,6 +120,7 @@ async function startBackend({
       lastUsedAt = Date.now();
       onConnectionChange();
     },
+    log,
   });
   writeInfo();
   checkTimer = setInterval(check, Math.min(CHECK_INTERVAL_MS, idleMs / 4));
@@ -130,7 +133,7 @@ function installedClaude(homeDir) {
   return { file: fs.existsSync(nativeInstallPath) ? nativeInstallPath : executableName, args: [] };
 }
 
-function createServices({ emit, shutdown, connectedKind, dataDir, homeDir, claude, env, hooks, notify, standby }) {
+function createServices({ emit, shutdown, connectedKind, dataDir, homeDir, claude, env, hooks, notify, standby, log }) {
   const store = createStore({ dataDir, homeDir, onChange: (state) => emit('list-changed', { store: state }) });
   const status = createStatus({
     emit,
@@ -145,7 +148,7 @@ function createServices({ emit, shutdown, connectedKind, dataDir, homeDir, claud
     },
   });
   const projectsDir = path.join(homeDir, '.claude', 'projects');
-  const sessions = createSessions({ store, status, hooks, emit, claude, env, projectsDir });
+  const sessions = createSessions({ store, status, hooks, emit, claude, env, projectsDir, log });
   return { store, status, sessions, shutdown };
 }
 
@@ -156,8 +159,9 @@ async function startSessionBackend({
   homeDir = os.homedir(),
   claude = installedClaude(homeDir),
   env = process.env,
-  notify = createNotify(),
-  standby = createStandby(),
+  log = createLog(dataDir),
+  notify = createNotify({ log }),
+  standby = createStandby({ log }),
 }) {
   let services;
   const hooks = createHooks({
@@ -166,6 +170,7 @@ async function startSessionBackend({
       const session = store.find(id);
       return session && handleHookEvent({ session, event, status, store, onStop: () => {} });
     },
+    log,
   });
   await hooks.start();
   const backend = await startBackend({
@@ -173,11 +178,12 @@ async function startSessionBackend({
     idleMs,
     // Not before this process has won the folder: reading the list can move it aside.
     createMethods: (connection) => {
-      services = createServices({ ...connection, dataDir, homeDir, claude, env, hooks, notify, standby });
+      services = createServices({ ...connection, dataDir, homeDir, claude, env, hooks, notify, standby, log });
       return createMethods(services);
     },
     isInUse: () => services.sessions.hasProcesses(),
     onConnectionChange: () => services.status.setView({ id: null, focused: false }),
+    log,
   });
   if (!backend) {
     hooks.stop();

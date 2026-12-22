@@ -1,4 +1,5 @@
 const childProcess = require('child_process');
+const { describeError } = require('./log');
 const { powershellCommand } = require('./powershell');
 
 // on: ES_CONTINUOUS | ES_SYSTEM_REQUIRED, off: ES_CONTINUOUS. The state belongs to the thread and ends with it.
@@ -16,12 +17,9 @@ const linuxCommand = [
   ['--what=idle', '--who=Claude Sessions', '--why=Claude arbeitet', '--mode=block', 'cat'],
 ];
 
-function logFailure(reason) {
-  console.warn(`Standby lässt sich nicht verhindern: ${reason}`);
-}
-
 // The helper ends when its input is closed, which the system does when the backend ends in whatever way.
-function createStandby({ platform = process.platform, spawn = childProcess.spawn } = {}) {
+function createStandby({ platform = process.platform, spawn = childProcess.spawn, log }) {
+  const logFailure = (reason) => log(`Standby lässt sich nicht verhindern: ${reason}`);
   let helper = null;
 
   function start([file, args]) {
@@ -30,7 +28,7 @@ function createStandby({ platform = process.platform, spawn = childProcess.spawn
       if (helper === child) helper = null;
     };
     child.on('error', (error) => {
-      logFailure(error.message);
+      logFailure(describeError(error));
       forget();
     });
     child.on('exit', (code) => {

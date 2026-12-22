@@ -142,11 +142,16 @@ test('an exception while handling a message only closes the stream of that peer'
   await openConnected(server);
 });
 
-test('an answer that cannot be built only closes the stream of that peer', async () => {
-  const { server } = serve({ methods: { fail: () => Promise.reject(Object.create(null)) } });
+test('an answer that cannot be built closes only the stream of that peer and is logged without its message', async () => {
+  const lines = [];
+  const methods = { fail: () => Promise.reject(Object.create(null)) };
+  const { server } = serve({ methods, log: (line) => lines.push(line) });
   const peer = await openConnected(server);
   peer.send({ id: 1, method: 'fail', params: {} });
   await peer.closed;
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /^Verbindung nach einem Fehler getrennt: TypeError at /);
+  assert.doesNotMatch(lines[0], /convert/);
   await openConnected(server);
 });
 

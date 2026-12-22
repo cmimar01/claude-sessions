@@ -1,0 +1,103 @@
+const childProcess = require('child_process');
+const path = require('path');
+const pty = require('node-pty');
+const { describeError } = require('./log');
+
+const LIST_TIMEOUT_MS = 5000;
+const listHelperPath = path.join(path.dirname(require.resolve('node-pty')), 'conpty_console_list_agent.js');
+const isWindows = process.platform === 'win32';
+
+// The processes attached to the console of `pid`. The helper of node-pty fails if that console is already gone. Then
+// only `pid` itself is left to be killed, but not once it has ended: another program may have its number by then.
+function consoleProcesses(pid, { hasExited, log, listTimeoutMs }) {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(hasExited() ? [] : [pid]), listTimeoutMs);
+    timer.unref();
+    const logFailure = (error) => log(`Prozesse der Konsole nicht lesbar: ${describeError(error)}`);
+    try {
+      const helper = childProcess.fork(listHelperPath, [String(pid)], { stdio: ['ignore', 'ignore', 'ignore', 'ipc'] });
+      helper.on('error', logFailure);
+      helper.on('message', ({ consoleProcessList }) => {
+        clearTimeout(timer);
+        resolve(consoleProcessList);
+      });
+    } catch (error) {
+      logFailure(error);
+    }
+  });
+}
+
+// node-pty does much of its work in callbacks of its own, where nobody can catch an error: it would end the backend and
+// with it all sessions. There is no public way in, hence its private fields and the exact version in package.json.
+function guardWindowsTerminal(proc, { log, listTimeoutMs }) {
+  const agent = proc._agent;
+  let hasExited = false;
+  let isClosed = false;
+
+  // Input that is still pending when the console is closed fails, which is expected.
+  agent.inSocket.on('error', () => {});
+  agent._conoutSocketWorker._worker.on('error', (error) => log(`Terminalausgabe abgebrochen: ${describeError(error)}`));
+
+  // Until the first output node-pty puts off resize and kill and then runs them in the callback of its socket.
+  const resize = agent.resize.bind(agent);
+  agent.resize = (cols, rows) => {
+    try {
+      resize(cols, rows);
+    } catch {
+      // The process has just ended, which is reported a moment later.
+    }
+  };
+
+  const kill = agent.kill.bind(agent);
+  agent.kill = () => {
+    if (isClosed) return;
+    isClosed = true;
+    try {
+      kill();
+    } catch (error) {
+      log(`Terminal nicht geschlossen: ${describeError(error)}`);
+    }
+  };
+
+  agent._getConsoleProcessList = () =>
+    hasExited
+      ? Promise.resolve([])
+      : consoleProcesses(agent.innerPid, { hasExited: () => hasExited, log, listTimeoutMs });
+
+  // Without this node-pty keeps a thread and a conhost.exe for every process that ended by itself.
+  proc.onExit(() => {
+    hasExited = true;
+    proc.kill();
+  });
+}
+
+// node-pty goes on writing pending input to the number of the file handle after it was closed. That number may by then
+// belong to the terminal of another session or to a file.
+function guardLinuxTerminal(proc) {
+  const dropInput = () => {
+    proc._writeStream.dispose();
+    proc._writeStream._writeQueue.length = 0;
+  };
+  const kill = proc.kill.bind(proc);
+  proc.kill = () => {
+    dropInput();
+    kill();
+  };
+  proc.on('error', (error) => {
+    if (error.code !== 'EAGAIN') dropInput();
+  });
+  proc.on('close', dropInput);
+}
+
+function spawnTerminal(file, args, { cwd, cols, rows, env, log, listTimeoutMs = LIST_TIMEOUT_MS }) {
+  const proc = pty.spawn(file, args, { name: 'xterm-256color', cwd, cols, rows, env });
+  // With a listener besides its own node-pty does not throw. Linux reports the regular end as EIO.
+  proc.on('error', (error) => {
+    if (!['EIO', 'EAGAIN'].includes(error.code)) log(`Fehler am Terminal: ${describeError(error)}`);
+  });
+  if (isWindows) guardWindowsTerminal(proc, { log, listTimeoutMs });
+  else guardLinuxTerminal(proc);
+  return proc;
+}
+
+module.exports = { spawnTerminal };

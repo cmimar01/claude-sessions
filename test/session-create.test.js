@@ -10,9 +10,11 @@ const link = 'https://example.com/issue/ABC-123';
 function openSessions(t, title) {
   const setup = claudeSetup(t, { FAKE_CLAUDE_TITLE: title });
   const store = createStore({ dataDir: setup.dataDir, homeDir: setup.homeDir, onChange: () => {} });
-  const sessions = createSessions({ ...setup, store, status: {}, hooks: {}, emit: () => {} });
+  const lines = [];
+  const log = (line) => lines.push(line);
+  const sessions = createSessions({ ...setup, store, status: {}, hooks: {}, emit: () => {}, log });
   setup.cleanUp(() => sessions.stopAll());
-  return { ...setup, store, sessions };
+  return { ...setup, store, sessions, lines };
 }
 
 test('a session keeps its name and note', (t) => {
@@ -34,13 +36,13 @@ test('no session is created in a missing folder', (t) => {
 });
 
 test('a link names and tags the session, the title of the page replaces that name', async (t) => {
-  const { sessions, store, workDir, log } = openSessions(t, `  Login \n ${'x'.repeat(80)}`);
+  const { sessions, store, workDir, claudeLog } = openSessions(t, `  Login \n ${'x'.repeat(80)}`);
   const session = store.find(sessions.create({ name: link, cwd: workDir }));
   assert.deepEqual([session.name, session.tags, session.link], ['ABC-123', ['ABC'], link]);
   assert.equal(sessions.hasProcesses(), true);
   await until(() => !sessions.hasProcesses() && session.name !== 'ABC-123');
   assert.equal(session.name, `Login ${'x'.repeat(54)}…`);
-  const [{ args, cwd, childSession }] = log('title');
+  const [{ args, cwd, childSession }] = claudeLog('title');
   assert.ok(args[1].endsWith(`Link: ${link}`));
   assert.deepEqual(args.slice(2, 8), ['--model', 'haiku', '--permission-mode', 'plan', '--tools', 'WebFetch']);
   assert.equal(cwd, workDir);
@@ -56,19 +58,19 @@ test('the title does not replace a name given in the meantime', async (t) => {
 });
 
 test('without a title the name from the link stays', async (t) => {
-  const warnings = [];
-  t.mock.method(console, 'warn', (text) => warnings.push(text));
-  const { sessions, store, workDir } = openSessions(t, 'fail');
+  const { sessions, store, workDir, lines } = openSessions(t, 'fail');
   const id = sessions.create({ name: link, cwd: workDir });
-  await until(() => warnings.length);
+  await until(() => lines.length);
   assert.equal(store.find(id).name, 'ABC-123');
-  assert.deepEqual(warnings, [`Titel für ${link} nicht bestimmt: kein Zugriff`]);
+  assert.equal(lines.length, 1);
+  assert.ok(lines[0].startsWith(`Titel für Eintrag ${id} nicht bestimmt: 1`));
+  assert.equal(lines[0].includes(link), false, 'a link can contain a token');
 });
 
 test('stopAll also ends the search for a title', async (t) => {
-  const { sessions, workDir, log, alivePids } = openSessions(t, 'hang');
+  const { sessions, workDir, claudeLog, alivePids } = openSessions(t, 'hang');
   sessions.create({ name: link, cwd: workDir });
-  await until(() => log('title').length);
+  await until(() => claudeLog('title').length);
   assert.equal(alivePids().length, 1);
   await sessions.stopAll();
   assert.deepEqual(alivePids(), []);

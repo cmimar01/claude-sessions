@@ -1,13 +1,8 @@
 const assert = require('node:assert/strict');
-const childProcess = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
-
-// node-pty lists the processes of a console it ends with a helper that writes an error if they are already gone.
-const { fork } = childProcess;
-childProcess.fork = (file, args) => fork(file, args, { stdio: ['ignore', 'ignore', 'ignore', 'ipc'] });
 
 const fakeClaudePath = path.join(__dirname, 'fixtures', 'fake-claude.js');
 
@@ -40,14 +35,14 @@ function claudeSetup(t, env = {}) {
   const logFile = path.join(dir, 'fake-claude.log');
   const cleanups = [];
 
-  function log(type) {
+  function claudeLog(type) {
     if (!fs.existsSync(logFile)) return [];
     const entries = fs.readFileSync(logFile, 'utf8').split('\n').slice(0, -1).map((line) => JSON.parse(line));
     return type ? entries.filter((entry) => entry.type === type) : entries;
   }
 
   function alivePids() {
-    return [...new Set(log().map(({ pid }) => pid))].filter(isAlive);
+    return [...new Set(claudeLog().map(({ pid }) => pid))].filter(isAlive);
   }
 
   t.after(async () => {
@@ -68,7 +63,7 @@ function claudeSetup(t, env = {}) {
     projectsDir: path.join(homeDir, '.claude', 'projects'),
     claude: { file: process.execPath, args: [fakeClaudePath] },
     env: { ...process.env, CLAUDE_CODE_CHILD_SESSION: '1', FAKE_CLAUDE_TITLE: '', FAKE_CLAUDE_LOG: logFile, ...env },
-    log,
+    claudeLog,
     alivePids,
     cleanUp: (cleanup) => cleanups.push(cleanup),
   };

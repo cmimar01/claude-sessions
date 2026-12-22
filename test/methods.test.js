@@ -7,6 +7,31 @@ const { createStatus } = require('../backend/status');
 const { createStore } = require('../backend/store');
 const { claudeSetup } = require('./claude-setup');
 
+// Valid params of every method that has any. Leaving one out or giving it another type has to be refused.
+const validParams = {
+  'set-default-cwd': { cwd: '/work' },
+  'set-bypass-permissions': { enabled: true },
+  'set-soft-terminal': { enabled: true },
+  create: { cwd: '/work' },
+  rename: { id: '', name: 'Eins' },
+  'set-note': { id: '', note: '' },
+  'set-tags': { id: '', text: '' },
+  attach: { id: '', cols: 80, rows: 24 },
+  'mark-waiting': { id: '' },
+  write: { id: '', data: 'x' },
+  'paste-image': { id: '' },
+  resize: { id: '', cols: 80, rows: 24 },
+  view: { id: '', focused: true },
+  stop: { id: '' },
+  restart: { id: '' },
+  remove: { id: '' },
+  'set-archived': { id: '', archived: true },
+  'set-cwd': { id: '', cwd: '/work' },
+  fork: { id: '' },
+  'list-dir': { path: '/work' },
+};
+const withoutParams = ['list', 'permissions', 'shutdown'];
+
 const methodNames = [
   'list', 'permissions', 'set-default-cwd', 'set-bypass-permissions', 'set-soft-terminal', 'create', 'rename',
   'set-note', 'set-tags', 'attach', 'mark-waiting', 'write', 'paste-image', 'resize', 'view', 'stop', 'restart',
@@ -24,7 +49,8 @@ function openMethods(t) {
     { get: (own, name) => own[name] ?? ((params) => (calls.push([name, params]), `result of ${name}`)) },
   );
   const methods = createMethods({ store, status, sessions, shutdown: () => calls.push(['shutdown']) });
-  return { ...setup, store, status, methods, calls };
+  const session = store.create({ name: 'work', cwd: setup.workDir, archived: false });
+  return { ...setup, store, status, methods, calls, session };
 }
 
 test('the methods have the names of the protocol', (t) => {
@@ -54,7 +80,8 @@ test('settings are saved', (t) => {
   methods['set-default-cwd']({ cwd: '/work' });
   methods['set-bypass-permissions']({ enabled: true });
   methods['set-soft-terminal']({ enabled: false });
-  assert.deepEqual(store.state, { defaultCwd: '/work', sessions: [], bypassPermissions: true, softTerminal: false });
+  const { defaultCwd, bypassPermissions, softTerminal } = store.state;
+  assert.deepEqual([defaultCwd, bypassPermissions, softTerminal], ['/work', true, false]);
 });
 
 test('a renamed session is no longer named automatically', (t) => {
@@ -81,20 +108,23 @@ test('tags are split, lose their # and are unique regardless of case', (t) => {
 });
 
 test('mark-waiting ends work and permission, view clears the mark', (t) => {
-  const { methods, status } = openMethods(t);
-  status.setBusy('a', true);
-  status.setPermission('a', 'Bash', 'ls');
-  methods['mark-waiting']({ id: 'a' });
-  assert.deepEqual(status.snapshot(), { busy: [], attention: ['a'], permissions: [] });
-  methods.view({ id: 'a', focused: true });
+  const { methods, status, session } = openMethods(t);
+  const { id } = session;
+  status.setBusy(id, true);
+  status.setPermission(id, 'Bash', 'ls');
+  methods['mark-waiting']({ id });
+  assert.deepEqual(status.snapshot(), { busy: [], attention: [id], permissions: [] });
+  methods.view({ id: null, focused: true });
+  assert.deepEqual(status.snapshot().attention, [id]);
+  methods.view({ id, focused: true });
   assert.deepEqual(status.snapshot().attention, []);
 });
 
 test('session methods pass their params on and return the result', (t) => {
-  const { methods, calls } = openMethods(t);
+  const { methods, calls, session } = openMethods(t);
   const names = { 'set-archived': 'archive', 'set-cwd': 'setCwd' };
   for (const name of ['create', 'attach', 'write', 'resize', 'stop', 'restart', 'remove', 'set-archived', 'set-cwd', 'fork']) {
-    const params = { id: name };
+    const params = { id: session.id, name: 'Eins', cwd: '/work', data: 'x', cols: 80, rows: 24, archived: true };
     const called = names[name] ?? name;
     assert.equal(methods[name](params), `result of ${called}`);
     assert.deepEqual(calls.pop(), [called, params]);
@@ -102,10 +132,10 @@ test('session methods pass their params on and return the result', (t) => {
 });
 
 test('paste-image presses the key with which claude reads the clipboard', (t) => {
-  const { methods, calls } = openMethods(t);
-  methods['paste-image']({ id: 'a' });
+  const { methods, calls, session } = openMethods(t);
+  methods['paste-image']({ id: session.id });
   const data = process.platform === 'win32' ? '\x1bv' : '\x16';
-  assert.deepEqual(calls, [['write', { id: 'a', data }]]);
+  assert.deepEqual(calls, [['write', { id: session.id, data }]]);
 });
 
 test('shutdown ends the backend after the sessions', async (t) => {
@@ -126,7 +156,50 @@ test('list-dir returns the names of the sub-folders, also linked ones', async (t
 test('list-dir returns nothing for what is no readable folder', async (t) => {
   const { methods, workDir } = openMethods(t);
   fs.writeFileSync(path.join(workDir, 'file.txt'), '');
-  for (const unreadable of [path.join(workDir, 'missing'), path.join(workDir, 'file.txt'), '.', '', undefined]) {
+  for (const unreadable of [path.join(workDir, 'missing'), path.join(workDir, 'file.txt'), '.', '']) {
     assert.deepEqual(await methods['list-dir']({ path: unreadable }), []);
   }
+});
+
+test('missing params and params of another type are refused and change nothing', (t) => {
+  const { methods, store, calls, session } = openMethods(t);
+  assert.deepEqual([...Object.keys(validParams), ...withoutParams].sort(), [...methodNames].sort());
+  const before = structuredClone(store.state);
+  for (const [name, params] of Object.entries(validParams)) {
+    const valid = 'id' in params ? { ...params, id: session.id } : params;
+    for (const key of Object.keys(valid)) {
+      for (const wrong of [undefined, 5.5, {}, ['x']]) {
+        assert.throws(() => methods[name]({ ...valid, [key]: wrong }), { code: 'bad-params' }, `${name} ${key} ${wrong}`);
+      }
+    }
+  }
+  assert.deepEqual(store.state, before);
+  assert.deepEqual(calls, []);
+});
+
+test('sizes that no terminal can have are refused', (t) => {
+  const { methods, session } = openMethods(t);
+  for (const name of ['attach', 'resize']) {
+    for (const wrong of [0, -1, 80.5, 32768, NaN, Infinity, '80', null]) {
+      assert.throws(() => methods[name]({ id: session.id, cols: wrong, rows: 24 }), { code: 'bad-params' });
+      assert.throws(() => methods[name]({ id: session.id, cols: 80, rows: wrong }), { code: 'bad-params' });
+    }
+    methods[name]({ id: session.id, cols: 1, rows: 32767 });
+  }
+});
+
+test('create takes name and note only as text, but both may be missing', (t) => {
+  const { methods } = openMethods(t);
+  for (const key of ['name', 'note']) {
+    assert.throws(() => methods.create({ cwd: '/work', [key]: 5 }), { code: 'bad-params' });
+  }
+  assert.equal(methods.create({ cwd: '/work' }), 'result of create');
+});
+
+test('every method that takes a session refuses an unknown one', (t) => {
+  const { methods, calls } = openMethods(t);
+  for (const [name, params] of Object.entries(validParams).filter(([, { id }]) => id !== undefined)) {
+    assert.throws(() => methods[name]({ ...params, id: 'gone' }), { code: 'unknown-session' }, name);
+  }
+  assert.deepEqual(calls, []);
 });

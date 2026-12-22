@@ -19,7 +19,7 @@ async function isFolder(file) {
 }
 
 async function folderNames(dir) {
-  if (typeof dir !== 'string' || !path.isAbsolute(dir)) return [];
+  if (!path.isAbsolute(dir)) return [];
   let entries;
   try {
     entries = await fs.promises.readdir(dir, { withFileTypes: true });
@@ -35,38 +35,73 @@ async function folderNames(dir) {
     .sort();
 }
 
+const isText = (value) => typeof value === 'string';
+const isOptionalText = (value) => value === undefined || isText(value);
+const isFlag = (value) => typeof value === 'boolean';
+// What a pseudo console can take.
+const isLength = (value) => Number.isInteger(value) && value >= 1 && value <= 32767;
+const isIdOrNull = (value) => value === null || isText(value);
+
+const session = { id: isText };
+const size = { cols: isLength, rows: isLength };
+
+function checkParams(name, checks, params) {
+  const wrong = Object.keys(checks).find((key) => !checks[key](params[key]));
+  if (wrong) throw Object.assign(new Error(`Ungültiger Parameter für ${name}: ${wrong}`), { code: 'bad-params' });
+}
+
 function createMethods({ store, status, sessions, shutdown }) {
-  return {
-    list: () => ({ store: store.state, running: sessions.runningIds(), ...status.snapshot(), warning: store.warning }),
-    permissions: () => status.snapshot().permissions,
-    'set-default-cwd': ({ cwd }) => store.setOptions({ defaultCwd: cwd }),
-    'set-bypass-permissions': ({ enabled }) => store.setOptions({ bypassPermissions: enabled }),
-    'set-soft-terminal': ({ enabled }) => store.setOptions({ softTerminal: enabled }),
-    create: (params) => sessions.create(params),
-    rename: ({ id, name }) => store.update(id, { name, autoNamed: false }),
-    'set-note': ({ id, note }) => store.update(id, { note: note || undefined }),
-    'set-tags': ({ id, text }) => store.update(id, { tags: parseTags(text) }),
-    attach: (params) => sessions.attach(params),
-    'mark-waiting': ({ id }) => {
-      status.setBusy(id, false);
-      status.clearPermission(id);
-    },
-    write: (params) => sessions.write(params),
-    'paste-image': ({ id }) => sessions.write({ id, data: imagePasteKey }),
-    resize: (params) => sessions.resize(params),
-    view: (params) => status.setView(params),
-    stop: (params) => sessions.stop(params),
-    restart: (params) => sessions.restart(params),
-    remove: (params) => sessions.remove(params),
-    'set-archived': (params) => sessions.archive(params),
-    'set-cwd': (params) => sessions.setCwd(params),
-    fork: (params) => sessions.fork(params),
-    'list-dir': (params) => folderNames(params.path),
-    shutdown: async () => {
-      await sessions.stopAll();
-      shutdown();
-    },
+  // For each method the checks of its params and what it does. An `id` always has to be that of an existing session.
+  const definitions = {
+    list: [
+      {},
+      () => ({ store: store.state, running: sessions.runningIds(), ...status.snapshot(), warning: store.warning }),
+    ],
+    permissions: [{}, () => status.snapshot().permissions],
+    'set-default-cwd': [{ cwd: isText }, ({ cwd }) => store.setOptions({ defaultCwd: cwd })],
+    'set-bypass-permissions': [{ enabled: isFlag }, ({ enabled }) => store.setOptions({ bypassPermissions: enabled })],
+    'set-soft-terminal': [{ enabled: isFlag }, ({ enabled }) => store.setOptions({ softTerminal: enabled })],
+    create: [{ cwd: isText, name: isOptionalText, note: isOptionalText }, sessions.create],
+    rename: [{ ...session, name: isText }, ({ id, name }) => store.update(id, { name, autoNamed: false })],
+    'set-note': [{ ...session, note: isText }, ({ id, note }) => store.update(id, { note: note || undefined })],
+    'set-tags': [{ ...session, text: isText }, ({ id, text }) => store.update(id, { tags: parseTags(text) })],
+    attach: [{ ...session, ...size }, sessions.attach],
+    'mark-waiting': [
+      session,
+      ({ id }) => {
+        status.setBusy(id, false);
+        status.clearPermission(id);
+      },
+    ],
+    write: [{ ...session, data: isText }, sessions.write],
+    'paste-image': [session, ({ id }) => sessions.write({ id, data: imagePasteKey })],
+    resize: [{ ...session, ...size }, sessions.resize],
+    view: [{ id: isIdOrNull, focused: isFlag }, status.setView],
+    stop: [session, sessions.stop],
+    restart: [session, sessions.restart],
+    remove: [session, sessions.remove],
+    'set-archived': [{ ...session, archived: isFlag }, sessions.archive],
+    'set-cwd': [{ ...session, cwd: isText }, sessions.setCwd],
+    fork: [session, sessions.fork],
+    'list-dir': [{ path: isText }, (params) => folderNames(params.path)],
+    shutdown: [
+      {},
+      async () => {
+        await sessions.stopAll();
+        shutdown();
+      },
+    ],
   };
+
+  const checked = ([name, [checks, run]]) => [
+    name,
+    (params = {}) => {
+      checkParams(name, checks, params);
+      if (checks.id && params.id !== null) store.get(params.id);
+      return run(params);
+    },
+  ];
+  return Object.fromEntries(Object.entries(definitions).map(checked));
 }
 
 module.exports = { createMethods };

@@ -20,10 +20,8 @@ function recorder() {
   return { children, spawn: fakeSpawn };
 }
 
-function recordWarnings(t) {
-  const warnings = [];
-  t.mock.method(console, 'warn', (text) => warnings.push(text));
-  return warnings;
+function errorWithCode(code) {
+  return Object.assign(new Error('mit geheimem Text'), { code, stack: undefined });
 }
 
 test('on Windows the toast gets its texts by environment variables only', () => {
@@ -52,26 +50,28 @@ test('a very long text is cut, it would not fit into an environment variable', (
   assert.equal(children[0].options.env.CLAUDE_SESSIONS_TOAST_BODY, `${'a'.repeat(300)}…`);
 });
 
-test('a toast that fails is only logged', (t) => {
-  const warnings = recordWarnings(t);
+test('a toast that fails is only logged, without its text', () => {
+  const lines = [];
+  const log = (line) => lines.push(line);
   const { children, spawn } = recorder();
-  const notify = createNotify({ platform: 'win32', spawn });
+  const notify = createNotify({ platform: 'win32', spawn, log });
   notify({ title: 'a', body: 'b' });
-  children[0].emit('error', new Error('ENOENT'));
+  children[0].emit('error', errorWithCode('ENOENT'));
   notify({ title: 'a', body: 'b' });
   children[1].emit('exit', 1);
   notify({ title: 'a', body: 'b' });
   children[2].emit('exit', 0);
   createNotify({
     platform: 'win32',
+    log,
     spawn: () => {
-      throw new Error('ungültig');
+      throw errorWithCode('ERR_INVALID_ARG_VALUE');
     },
   })({ title: 'a', body: 'b' });
-  assert.deepEqual(warnings, [
+  assert.deepEqual(lines, [
     'Benachrichtigung fehlgeschlagen: ENOENT',
     'Benachrichtigung fehlgeschlagen: Exit-Code 1',
-    'Benachrichtigung fehlgeschlagen: ungültig',
+    'Benachrichtigung fehlgeschlagen: ERR_INVALID_ARG_VALUE',
   ]);
 });
 
@@ -106,20 +106,21 @@ test('on Linux systemd-inhibit runs only while there is work', () => {
   assert.equal(children.length, 2);
 });
 
-test('a helper that is missing or ends is logged and replaced with the next work', (t) => {
-  const warnings = recordWarnings(t);
+test('a helper that is missing or ends is logged and replaced with the next work', () => {
+  const lines = [];
+  const log = (line) => lines.push(line);
   for (const platform of ['win32', 'linux']) {
     const { children, spawn } = recorder();
-    const standby = createStandby({ platform, spawn });
+    const standby = createStandby({ platform, spawn, log });
     standby.setActive(true);
-    children[0].emit('error', new Error('ENOENT'));
+    children[0].emit('error', errorWithCode('ENOENT'));
     children[0].stdin.emit('error', new Error('EPIPE'));
     standby.setActive(true);
     children[1].emit('exit', 1);
     standby.setActive(true);
     assert.equal(children.length, 3);
   }
-  assert.deepEqual(warnings.slice(0, 2), [
+  assert.deepEqual(lines.slice(0, 2), [
     'Standby lässt sich nicht verhindern: ENOENT',
     'Standby lässt sich nicht verhindern: Exit-Code 1',
   ]);

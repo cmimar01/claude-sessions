@@ -3,10 +3,11 @@ const fs = require('fs');
 const path = require('path');
 const { setTimeout: delay } = require('timers/promises');
 const { promisify } = require('util');
-const pty = require('node-pty');
 const { isDirectory } = require('./files');
 const { setupShell } = require('./launch-plan');
 const { isWebUrl, linkLabels } = require('./link');
+const { describeError } = require('./log');
+const { spawnTerminal } = require('./terminal');
 const { truncate } = require('./text');
 
 const execFileAsync = promisify(execFile);
@@ -16,7 +17,6 @@ const linkTitleSchema = JSON.stringify({ type: 'object', properties: { title: { 
 const DEFAULT_SIZE = { cols: 80, rows: 24 };
 const END_TIMEOUT_MS = 3000;
 const KILL_TIMEOUT_MS = 1000;
-const isWindows = process.platform === 'win32';
 
 function sessionEnv(env) {
   const { CLAUDE_CODE_CHILD_SESSION, ...rest } = env;
@@ -36,7 +36,7 @@ function claudeArgs(session, { hasTranscript, bypassPermissions, settings }) {
 }
 
 function resumeCommand(session) {
-  const separator = isWindows ? ';' : ' &&';
+  const separator = process.platform === 'win32' ? ';' : ' &&';
   const extraArgs = (session.extraArgs ?? []).map((arg) => (/[\s"]/.test(arg) ? ` "${arg}"` : ` ${arg}`)).join('');
   return `cd "${session.cwd}"${separator} claude --resume ${session.claudeSessionId}${extraArgs}`;
 }
@@ -72,10 +72,6 @@ function linkTitleArgs(link) {
   ];
 }
 
-function checkSize({ cols, rows }) {
-  if (!(cols > 0 && rows > 0)) throw new Error(`Ungültige Terminalgrösse: ${cols} x ${rows}`);
-}
-
 function killByPid(pid) {
   try {
     process.kill(pid, 'SIGKILL');
@@ -84,7 +80,7 @@ function killByPid(pid) {
   }
 }
 
-function createSessions({ store, status, hooks, emit, claude, env, projectsDir }) {
+function createSessions({ store, status, hooks, emit, claude, env, projectsDir, log }) {
   const ptys = new Map();
   const sizes = new Map();
   let lastSize = DEFAULT_SIZE;
@@ -114,7 +110,7 @@ function createSessions({ store, status, hooks, emit, claude, env, projectsDir }
 
   function spawnTracked(id, file, args, cwd, onExit) {
     const size = sizes.get(id) ?? lastSize;
-    const proc = pty.spawn(file, args, { name: 'xterm-256color', cwd, ...size, env: sessionEnv(env) });
+    const proc = spawnTerminal(file, args, { cwd, ...size, env: sessionEnv(env), log });
     const isCurrentProcess = () => ptys.get(id) === proc;
     // After a restart the rest of the old output must not get between the new one.
     proc.onData((data) => {
@@ -123,8 +119,6 @@ function createSessions({ store, status, hooks, emit, claude, env, projectsDir }
     proc.onExit((event) => {
       if (!isCurrentProcess()) return;
       ptys.delete(id);
-      // Without this node-pty keeps a thread and a conhost.exe for every process that ended by itself.
-      if (isWindows) proc.kill();
       onExit(event);
     });
     track(proc, new Promise((resolve) => proc.onExit(resolve)));
@@ -186,7 +180,6 @@ function createSessions({ store, status, hooks, emit, claude, env, projectsDir }
 
   function attach({ id, cols, rows }) {
     if (ptys.has(id)) return;
-    checkSize({ cols, rows });
     rememberSize(id, { cols, rows });
     start(id);
   }
@@ -196,7 +189,6 @@ function createSessions({ store, status, hooks, emit, claude, env, projectsDir }
   }
 
   function resize({ id, cols, rows }) {
-    checkSize({ cols, rows });
     rememberSize(id, { cols, rows });
     try {
       ptys.get(id)?.resize(cols, rows);
@@ -265,7 +257,7 @@ function createSessions({ store, status, hooks, emit, claude, env, projectsDir }
       const keepsProvisionalName = store.find(session.id) === session && session.name === provisionalName;
       if (title && keepsProvisionalName) store.update(session.id, { name: truncate(title, linkTitleLength) });
     } catch (error) {
-      if (!isEnding) console.warn(`Titel für ${session.link} nicht bestimmt: ${(error.stderr || error.message).trim()}`);
+      if (!isEnding) log(`Titel für Eintrag ${session.id} nicht bestimmt: ${describeError(error)}`);
     }
   }
 

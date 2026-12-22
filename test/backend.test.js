@@ -40,11 +40,11 @@ async function openBackend(t, options) {
     const id = await ui.call('create', { name: 'Eins', cwd: setup.workDir });
     setup.cleanUp(() => backend.sessions.stopAll());
     await ui.call('attach', { id, cols: 100, rows: 30 });
-    await until(() => setup.log('start').length);
+    await until(() => setup.claudeLog('start').length);
     const hook = async (event) => {
-      const before = setup.log('hook').length;
+      const before = setup.claudeLog('hook').length;
       backend.sessions.write({ id, data: `hook ${JSON.stringify(event)}\r` });
-      await until(() => setup.log('hook').length > before);
+      await until(() => setup.claudeLog('hook').length > before);
     };
     return { id, hook };
   }
@@ -109,12 +109,55 @@ test('another UI starts without a session in view', async (t) => {
 });
 
 test('claude gets the link of the session as the answer to its hook', async (t) => {
-  const { backend, openUi, openSession, log } = await openBackend(t);
+  const { backend, openUi, openSession, claudeLog } = await openBackend(t);
   const { id, hook } = await openSession(await openUi());
   backend.store.update(id, { link: 'https://example.com/ABC-1' });
   await hook({ hook_event_name: 'SessionStart', session_id: 'neu' });
-  assert.match(log('hook')[0].answer, /Diese Session gehört zu https:\/\/example\.com\/ABC-1/);
+  assert.match(claudeLog('hook')[0].answer, /Diese Session gehört zu https:\/\/example\.com\/ABC-1/);
   assert.equal(backend.store.find(id).claudeSessionId, 'neu');
+});
+
+test('wrong params right after attach are refused and end nothing', async (t) => {
+  const { openUi, workDir, claudeLog, cleanUp, backend } = await openBackend(t);
+  const ui = await openUi();
+  const id = await ui.call('create', { name: 'Eins', cwd: workDir });
+  cleanUp(() => backend.sessions.stopAll());
+  const answers = await Promise.allSettled([
+    ui.call('attach', { id, cols: 100, rows: 30 }),
+    ui.call('write', { id }),
+    ui.call('resize', { id, cols: '80', rows: '24' }),
+    ui.call('write', { id, data: 'noch da\r' }),
+  ]);
+  assert.deepEqual(answers.map(({ reason }) => reason?.code), [undefined, 'bad-params', 'bad-params', undefined]);
+  await until(() => claudeLog('input').some(({ line }) => line === 'noch da'));
+  await ui.call('restart', { id });
+  const [, second] = await until(() => claudeLog('start').length === 2 && claudeLog('start'));
+  assert.deepEqual([second.cols, second.rows], [100, 30], 'the refused size is not kept');
+});
+
+test('work reported late by the old process ends with the start of the new one', async (t) => {
+  const { openUi, openSession, claudeLog } = await openBackend(t);
+  const ui = await openUi();
+  const { id, hook } = await openSession(ui);
+  await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'Hallo' });
+  await ui.call('restart', { id });
+  assert.deepEqual((await ui.call('list')).busy, []);
+  await until(() => claudeLog('start').length === 2);
+  // Both processes report to the same address, so the new one can play the old one here.
+  await hook({ hook_event_name: 'PostToolUse' });
+  await hook({ hook_event_name: 'PermissionRequest', tool_name: 'Bash' });
+  await hook({ hook_event_name: 'SessionStart' });
+  const { busy, permissions, running } = await ui.call('list');
+  assert.deepEqual([busy, permissions, running], [[], [], [id]]);
+});
+
+test('failures end up in backend.log, without what was in the hook', async (t) => {
+  const { openUi, openSession, dataDir } = await openBackend(t);
+  const { hook } = await openSession(await openUi());
+  await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'Hallo' });
+  await hook({ hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: null });
+  const log = fs.readFileSync(path.join(dataDir, 'backend.log'), 'utf8');
+  assert.match(log, /^\S+Z Hook für Eintrag \S+ fehlgeschlagen: TypeError at .+\n$/);
 });
 
 test('the backend lives without a UI as long as a session runs', async (t) => {

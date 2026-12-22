@@ -129,12 +129,13 @@ test('an unknown event does nothing', () => {
 });
 
 async function startHooks(t, onEvent) {
-  const hooks = createHooks({ onEvent });
+  const lines = [];
+  const hooks = createHooks({ onEvent, log: (line) => lines.push(line) });
   await hooks.start();
   t.after(() => hooks.stop());
   const forwarder = JSON.parse(hooks.settingsFor('a')).hooks.Stop[0].hooks[0];
   const post = async (body, url = forwarder.args.at(-1)) => (await fetch(url, { method: 'POST', body })).text();
-  return { hooks, post, url: forwarder.args.at(-1) };
+  return { hooks, post, lines, url: forwarder.args.at(-1) };
 }
 
 test('the settings forward every hook with curl to the address of the session', async (t) => {
@@ -172,17 +173,15 @@ test('without the token in the address nothing is handled', async (t) => {
 });
 
 test('events that cannot be read or handled are logged and the next one still works', async (t) => {
-  const warnings = [];
-  t.mock.method(console, 'warn', (text) => warnings.push(text));
-  const { post } = await startHooks(t, (_id, { fail }) => {
-    if (fail) throw new Error('Platte voll');
+  const { post, lines } = await startHooks(t, (_id, { fail }) => {
+    if (fail) throw Object.assign(new Error('geheim'), { code: 'ENOSPC' });
     return 'ok';
   });
   for (const body of ['{"a":', 'null', '5']) assert.equal(await post(body), '');
   assert.equal(await post('{"fail":true}'), '');
   assert.equal(await post('{}'), 'ok');
-  assert.deepEqual(warnings, [
-    ...Array(3).fill('Hook mit ungültigem JSON für Eintrag a ignoriert'),
-    'Hook für Eintrag a fehlgeschlagen: Platte voll',
-  ]);
+  assert.deepEqual(lines.slice(0, 3), Array(3).fill('Hook mit ungültigem JSON für Eintrag a ignoriert'));
+  assert.equal(lines.length, 4);
+  assert.match(lines[3], /^Hook für Eintrag a fehlgeschlagen: ENOSPC at /);
+  assert.doesNotMatch(lines[3], /geheim/);
 });

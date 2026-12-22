@@ -1,3 +1,4 @@
+const { describeError } = require('./log');
 const {
   PROTOCOL_VERSION,
   UNPROVEN_MAX_LINE_BYTES,
@@ -23,6 +24,7 @@ function createServer({
   version,
   methods,
   onConnectionChange = () => {},
+  log = () => {},
   helloTimeoutMs = HELLO_TIMEOUT_MS,
   maxWaitingBytes = MAX_WAITING_BYTES,
 }) {
@@ -105,7 +107,8 @@ function createServer({
   async function handleSafely(connection, message) {
     try {
       await handleMessage(connection, message);
-    } catch {
+    } catch (error) {
+      log(`Verbindung nach einem Fehler getrennt: ${describeError(error)}`);
       connection.stream.destroy();
     }
   }
