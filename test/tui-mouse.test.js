@@ -330,6 +330,23 @@ test('a copy of claude gets to the clipboard, clean and only from the visible se
   assert.equal(pane.copied.length, 2);
 });
 
+test('a copy of the selected session does not count while only the list is there', async (t) => {
+  const pane = await openPane(t, osc52('eins'), { cols: 90 });
+  assert.deepEqual(pane.copied, ['eins']);
+  pane.key('f2', '\x1bOQ');
+  await pane.print(osc52('zwei'));
+  assert.deepEqual(pane.copied, ['eins']);
+});
+
+test('dragging from the frame of the pane selects nothing', async (t) => {
+  const pane = await openPane(t, 'eins\r\nzwei');
+  const { cols, rows } = pane.place();
+  for (const from of [[-1, 0], [2, -1], [cols, 0], [2, rows]]) {
+    pane.select(from, [3, 1]);
+    assert.deepEqual([pane.selected(), pane.copied], [[], []], String(from));
+  }
+});
+
 test('a copied claude line can be started as a session', async (t) => {
   const plan = { detail: 'claude -n Neu', claudeLine: 'claude -n Neu', setup: [], cwd: 'C:\\src' };
   const asked = [];

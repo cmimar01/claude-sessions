@@ -69,6 +69,30 @@ describe('claude in the terminal UI', { concurrency: true }, () => {
     assert.equal(claude.received().slice(before), '@#{}^äöü\x03\x1b[A\x1b[15~\n\r\x7fende');
   });
 
+  test('the mouse gets to claude through all terminals, and copies get out of it', async (t) => {
+    const claude = await openClaude(t);
+    const { proc, screen, output } = claude;
+    const copies = () => [...output().matchAll(/\x1b\]52;c;([^\x07\x1b]*)/g)].map(([, text]) => Buffer.from(text, 'base64').toString());
+    // The first cell of claude is the one in column 38 and row 2.
+    const row = screen().split('\n').findIndex((line) => line.includes('fake claude bereit')) + 1;
+    proc.write(`\x1b[<0;38;${row}M\x1b[<32;45;${row}M\x1b[<32;48;${row}M\x1b[<0;48;${row}m`);
+    await until(() => copies().length === 1);
+    assert.deepEqual(copies(), ['fake claude']);
+    await until(() => screen().includes('Markierung kopiert'));
+
+    const text = Buffer.from('von claude').toString('base64');
+    proc.write(`print ${JSON.stringify(`\x1b]52;c;?\x07\x1b]52;c;${text}\x1b\\\x1b[?1003h\x1b[?1006h`)}\r`);
+    await until(() => copies().length === 2);
+    assert.equal(copies()[1], 'von claude');
+    await until(() => output().includes('\x1b[?1003h'));
+    proc.write('keys\r');
+    await until(() => claude.claudeLog('input').length === 2);
+    proc.write('\x1b[<35;40;5M\x1b[<0;38;2M\x1b[<32;39;3M\x1b[<32;5;3M\x1b[<0;5;60m\x1b[<0;5;8M\x1b[<0;60;8m\x1b[<64;40;5Mende');
+    await until(() => claude.received().endsWith('ende'));
+    const expected = '\x1b[<35;3;4M\x1b[<0;1;1M\x1b[<32;2;2M\x1b[<32;1;2M\x1b[<0;1;27m\x1b[<64;3;4M';
+    assert.ok(claude.received().replaceAll('\x1b[I', '').replaceAll('\x1b[O', '').startsWith(expected), JSON.stringify(claude.received()));
+  });
+
   test('taking over from the window in the middle of an answer loses nothing', async (t) => {
     const shell = await openShell(t);
     const gui = await connect({ kind: 'gui', dataDir: shell.dataDir });
