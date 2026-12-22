@@ -140,6 +140,14 @@ test('O sends only the field that has changed', async () => {
   assert.deepEqual(ui.changes(), [['set-note', { id: 'a', note: 'Hausboot' }]]);
 });
 
+test('another tag can be typed right after those that are there', async () => {
+  const [first, ...others] = sessions;
+  const ui = setupDialogs({ state: { store: { sessions: [{ ...first, tags: ['eins', 'zwei'] }, ...others] } } });
+  ui.press("'o", 'tab', "'#drei", 'enter');
+  await ui.settled();
+  assert.deepEqual(ui.changes(), [['set-tags', { id: 'a', text: '#eins #zwei #drei' }]]);
+});
+
 test('a paste goes into the field as one line and presses nothing', async () => {
   const ui = setupDialogs();
   ui.press("'u");

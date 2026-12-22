@@ -5,7 +5,8 @@ const { createForm, createMenu } = require('./dialogs');
 const { withoutEnd } = require('./path-completion');
 
 const folderFrom = (value) => withoutEnd(value.trim());
-const tagsText = ({ tags }) => (tags ?? []).map((tag) => `#${tag}`).join(' ');
+// With a space at the end, so that the next tag does not become a part of the last one.
+const tagsText = ({ tags }) => (tags ?? []).map((tag) => `#${tag} `).join('');
 
 // The dialogs behind the letters and what they ask of the backend. From the controller:
 // - `open(dialog, options)`, `close(dialog)`, `isOpen(dialog)`, see there, and `ask(question, options)`, which resolves
