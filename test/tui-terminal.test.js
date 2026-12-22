@@ -358,8 +358,8 @@ test('the keys work on the sessions of a real backend', async (t) => {
   await sees('Filter löschen');
   shell.proc.write('a');
   await sees('- Archiv (1)');
-  // Sooner it would count as a held key.
-  await delay(400);
+  // Sooner it would count as a held key: up to 600 ms where the terminal does not tell a repeat.
+  await delay(700);
   shell.proc.write('a');
   await lacks('Archiv (1)');
   shell.proc.write('\x1b');
