@@ -31,10 +31,10 @@ Prüft das in `docs/index.md` beschriebene Verhalten von Hand, zuerst gegen die 
 
 | Nr. | Prüfung | GUI | TUI |
 |---|---|---|---|
-| 16 | Zahnrad unten rechts in der Seitenleiste klicken: Die Einstellungen klappen auf, ein zweiter Klick schliesst sie. | | |
+| 16 | Zahnrad unten rechts in der Seitenleiste klicken: Die Einstellungen klappen auf, ein zweiter Klick schliesst sie. TUI: E öffnet die Einstellungen, Esc schliesst sie. | | |
 | 17 | Alle Einstellungen ändern und die App neu starten: Alle Werte sind erhalten. | | |
 | 18 | «Standardpfad» setzen und «Neue Session» öffnen: Der Pfad ist als Arbeitsverzeichnis vorgegeben. | | |
-| 19 | «Augenschonendes Terminal» aktivieren: Alle Sessions zeigen sofort hellgraue Schrift auf dunkelgrauem Grund; von Claude Code selbst gesetzte Farben bleiben. | | |
+| 19 | «Augenschonendes Terminal» aktivieren: Alle Sessions zeigen sofort hellgraue Schrift auf dunkelgrauem Grund; von Claude Code selbst gesetzte Farben bleiben. Nur GUI; in der TUI bestimmt das Terminal die Farben. | | |
 | 20 | «Augenschonendes Terminal» aktivieren: Das Terminal hat mehr Zeilenabstand. Nur GUI; den Zeilenabstand gibt es in der TUI nicht. | | |
 | 21 | «Berechtigungen überspringen» aktivieren: Neu gestartete Sessions laufen mit `--dangerously-skip-permissions`, laufende erst nach ihrem nächsten Start. | | |
 
@@ -42,52 +42,65 @@ Prüft das in `docs/index.md` beschriebene Verhalten von Hand, zuerst gegen die 
 
 | Nr. | Prüfung | GUI | TUI |
 |---|---|---|---|
-| 22 | Eine beendete Session in der Liste anklicken: Der Prozess startet mit `--resume` und zeigt die bisherige Unterhaltung. | | |
+| 22 | Eine beendete Session in der Liste anklicken: Der Prozess startet mit `--resume` und zeigt die bisherige Unterhaltung. TUI: Ein Klick wählt nur aus, Doppelklick oder Enter öffnet. | | |
 | 23 | Im Terminal einer beendeten Session Enter drücken: Sie startet neu. | | |
 | 24 | Text ins Filterfeld tippen: Aktive und archivierte Sessions zeigen nur Einträge, deren Name, Notiz, Arbeitsverzeichnis oder Tags jedes Wort enthalten; das Archiv klappt auf. | | |
 | 25 | Mit `#ref` filtern: Nur Tags werden nach Wortanfang durchsucht, `#refinement` wird gefunden. | | |
-| 26 | Beim Anlegen im Feld «Notiz» oder per «Notiz bearbeiten…» eine Notiz speichern (Enter): Sie steht unter dem Namen auf eine Zeile gekürzt, ganz im Tooltip, und der Filter findet sie. Claude kennt sie nicht. | | |
-| 27 | Notiz bearbeiten und leer speichern: Die Notiz ist entfernt. | | |
-| 28 | Per «Tags bearbeiten…» `#refinement bdd` eingeben und Enter drücken: Beide Tags stehen unter dem Namen. | | |
+| 26 | Beim Anlegen im Feld «Notiz» oder per «Notiz bearbeiten…» eine Notiz speichern (Enter): Sie steht unter dem Namen auf eine Zeile gekürzt, ganz im Tooltip, und der Filter findet sie. Claude kennt sie nicht. TUI: O statt «Notiz bearbeiten…», ohne Tooltip. | | |
+| 27 | Notiz bearbeiten und leer speichern: Die Notiz ist entfernt. TUI: O. | | |
+| 28 | Per «Tags bearbeiten…» `#refinement bdd` eingeben und Enter drücken: Beide Tags stehen unter dem Namen. TUI: O, Feld «Tags». | | |
 | 29 | Auf einen Tag in der Liste klicken: Die Liste wird danach gefiltert. | | |
 
 ## Terminal: Text, Dateien, Links
 
 | Nr. | Prüfung | GUI | TUI |
 |---|---|---|---|
-| 30 | Doppelklick auf einen Dateipfad mit Leerzeichen oder eine `http(s)`-Adresse: Er wird ganz markiert und in die Zwischenablage kopiert; bei mehreren möglichen Enden gewinnt der längste existierende Pfad. | | |
+| 30 | Doppelklick auf einen Dateipfad mit Leerzeichen oder eine `http(s)`-Adresse: Er wird ganz markiert und in die Zwischenablage kopiert; bei mehreren möglichen Enden gewinnt der längste existierende Pfad. TUI: Die Fusszeile zeigt, was kopiert ist; ein anderes Wort wird auch markiert und kopiert. | | |
 | 31 | Doppelklick auf einen von Claude Code umbrochenen Pfad: Markiert wird der Teil in der angeklickten Zeile, kopiert der ganze Pfad. | | |
-| 32 | Strg+Klick auf einen Dateipfad, etwa `main.js:42`: Der Explorer zeigt die Datei markiert, Ordner werden direkt geöffnet. | | |
+| 32 | Strg+Klick auf einen Dateipfad, etwa `main.js:42`: Der Explorer zeigt die Datei markiert, Ordner werden direkt geöffnet. TUI: Die Fusszeile nennt die Datei; Linux öffnet den Ordner, ohne die Datei zu markieren. | | |
 | 33 | Strg+Klick auf einen relativen Pfad (auch mit Leerzeichen oder umbrochen) und auf einen mit `%APPDATA%`: Er wird ab dem Arbeitsverzeichnis der Session bzw. mit aufgelöster Variable geöffnet. | | |
 | 34 | Strg+Klick auf einen Pfad, den es nicht gibt: Ein Signalton ertönt. | | |
-| 35 | Strg+V oder Rechtsklick ohne Markierung mit Text in der Zwischenablage: Der Text wird in den Prompt eingefügt. | | |
-| 36 | Strg+V mit einem Bild in der Zwischenablage: Claude Code übernimmt das Bild. | | |
+| 35 | Strg+V oder Rechtsklick ohne Markierung mit Text in der Zwischenablage: Der Text wird in den Prompt eingefügt. TUI: Der Rechtsklick fügt nicht ein, sondern verweist auf Strg+V. Hat Claude Code die Maus, geht er an Claude Code. | | |
+| 36 | Strg+V mit einem Bild in der Zwischenablage: Claude Code übernimmt das Bild. TUI: Alt+V, oder Strg+V, wenn das Terminal dabei nichts einfügt. | | |
 | 37 | Strg+Klick auf `[Image #N]`: Das Bild öffnet im Standard-Bildbetrachter und liegt im Temp-Ordner unter `claude-sessions`; bei mehrfach vergebener Nummer das jüngste. | | |
 | 38 | Strg+Klick auf `[Image #N]` ohne passendes Bild im Transcript: Ein Signalton ertönt. | | |
 | 39 | Ein mehr als einen Tag altes Bild im Temp-Ordner `claude-sessions` ablegen und die App starten: Es ist gelöscht. | | |
-| 40 | Text markieren und rechtsklicken: Er liegt in der Zwischenablage. | | |
-| 41 | Bei von Claude Code übernommener Maus Text markieren und loslassen: Er liegt in der Zwischenablage (OSC 52). | | |
-| 42 | Strg+Klick auf einen `http`/`https`-Link oder eine URL im Text: Er öffnet im Browser, auch bei übernommener Maus; andere Protokolle öffnen nicht. | | |
+| 40 | Text markieren und rechtsklicken: Er liegt in der Zwischenablage. TUI: Schon das Loslassen kopiert, der Rechtsklick kopiert nochmals. | | |
+| 41 | Bei von Claude Code übernommener Maus Text markieren und loslassen: Er liegt in der Zwischenablage (OSC 52). TUI: Nur die sichtbare Session kann kopieren, die Fusszeile meldet «Von Claude kopiert». | | |
+| 42 | Strg+Klick auf einen `http`/`https`-Link oder eine URL im Text: Er öffnet im Browser, auch bei übernommener Maus; andere Protokolle öffnen nicht. TUI: Auch bei übernommener Maus öffnet ihn die TUI, genau einmal. | | |
 | 43 | Strg+Enter und Shift+Enter im Prompt: Es entsteht eine neue Zeile, der Prompt wird nicht abgeschickt. | | |
 | 44 | Strg+F: Die Suche im Transcript-Modus von Claude Code öffnet, auch bei einer neu gestarteten Session (Sessions starten immer im Fullscreen-Modus); `n`/`N` springt zwischen Treffern, Esc oder `q` schliesst. | | |
-| 45 | Alt+Pfeil hoch und runter: Frühere Prompts nur dieser Session erscheinen im Eingabefeld. | | |
+| 45 | Alt+Pfeil hoch und runter: Frühere Prompts nur dieser Session erscheinen im Eingabefeld. TUI: Strg+Pfeil geht auch, falls das Terminal Alt+Pfeil selbst braucht. | | |
 | 46 | Während Claude arbeitet Esc bzw. Strg+C drücken: Der Status «arbeitet» wird zurückgesetzt. | | |
 
 ## Befehle als Session starten
 
 | Nr. | Prüfung | GUI | TUI |
 |---|---|---|---|
-| 47 | Befehle bis und mit der `claude`-Zeile markieren: Oben rechts erscheint «Als Session starten», auch wenn Claude Code die Maus übernommen hat (dann nach dem Kopieren). | | |
+| 47 | Befehle bis und mit der `claude`-Zeile markieren: Oben rechts erscheint «Als Session starten», auch wenn Claude Code die Maus übernommen hat (dann nach dem Kopieren). TUI: Es erscheint in der Fusszeile, F5 oder ein Klick darauf startet. | | |
 | 48 | «Als Session starten» mit Prosa zwischen den Befehlen: Vor dem Start werden zur Bestätigung nur Zeilen gezeigt, deren erstes Wort ein ausführbarer Befehl ist. | | |
 | 49 | Mit Vorbereitungsbefehlen und `cd` starten: Die Befehle laufen einmalig im Arbeitsverzeichnis der aktuellen Session (Windows: PowerShell), die neue Session nutzt das Verzeichnis aus `cd`. | | |
 | 50 | Einen fehlschlagenden Vorbereitungsbefehl einbauen: Claude startet nicht. | | |
 | 51 | Mit `claude -n "Name" --plugin-dir <Pfad>` starten: Die Session heisst «Name»; `--plugin-dir` gilt auch bei Neustart, Fork und im Resume-Befehl. | | |
 
+## Maus der TUI
+
+Zuerst mit `npm run tui:demo`: «Doku überarbeiten» gibt Claude die Maus, «Terraform Staging» nicht. Danach mit echten Sessions.
+
+| Nr. | Prüfung | GUI | TUI |
+|---|---|---|---|
+| T1 | Auf eine Session, ein Tag, das Filterfeld, das Archiv, eine Aktion und eine Taste in der Fusszeile klicken: Alles wirkt wie mit der Tastatur. Beim Loslassen an einer anderen Stelle passiert nichts. | – | |
+| T2 | Mit dem Mausrad über der Liste blättern: Die Auswahl bleibt, die nächste Pfeiltaste führt zu ihr zurück. | – | |
+| T3 | In einem Dialog auf Felder, Schalter, Einträge und Knöpfe klicken: Sie reagieren, was dahinter liegt nicht. | – | |
+| T4 | Ohne übernommene Maus im Bereich von Claude ziehen, auch über den oberen Rand hinaus: Nur sein Text ist markiert, darüber läuft der Verlauf weiter, beim Loslassen ist alles kopiert. Mit Einfügen in einem anderen Programm prüfen. | – | |
+| T5 | Mit übernommener Maus im Bereich von Claude ziehen und ausserhalb loslassen: Claude Code beendet seine Markierung und kopiert sie. | – | |
+| T6 | Mit gedrückter Umschalttaste ziehen: Das Terminal markiert selbst, über alle Bereiche hinweg. | – | |
+
 ## Claude Code und Plugins aktualisieren
 
 | Nr. | Prüfung | GUI | TUI |
 |---|---|---|---|
-| 52 | Aktualisieren-Knopf oben in der Seitenleiste: Claude Code, Marketplaces und alle Plugins aus konfigurierten Marketplaces werden aktualisiert, `@synced` und `@builtin` nicht. | | |
+| 52 | Aktualisieren-Knopf oben in der Seitenleiste: Claude Code, Marketplaces und alle Plugins aus konfigurierten Marketplaces werden aktualisiert, `@synced` und `@builtin` nicht. TUI: P. | | |
 | 53 | Nach dem Lauf: Ein Dialog zeigt geänderte Versionen und Fehlgeschlagenes. | | |
 | 54 | Bei laufenden Sessions mit altem Stand (auch nach einem Update ausserhalb der App): Hinter dem Namen steht ↻; «Neu starten» übernimmt den neuen Stand. | | |
 | 55 | «Alle neu starten» im Dialog und «Veraltete Sessions neu starten» im Kontextmenü: Alle markierten Sessions starten neu, die Ansicht wechselt nicht; wartende sofort. | | |
@@ -114,18 +127,18 @@ Prüft das in `docs/index.md` beschriebene Verhalten von Hand, zuerst gegen die 
 | Nr. | Prüfung | GUI | TUI |
 |---|---|---|---|
 | 68 | Freigaben in mehreren Sessions offen lassen: Der rot umrandete Block «Freigaben» über der Liste zeigt sie, die älteste zuoberst, je mit Session, Werkzeug, Befehl oder Pfad und Wartezeit. | | |
-| 69 | Auf eine Zeile im Block klicken: Das Terminal der Session öffnet, dort lässt sich die Freigabe beantworten. | | |
+| 69 | Auf eine Zeile im Block klicken: Das Terminal der Session öffnet, dort lässt sich die Freigabe beantworten. TUI: Der Fokus wechselt zu Claude. | | |
 | 70 | Claude in derselben Session mehrmals hintereinander fragen lassen: Der Block zeigt die jüngste Frage. | | |
 | 71 | Mit der App im Hintergrund eine Freigabe auslösen: Windows meldet sie als Benachrichtigung, ein Klick öffnet die Session. | | |
 | 72 | Freigaben und wartende Sessions erzeugen: Der Fenstertitel zeigt die Zahlen, etwa «(1 Freigabe · 2 neu)». | | |
-| 73 | Mit dem Fenster im Hintergrund eine Session fertig werden lassen oder eine Freigabe auslösen: Der Taskleisten-Knopf blinkt. | | |
+| 73 | Mit dem Fenster im Hintergrund eine Session fertig werden lassen oder eine Freigabe auslösen: Der Taskleisten-Knopf blinkt. TUI: Stattdessen ein Signalton des Terminals. | | |
 | 74 | Freigaben und wartende Sessions erzeugen: Ein roter Zähler am App-Icon zeigt die Summe (Linux nur mit Unterstützung der Desktop-Umgebung). Nur GUI; den Zähler am Taskleisten-Icon gibt es in der TUI nicht. | | |
 
 ## Kontextmenü und Archiv
 
 | Nr. | Prüfung | GUI | TUI |
 |---|---|---|---|
-| 75 | Rechtsklick auf einen Eintrag: Das Menü bietet Umbenennen, Notiz bearbeiten, Tags bearbeiten, Resume-Befehl kopieren, Ordner öffnen, Link öffnen (nur bei Sessions aus einem Link), Neu starten, Session beenden, Arbeitsverzeichnis ändern, Als neue Session forken, Veraltete Sessions neu starten, Archivieren/Wiederherstellen und Endgültig entfernen. | | |
+| 75 | Rechtsklick auf einen Eintrag: Das Menü bietet Umbenennen, Notiz bearbeiten, Tags bearbeiten, Resume-Befehl kopieren, Ordner öffnen, Link öffnen (nur bei Sessions aus einem Link), Neu starten, Session beenden, Arbeitsverzeichnis ändern, Als neue Session forken, Veraltete Sessions neu starten, Archivieren/Wiederherstellen und Endgültig entfernen. TUI: M statt Rechtsklick; Umbenennen, Notiz, Tags, Neu starten, Forken und Archivieren haben eigene Buchstaben. | | |
 | 76 | «Umbenennen»: Der neue Name steht in der Liste und bleibt nach einem Neustart der App. | | |
 | 77 | «Resume-Befehl kopieren»: Der Befehl in der Zwischenablage setzt die Session in einem normalen Terminal fort, samt zusätzlichen Argumenten. | | |
 | 78 | «Ordner öffnen»: Das Arbeitsverzeichnis öffnet im Dateimanager. | | |
