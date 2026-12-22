@@ -31,6 +31,21 @@ function setupDialogs({ state, folders = {}, ...options } = {}) {
   return { ...ui, changes, fields, focused, press, settled };
 }
 
+// Folders that are only listed once `answer` is called.
+function slowFolders() {
+  const waiting = [];
+  return {
+    listDir: () => new Promise((resolve) => waiting.push(resolve)),
+    asked: () => waiting.length,
+    answer: (names) => waiting.shift()(names),
+  };
+}
+
+function setupSlow({ answers, ...options } = {}) {
+  const slow = slowFolders();
+  return { ...setupDialogs({ ...options, answers: { ...answers, 'list-dir': slow.listDir } }), slow };
+}
+
 const withSession = (id) => {
   const created = { id, name: id, createdAt: '2026-02-01', cwd: 'C:\\src' };
   return { store: { defaultCwd: 'C:\\src', sessions: [...sessions, created] } };
@@ -511,7 +526,8 @@ test('without a command there is only an explanation, and long ones scroll', asy
 const available = { state: 'available', installed: '1.0.0', version: '1.1.0' };
 const downloading = { ...available, state: 'downloading', percent: 40 };
 const installing = { ...available, state: 'installing' };
-const installCall = (endSessions) => ['install-app-update', { pids: [process.pid], restart: false, endSessions }];
+const pids = [process.pid, process.ppid];
+const installCall = (endSessions) => ['install-app-update', { pids, restart: false, endSessions }];
 
 test('a new version is offered in the list, V asks and then installs', async () => {
   const ui = setupDialogs({ state: { busy: ['a'], appUpdate: available } });
@@ -572,6 +588,23 @@ test('a session that is new after the download is asked about, and typing is no 
   ui.press("'j");
   await ui.settled();
   assert.deepEqual(ui.changes(), [installCall(false), installCall(true)]);
+});
+
+test('whatever is asked again after the first answer takes no answer from what is being typed', async () => {
+  const ui = setupDialogs({ state: { appUpdate: available } });
+  const answers = [];
+  ui.client.installAppUpdate = async ({ confirm }) => {
+    for (let i = 0; i < 2; i++) answers.push(await confirm());
+  };
+  ui.press("'v", "'j");
+  await ui.settled();
+  ui.press("'x", "'j");
+  await ui.settled();
+  assert.deepEqual(answers, [true]);
+  ui.later(BEHIND_MS);
+  ui.press("'n");
+  await ui.settled();
+  assert.deepEqual(answers, [true, false]);
 });
 
 test('an update that fails is told once, a check in the background that fails is not', async () => {
@@ -655,4 +688,190 @@ test('news take no rows from claude if only he is shown', () => {
   ui.event('app-update-changed', available);
   assert.deepEqual(ui.calls.filter(([method]) => method === 'resize'), []);
   assert.equal(ui.model().notice.isNews, true);
+});
+
+test('Esc also takes back an Enter that waits for the names of the folders', async () => {
+  for (const close of [(ui) => ui.press('escape'), (ui) => ui.ctrlC(), (ui) => ui.event('close')]) {
+    for (const keys of [["'n", 'tab', 'tab'], ["'m", "'v"]]) {
+      const ui = setupSlow({ answers: { create: 'neu' } });
+      ui.press(...keys, "'\\web", 'tab', 'enter');
+      await ui.settled();
+      assert.ok(ui.model().dialog.hints.some(([key, text]) => key === 'Enter' && text === 'wartet auf den Pfad…'));
+      close(ui);
+      ui.slow.answer(['webclient']);
+      await ui.settled();
+      assert.deepEqual([ui.model().dialog, ui.changes()], [null, []]);
+    }
+  }
+});
+
+test('Enter does not wait for names that nobody needs any more', async () => {
+  const typedOn = setupSlow({ answers: { create: 'neu' } });
+  typedOn.press("'n", 'tab', 'tab', 'tab', "'\\neu", 'enter');
+  await typedOn.settled();
+  assert.equal(typedOn.changes()[0][1].cwd, 'C:\\src\\neu');
+
+  const left = setupSlow({ answers: { create: 'neu' } });
+  left.press("'n", 'tab', 'tab', 'tab', 'up', 'enter');
+  await left.settled();
+  assert.equal(left.changes()[0][1].cwd, 'C:\\src');
+
+  const again = setupSlow();
+  again.press("'n", 'tab', 'tab', 'tab', "'\\w", 'tab');
+  assert.equal(again.slow.asked(), 2);
+  again.slow.answer(['src']);
+  await again.settled();
+  assert.equal(again.fields().Arbeitsverzeichnis, 'C:\\src\\w');
+  again.slow.answer(['web']);
+  await again.settled();
+  assert.equal(again.fields().Arbeitsverzeichnis, 'C:\\src\\web\\');
+});
+
+test('N before there is a backend leaves nothing behind that hides the default folder', async () => {
+  const ui = setupDialogs({ state: { store: { defaultCwd: '', sessions: [] } } });
+  ui.event('connection-changed', { status: 'connecting', wasLost: false });
+  ui.press("'n");
+  assert.equal(ui.model().dialog, null);
+  ui.later(BEHIND_MS);
+  ui.event('connection-changed', { status: 'connected', wasLost: false });
+  ui.event('list-changed', { store: connected.store });
+  ui.event('state', ui.client.state);
+  ui.press("'n");
+  assert.equal(ui.fields().Arbeitsverzeichnis, 'C:\\src');
+});
+
+test('a draft survives being opened again without a change, also without a backend', async () => {
+  const ui = setupDialogs();
+  const reconnect = () => {
+    ui.event('connection-changed', { status: 'connected', wasLost: true });
+    ui.event('state', ui.client.state);
+    ui.later(BEHIND_MS);
+  };
+  const lose = () => {
+    ui.event('close');
+    ui.event('connection-changed', { status: 'restarting', wasLost: true });
+    ui.later(BEHIND_MS);
+  };
+  ui.press("'n", "'Eins");
+  lose();
+  ui.press("'n");
+  reconnect();
+  ui.press("'n");
+  lose();
+  reconnect();
+  ui.press("'n");
+  assert.equal(ui.fields()['Name oder Link'], 'Eins');
+});
+
+test('Enter twice creates one session', async () => {
+  const ui = setupDialogs({ answers: { create: () => new Promise(() => {}) } });
+  ui.press("'n", "'Eins", 'enter', 'enter', 'tab', "'x", 'enter');
+  ui.press('up', 'enter');
+  await ui.settled();
+  assert.equal(ui.changes().length, 1);
+  assert.deepEqual(Object.values(ui.fields()), ['Eins', '', 'C:\\src']);
+});
+
+test('a session that was already being created at Esc is not opened, but the user is told', async () => {
+  let create;
+  const answers = { create: () => new Promise((resolve) => (create = resolve)) };
+  const ui = setupDialogs({ answers });
+  ui.press("'n", "'Eins", 'enter');
+  await ui.settled();
+  ui.press('escape');
+  assert.equal(ui.model().dialog, null);
+  ui.event('list-changed', withSession('neu'));
+  create('neu');
+  await ui.settled();
+  assert.equal(ui.model().message, '«neu» wurde noch angelegt');
+  assert.deepEqual([ui.view().focus, ui.view().selectedId], ['list', 'a']);
+});
+
+test('a dialog that comes by itself waits for the open one, whose text stays', async () => {
+  const ui = setupDialogs({ answers: { 'launch-plan': plan, launch: 'b' } });
+  ui.press("'n", "'Eins");
+  void ui.controller.launchFromText('a', 'x');
+  await ui.settled();
+  assert.equal(ui.model().dialog.title, 'Neue Session');
+  assert.equal(ui.fields()['Name oder Link'], 'Eins');
+  ui.later(BEHIND_MS);
+  ui.press('escape');
+  await ui.settled();
+  assert.match(asked(ui.model()), /Befehle als neue Session/);
+  ui.press("'j");
+  await ui.settled();
+  assert.equal(ui.changes().length, 1, 'typed before it was seen');
+  ui.later(BEHIND_MS);
+  ui.press("'j");
+  await ui.settled();
+  assert.equal(ui.changes().at(-1)[0], 'launch');
+});
+
+test('a dialog that waits comes after the question that follows the open one', async () => {
+  const ui = setupDialogs({ answers: { 'launch-plan': plan } });
+  ui.press("'m");
+  void ui.controller.launchFromText('a', 'x');
+  await ui.settled();
+  ui.press("'e");
+  await ui.settled();
+  assert.match(asked(ui.model()), /endgültig/);
+  ui.press("'n");
+  await ui.settled();
+  assert.match(asked(ui.model()), /Befehle als neue Session/);
+});
+
+test('a dialog about a session closes or no longer comes if the session or the backend goes', async () => {
+  const gone = { store: { sessions: sessions.slice(1) } };
+  for (const isWaiting of [false, true]) {
+    for (const lose of [(ui) => ui.event('list-changed', gone), (ui) => ui.event('close')]) {
+      const ui = setupDialogs({ answers: { 'launch-plan': plan } });
+      if (isWaiting) ui.press("'n");
+      let hasEnded = false;
+      void ui.controller.launchFromText('a', 'x').then(() => (hasEnded = true));
+      await ui.settled();
+      lose(ui);
+      await ui.settled();
+      assert.ok(hasEnded);
+      if (ui.model().dialog) ui.press('escape');
+      await ui.settled();
+      assert.deepEqual([ui.model().dialog, ui.changes().length], [null, 1]);
+    }
+  }
+});
+
+test('a take-over does not wait, and what it closes counts as not answered', async () => {
+  const ui = setupDialogs();
+  ui.press("'m", "'e");
+  const takingOver = ui.controller.confirmTakeOver('gui');
+  assert.match(asked(ui.model()), /Hierher wechseln/);
+  ui.later(BEHIND_MS);
+  ui.press("'j");
+  assert.equal(await takingOver, true);
+  await ui.settled();
+  assert.deepEqual([ui.model().dialog, ui.changes()], [null, []]);
+
+  const typing = setupDialogs();
+  typing.press("'n", "'Eins");
+  void typing.controller.confirmTakeOver('gui');
+  typing.later(BEHIND_MS);
+  typing.press("'n");
+  assert.match(typing.model().message, /Dialog davor wurde .* geschlossen/);
+  typing.later(BEHIND_MS);
+  typing.press("'n");
+  assert.equal(typing.fields()['Name oder Link'], 'Eins');
+});
+
+test('Ctrl+C that is held closes the dialog and not the UI behind it', () => {
+  const ui = setupDialogs();
+  ui.press("'n");
+  for (let i = 0; i < 30; i++) {
+    ui.ctrlC();
+    ui.later(33);
+  }
+  assert.deepEqual([ui.model().dialog, ui.left], [null, []]);
+  ui.later(BEHIND_MS);
+  ui.ctrlC();
+  assert.deepEqual(ui.left, []);
+  ui.ctrlC();
+  assert.equal(ui.left.length, 1);
 });

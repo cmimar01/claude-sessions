@@ -382,6 +382,7 @@ test('in a window that is too small only leaving works', () => {
   assert.deepEqual(left, []);
   ctrlC();
   assert.equal(model().dialog, null);
+  later(1000);
   ctrlC();
   assert.match(model().message, /Nochmals Strg\+C/);
   ctrlC();

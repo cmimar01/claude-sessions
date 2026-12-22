@@ -19,8 +19,18 @@ const movedIn = (index, step, count) => (index + step + count) % count;
 // - { name, label, note, isChecked }: a switch
 // - { label(), isAllowed(), run() }: something to do that does not belong to the values
 // `onSubmit(values, changed)` gets the values and the names of those that are not as before. It closes the dialog
-// itself, or resolves to what is wrong as { text, field }.
-function createForm({ title, fields, confirm, confirmHint, onSubmit, onClose, onChange, listFolders }) {
+// itself, or resolves to what is wrong as { text, field }. `isOpen()` tells whether the form has not gone meanwhile.
+function createForm({
+  title,
+  fields,
+  confirm,
+  confirmHint,
+  onSubmit,
+  onClose,
+  onChange,
+  listFolders,
+  isOpen = () => true,
+}) {
   const items = fields.map((field) => ({
     ...field,
     ...(field.value !== undefined && { text: createTextField(field.value) }),
@@ -36,6 +46,7 @@ function createForm({ title, fields, confirm, confirmHint, onSubmit, onClose, on
   let problem = null;
   // The names that are possible for the path, as long as nothing else is typed.
   let names = [];
+  // Until the names for the path have come, unless nobody needs them any more.
   let completing = null;
 
   function valueOf({ text, isChecked }) {
@@ -44,13 +55,21 @@ function createForm({ title, fields, confirm, confirmHint, onSubmit, onClose, on
 
   const focused = () => controls[focus];
 
+  const changedNames = () =>
+    items.filter((item) => item.name && valueOf(item) !== item.before).map(({ name }) => name);
+
+  function forgetNames() {
+    names = [];
+    completing = null;
+  }
+
   function changed() {
     problem = null;
-    names = [];
+    forgetNames();
   }
 
   function move(step) {
-    names = [];
+    forgetNames();
     focus = movedIn(focus, step, controls.length);
   }
 
@@ -60,46 +79,45 @@ function createForm({ title, fields, confirm, confirmHint, onSubmit, onClose, on
   }
 
   async function submit() {
-    if (isSubmitting) return;
     isSubmitting = true;
-    // Enter was meant for the path that Tab gives.
+    // Enter was meant for the path that Tab gives. Until then nothing has been sent, so it can be taken back.
     await completing;
-    const named = items.filter(({ name }) => name);
-    const values = Object.fromEntries(named.map((item) => [item.name, valueOf(item)]));
-    const changedNames = named.filter((item) => valueOf(item) !== item.before).map(({ name }) => name);
-    problem = (await onSubmit(values, changedNames)) ?? null;
+    if (!isOpen()) return;
+    problem = (await onSubmit(values(), changedNames())) ?? null;
     isSubmitting = false;
     if (problem) setFocus(problem.field);
     onChange();
   }
 
-  async function complete(item) {
-    const path = item.text.value;
-    const folder = folderOf(path);
-    const found = folder && (await listFolders(folder));
-    const isStillAsked = focused() === item && item.text.value === path;
-    if (!isStillAsked) return;
+  function complete({ text }, found) {
+    const path = text.value;
     const completed = found && completePath(path, found);
     const isNew = completed && (completed.value !== path || completed.names.length > 0);
     if (!isNew) {
       if (!isSubmitting) move(1);
     } else {
       problem = null;
-      if (completed.value !== path) item.text.set(completed.value);
+      if (completed.value !== path) text.set(completed.value);
       ({ names } = completed);
     }
+  }
+
+  function askForNames(item) {
+    const folder = folderOf(item.text.value);
+    const asked = Promise.resolve(folder && listFolders(folder)).then((found) => {
+      if (completing !== asked) return;
+      completing = null;
+      complete(item, found);
+      onChange();
+    });
+    completing = asked;
   }
 
   function pressTab(isBack) {
     const item = focused();
     // The names are there, so another Tab has nothing to add.
     if (isBack || !item.isPath || names.length) move(isBack ? -1 : 1);
-    else {
-      completing = complete(item).finally(() => {
-        completing = null;
-        onChange();
-      });
-    }
+    else if (!completing) askForNames(item);
   }
 
   function pressEnter() {
@@ -113,7 +131,7 @@ function createForm({ title, fields, confirm, confirmHint, onSubmit, onClose, on
     const { name, shift } = event;
     const item = focused();
     const isButton = buttons.includes(item);
-    if (name === 'tab' && !completing) pressTab(shift);
+    if (name === 'tab') pressTab(shift);
     else if (name === 'enter') pressEnter();
     else if (name === 'up') move(-1);
     else if (name === 'down') move(1);
@@ -170,8 +188,13 @@ function createForm({ title, fields, confirm, confirmHint, onSubmit, onClose, on
   }
 
   function enterHint() {
+    if (isSubmitting && completing) return 'wartet auf den Pfad…';
     if (focused() === buttons[1]) return 'abbrechen';
     return focused().isAllowed ? 'ausführen' : confirmHint;
+  }
+
+  function values() {
+    return Object.fromEntries(items.filter(({ name }) => name).map((item) => [item.name, valueOf(item)]));
   }
 
   return {
@@ -180,7 +203,8 @@ function createForm({ title, fields, confirm, confirmHint, onSubmit, onClose, on
     paste: (text) => focused().text && type(text),
     pressKey,
     cancel: onClose,
-    values: () => Object.fromEntries(items.filter(({ name }) => name).map((item) => [item.name, valueOf(item)])),
+    values,
+    isChanged: () => changedNames().length > 0,
     view: () => ({
       title,
       rows: rows(),

@@ -20,21 +20,21 @@
 │     Notizen Workshop                     ││                                                                                                                                                          │
 │     Folien fehlen noch                   ││                                                                                                                                                          │
 │     Rechnungslauf Dezember               ││                                                                                                                                                          │
-│     C:\src\rechnungen                    ││                                                                                                                                                          │
-│                                          ││                                                                                                                                                          │
-│   + Archiv (2)                           ││                                             ╭─ Einstellungen ──────────────────────────────────────────────╮                                             │
+│     C:\src\rechnungen                    ││                                             ╭─ Einstellungen ──────────────────────────────────────────────╮                                             │
 │                                          ││                                             │                                                              │                                             │
-│                                          ││                                             │  Standardpfad                                                │                                             │
+│   + Archiv (2)                           ││                                             │  Standardpfad                                                │                                             │
 │                                          ││                                             │  C:\src                                                      │                                             │
 │                                          ││                                             │  Tab vervollständigt den Pfad                                │                                             │
 │                                          ││                                             │                                                              │                                             │
-│                                          ││                                             │   Version 0.7.0 ist da. Client und Backend jetzt             │                                             │
+│                                          ││                                             │   [ ] Berechtigungen überspringen                            │                                             │
+│                                          ││                                             │       Startet Sessions mit --dangerously-skip-permissions.   │                                             │
+│                                          ││                                             │       Gilt ab dem nächsten Start einer Session.              │                                             │
+│                                          ││                                             │                                                              │                                             │
+│                                          ││                                             │ ▸ Version 0.7.0 ist da. Client und Backend jetzt             │                                             │
 │                                          ││                                             │   aktualisieren?                                             │                                             │
 │                                          ││                                             │                                                              │                                             │
 │                                          ││                                             │   Speichern    Abbrechen                                     │                                             │
 │                                          ││                                             ╰──────────────────────────────────────────────────────────────╯                                             │
-│                                          ││                                                                                                                                                          │
-│                                          ││                                                                                                                                                          │
 │                                          ││                                                                                                                                                          │
 │                                          ││                                                                                                                                                          │
 │                                          ││                                                                                                                                                          │
@@ -57,4 +57,4 @@
 │  TUI schliessen                     [X]  ││                                                                                                                                                          │
 │  Alles beenden                      [Q]  ││                                                                                                                                                          │
 ╰──────────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
- Tab nächstes Feld   Enter speichern   Esc abbrechen
+ Tab nächstes Feld   Enter ausführen   Esc abbrechen

@@ -29,7 +29,7 @@ function createSessionDialogs({
   copy,
   appUpdate,
 }) {
-  // What was typed for a new session when the backend went away.
+  // What was typed for a new session when its form went away without the user.
   let draft = null;
 
   const listFolders = (path) => client.call('list-dir', { path }).catch(() => []);
@@ -47,6 +47,7 @@ function createSessionDialogs({
       onClose: () => close(form),
       onChange,
       listFolders,
+      isOpen: () => isOpen(form),
     });
     open(form, { sessionId, onDropped: () => onDropped?.(form) });
   }
@@ -63,7 +64,8 @@ function createSessionDialogs({
   }
 
   function newSession() {
-    const { name, note, cwd } = draft ?? { name: '', note: '', cwd: client.state.store.defaultCwd };
+    const kept = draft;
+    const { name, note, cwd } = kept ?? { name: '', note: '', cwd: client.state.store.defaultCwd };
     draft = null;
     openForm({
       title: 'Neue Session',
@@ -75,7 +77,7 @@ function createSessionDialogs({
       confirm: 'Starten',
       confirmHint: 'starten',
       onSubmit: create,
-      onDropped: (form) => (draft = form.values()),
+      onDropped: (form) => (draft = form.isChanged() ? form.values() : kept),
     });
   }
 
@@ -90,7 +92,11 @@ function createSessionDialogs({
       return problemOf(error);
     }
     if (!id) return { text: messages.folderMissing(cwd), field: 'cwd' };
-    if (!isOpen(form)) return null;
+    if (!isOpen(form)) {
+      // Esc has come too late to take it back.
+      say(`«${findSession(client.state, id)?.name ?? name}» wurde noch angelegt`);
+      return null;
+    }
     close(form);
     openSession(id);
     return null;

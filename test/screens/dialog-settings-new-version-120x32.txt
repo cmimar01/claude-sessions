@@ -6,21 +6,21 @@
 │ / filtern, #tag                  ││                                                                                  │
 │                                  ││                                                                                  │
 │   ■ ABC-821 Haushalt lädt        ││                                                                                  │
-│     #abc Review bis Freitag      ││                                                                                  │
-│   ● shop#38 Suche                ││                                                                                  │
-│     #shop C:\src\shop            ││         ╭─ Einstellungen ──────────────────────────────────────────────╮         │
-│   ◆ Doku überarbeiten            ││         │                                                              │         │
-│     #doku Kapitel 3 fehlt        ││         │  Standardpfad                                                │         │
-│ ▸ ● Terraform Staging ↻          ││         │  C:\src                                                      │         │
-│     #infra C:\src\infra          ││         │  Tab vervollständigt den Pfad                                │         │
-│   ● ABC-905 Migration der Adres… ││         │                                                              │         │
-│     #abc #migration Zuerst die…  ││         │   Version 0.7.0 ist da. Client und Backend jetzt             │         │
-╰──────────────────────────── ↓ 3 ─╯│         │   aktualisieren?                                             │         │
-╭─ Aktionen ───────────────────────╮│         │                                                              │         │
-│  Neue Session               [N]  ││         │   Speichern    Abbrechen                                     │         │
-│  Umbenennen                 [U]  ││         ╰──────────────────────────────────────────────────────────────╯         │
-│  Notiz und Tags             [O]  ││                                                                                  │
-│  Neu starten                [R]  ││                                                                                  │
+│     #abc Review bis Freitag      ││         ╭─ Einstellungen ──────────────────────────────────────────────╮         │
+│   ● shop#38 Suche                ││         │                                                              │         │
+│     #shop C:\src\shop            ││         │  Standardpfad                                                │         │
+│   ◆ Doku überarbeiten            ││         │  C:\src                                                      │         │
+│     #doku Kapitel 3 fehlt        ││         │  Tab vervollständigt den Pfad                                │         │
+│ ▸ ● Terraform Staging ↻          ││         │                                                              │         │
+│     #infra C:\src\infra          ││         │   [ ] Berechtigungen überspringen                            │         │
+│   ● ABC-905 Migration der Adres… ││         │       Startet Sessions mit --dangerously-skip-permissions.   │         │
+│     #abc #migration Zuerst die…  ││         │       Gilt ab dem nächsten Start einer Session.              │         │
+╰──────────────────────────── ↓ 3 ─╯│         │                                                              │         │
+╭─ Aktionen ───────────────────────╮│         │ ▸ Version 0.7.0 ist da. Client und Backend jetzt             │         │
+│  Neue Session               [N]  ││         │   aktualisieren?                                             │         │
+│  Umbenennen                 [U]  ││         │                                                              │         │
+│  Notiz und Tags             [O]  ││         │   Speichern    Abbrechen                                     │         │
+│  Neu starten                [R]  ││         ╰──────────────────────────────────────────────────────────────╯         │
 │  Forken                     [F]  ││                                                                                  │
 │  Archivieren                [A]  ││                                                                                  │
 │  Mehr zur Session…          [M]  ││                                                                                  │
@@ -29,4 +29,4 @@
 │  TUI schliessen             [X]  ││                                                                                  │
 │  Alles beenden              [Q]  ││                                                                                  │
 ╰──────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────────╯
- Tab nächstes Feld   Enter speichern   Esc abbrechen
+ Tab nächstes Feld   Enter ausführen   Esc abbrechen

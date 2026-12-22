@@ -8,7 +8,8 @@ const { setTimeout: delay } = require('node:timers/promises');
 const { readBackendInfo } = require('../backend/address');
 const { connect } = require('../client/connection');
 const { createTerminal, defaultKeyMode, resetSequence } = require('../tui/terminal');
-const { claudeSetup, isAlive, until } = require('./claude-setup');
+const { claudeSetup, until } = require('./claude-setup');
+const { untilGone } = require('./own-processes');
 const { openPty } = require('./open-pty');
 const { openTerminal, terminalState, writeTo } = require('./terminal-state');
 const { ANSWERABLE_MS, fixture, openShell, press, question, tuiPath } = require('./tui-shell');
@@ -228,8 +229,9 @@ test('the terminal is as before after every way out, and the sessions go on, als
   }
 
   const { pid } = await shell.startTui();
+  const seenAt = Date.now();
   shell.closeWindow();
-  await until(() => !isAlive(pid));
+  await untilGone([{ pid, seenAt }]);
   assert.equal(await shell.sessionsRunning(), 1);
 });
 
@@ -237,8 +239,9 @@ test('the terminal is as before after every way out, and the sessions go on, als
 test('the UI does not go on without the process that has started it', { skip: isWindows }, async (t) => {
   const shell = await openShell(t);
   const { before, pid, ppid } = await shell.startTui();
+  const seenAt = Date.now();
   process.kill(ppid, 'SIGKILL');
-  await until(() => !isAlive(pid));
+  await untilGone([{ pid, seenAt }]);
   assert.deepEqual(await shell.state(), before);
 });
 
@@ -256,6 +259,8 @@ test('it asks before it takes over from the window', async (t) => {
   shell.proc.write('j');
   await until(() => shell.screen().includes('─ Eins ─'));
   await assert.rejects(gui.call('list'), { code: 'closed' });
+  // Right after a dialog Ctrl+C can still be held from there.
+  await delay(ANSWERABLE_MS);
   shell.proc.write('\x03\x03');
   assert.equal(await shell.untilEnded(), '0');
 });

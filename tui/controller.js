@@ -17,6 +17,7 @@ const TAKEN_OVER = 'Eine andere Oberfläche von Claude Sessions hat übernommen.
 const RESUME_HINT = 'Enter setzt eine Session fort.';
 const END_HINT = 'Zum Beenden diese Oberfläche wieder öffnen und Q drücken.';
 const NOT_CONNECTED = 'Das Backend ist nicht verbunden.';
+const DIALOG_CLOSED = 'Der Dialog davor wurde wegen dieser Frage geschlossen.';
 const LEAVE_AGAIN = 'Nochmals Strg+C schliesst diese Oberfläche. Die Sessions laufen weiter.';
 const MESSAGE_MS = 3000;
 // Where the terminal does not tell a held key, this has to be longer than the delay before the keyboard repeats it.
@@ -69,6 +70,8 @@ function createController({
   // The open dialog as { dialog, sessionId, isAboutConnection, onDropped }: the session it belongs to, whether it does
   // without a backend, and what to do if it closes by itself.
   let current = null;
+  // Those that have come by themselves while another one was open.
+  let waiting = [];
   let message = null;
   let leaveUntil = 0;
   let lastLetter = { key: null, at: 0 };
@@ -220,14 +223,20 @@ function createController({
   }
 
   // `isUnexpected` says that it does not follow a key at once, so the user may still be typing something else.
+  // Then it waits until the open one is closed, except if it is about the connection, without which nothing else works.
   function openDialog(dialog, { isUnexpected = false, isAboutConnection = false, ...options } = {}) {
+    if (current && isUnexpected && !isAboutConnection) {
+      waiting.push({ dialog, isUnexpected, ...options });
+      return;
+    }
+    const hasClosedAnother = Boolean(current) && isAboutConnection;
     if (current) dropDialog();
     if (!isLinked && !isAboutConnection) {
       options.onDropped?.();
       showMessage(NOT_CONNECTED);
       return;
     }
-    current = { dialog, isAboutConnection, ...options };
+    current = { dialog, isAboutConnection, hasClosedAnother, ...options };
     opener = isUnexpected ? null : pressed;
     strayUntil = isUnexpected ? now() + AFTER_CHANGE_MS : 0;
     onChange();
@@ -237,9 +246,22 @@ function createController({
 
   function closeDialog(dialog) {
     if (!isOpen(dialog)) return;
+    const { hasClosedAnother } = current;
     current = null;
     ignoreStray();
+    // Behind the question nobody could see it.
+    if (hasClosedAnother) showMessage(DIALOG_CLOSED);
+    openWaitingLater();
     onChange();
+  }
+
+  // Later, as another dialog can follow the one that was just closed, for example the question behind an entry.
+  function openWaitingLater() {
+    setImmediate(() => {
+      if (current || !waiting.length) return;
+      const { dialog, ...options } = waiting.shift();
+      openDialog(dialog, options);
+    });
   }
 
   // What it is about has gone.
@@ -247,6 +269,7 @@ function createController({
     const { onDropped } = current;
     current = null;
     ignoreStray();
+    openWaitingLater();
     onDropped?.();
     if (text) showMessage(text);
     onChange();
@@ -512,6 +535,8 @@ function createController({
       return;
     }
     if (ctrl && name === 'c') {
+      // Still held from the dialog that it has closed.
+      if (isStray()) return;
       if (now() < leaveUntil) {
         close();
         return;
@@ -585,13 +610,21 @@ function createController({
     if ([...waitingIds(client.state)].some(isNew)) onBell();
   }
 
-  function dropOldDialog(event, before) {
-    if (!current) return;
-    const { sessionId, isAboutConnection } = current;
-    if (event === 'close' && !isAboutConnection) dropDialog(NOT_CONNECTED);
-    else if (sessionId && !findSession(client.state, sessionId)) {
-      dropDialog(`«${findSession(before ?? client.state, sessionId)?.name ?? 'Die Session'}» gibt es nicht mehr`);
+  // The open one, and those that wait, if what they are about has gone.
+  function dropOldDialogs(event, before) {
+    function reasonToDrop({ sessionId, isAboutConnection }) {
+      if (event === 'close' && !isAboutConnection) return NOT_CONNECTED;
+      if (!sessionId || findSession(client.state, sessionId)) return null;
+      return `«${findSession(before ?? client.state, sessionId)?.name ?? 'Die Session'}» gibt es nicht mehr`;
     }
+    const old = waiting.filter(reasonToDrop);
+    waiting = waiting.filter((entry) => !old.includes(entry));
+    old.forEach((entry) => {
+      showMessage(reasonToDrop(entry));
+      entry.onDropped?.();
+    });
+    const reason = current && reasonToDrop(current);
+    if (reason) dropDialog(reason);
   }
 
   function handleEvent(event, params, before) {
@@ -610,7 +643,7 @@ function createController({
     }
     tools.handleEvent(event, params);
     appUpdate.handleEvent(event, params, before);
-    dropOldDialog(event, before);
+    dropOldDialogs(event, before);
     if (event === 'permissions-changed' || event === 'attention-changed') ringIfWaiting(before);
     changed();
   }

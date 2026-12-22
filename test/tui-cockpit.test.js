@@ -8,10 +8,10 @@ const { drawCockpit, layout } = require('../tui/cockpit');
 const { drawDialog } = require('../tui/dialog-box');
 const { createGrid } = require('../tui/grid');
 const messages = require('../client/messages');
-const { createForm, createMenu, createQuestion } = require('../tui/dialogs');
+const { createQuestion } = require('../tui/dialogs');
 const { ARCHIVE_ID } = require('../tui/list');
 const { samples } = require('./demo/samples');
-const { menuEntries } = require('../tui/actions');
+const { setup } = require('./controller-setup');
 
 const now = Date.parse('2026-12-22T15:00:00Z');
 const minutes = (count) => count * 60000;
@@ -101,118 +101,57 @@ const longCommand = `claude --append-system-prompt "${'Achte auf  doppelte Leerz
 const longSetup = 'Vorbereitung, einmalig in C:\\src:\n  npm ci';
 const launchDetail = `Arbeitsverzeichnis: ${longPath}\n\n${longSetup}\n\n${longCommand}`;
 
-function form(definition, act = () => {}) {
-  const dialog = createForm({ confirm: 'Speichern', confirmHint: 'speichern', onChange: () => {}, ...definition });
-  act(dialog);
-  return dialog.view();
+// The dialog that the UI itself opens after `inputs`, names of keys or texts after a quote. The sample `index` is
+// selected.
+async function openedBy({ index = 0, answers, ...changes }, ...inputs) {
+  const ui = setup({ state: { ...stateOf(samples), ...changes }, answers });
+  const settled = async () => {
+    for (let turn = 0; turn < 12; turn++) await nextTurn();
+  };
+  for (const input of [...Array(index).fill('down'), ...inputs]) {
+    if (typeof input === 'function') input(ui);
+    else if (input.startsWith("'")) ui.type(input.slice(1));
+    else ui.key(input);
+    await settled();
+  }
+  return ui.model().dialog;
 }
-const press = (dialog, ...names) => names.forEach((name) => dialog.pressKey({ name }));
-const newForm = (cwd, rest, act) =>
-  form(
-    {
-      title: 'Neue Session',
-      fields: [
-        { name: 'name', label: 'Name oder Link', value: 'https://tickets.example/ABC-901' },
-        { name: 'note', label: 'Notiz (optional)', value: '' },
-        { name: 'cwd', label: 'Arbeitsverzeichnis', value: cwd, isPath: true },
-      ],
-      confirm: 'Starten',
-      confirmHint: 'starten',
-      ...rest,
-    },
-    act,
-  );
 
-// Some of these only show after an answer of the backend, so they are made before.
+const storeWith = (changes) => ({ store: { ...stateOf(samples).store, ...changes } });
+
 async function createDialogs() {
   const folders = Array.from({ length: 11 }, (_, index) => `projekt-${index + 1}`);
-  let completing;
-  const names = createForm({
-    title: 'Neue Session',
-    fields: [
-      { name: 'name', label: 'Name oder Link', value: '' },
-      { name: 'note', label: 'Notiz (optional)', value: '' },
-      { name: 'cwd', label: 'Arbeitsverzeichnis', value: 'C:\\src\\pro', isPath: true },
-    ],
-    confirm: 'Starten',
-    confirmHint: 'starten',
-    onChange: () => {},
-    listFolders: () => (completing = Promise.resolve(folders)),
-  });
-  press(names, 'up', 'up', 'up', 'tab');
-  await completing;
-  await nextTurn();
-  const missing = createForm({
-    title: 'Neue Session',
-    fields: [
-      { name: 'name', label: 'Name oder Link', value: '' },
-      { name: 'note', label: 'Notiz (optional)', value: '' },
-      { name: 'cwd', label: 'Arbeitsverzeichnis', value: longPath, isPath: true },
-    ],
-    confirm: 'Starten',
-    confirmHint: 'starten',
-    onChange: () => {},
-    onSubmit: async () => ({ text: messages.folderMissing(longPath), field: 'cwd' }),
-  });
-  press(missing, 'enter');
-  await nextTurn();
-  const { state, view } = modelOf(samples, { selectedId: 'id-3' });
-  const result = messages.updateResult({
+  const result = {
     changes: ['Claude Code: 2.1.0 → 2.2.0', 'review@beispiel: 1.4 → 1.5'],
     failures: ['doku@beispiel: Netzwerk nicht erreichbar'],
     outdatedCount: 3,
-  });
-  const removed = { name: samples[3].name, claudeSessionId: '0f8fad5b-d9cb-469f-a165-70867728950e' };
-  const { defaultCwd, bypassPermissions } = messages.settings;
+  };
+  const claudeSessionId = '0f8fad5b-d9cb-469f-a165-70867728950e';
+  const removable = stateOf(samples).store.sessions.map((entry) => ({ ...entry, claudeSessionId }));
+  const appUpdate = { state: 'idle', installed: '0.6.44' };
+  const newVersion = { state: 'available', installed: '0.6.44', version: '0.7.0' };
+  const plan = { 'launch-plan': { detail: launchDetail } };
+  const link = "'https://tickets.example/ABC-901";
   return {
-    new: newForm('C:\\src\\webclient'),
-    'new-names': names.view(),
-    'new-missing-folder': missing.view(),
-    rename: form({ title: 'Umbenennen', fields: [{ name: 'name', label: 'Name', value: samples[4].name }] }),
-    note: form({
-      title: 'Notiz und Tags',
-      fields: [
-        { name: 'note', label: 'Notiz', value: samples[0].note },
-        { name: 'tags', label: 'Tags', value: '#abc' },
-      ],
-    }),
-    cwd: form({
-      title: 'Arbeitsverzeichnis ändern',
-      fields: [{ name: 'cwd', label: 'Arbeitsverzeichnis', value: 'C:\\src\\infra', isPath: true }],
-      confirm: 'Ändern',
-      confirmHint: 'ändern',
-    }),
-    'settings-new-version': form({
-      title: 'Einstellungen',
-      fields: [
-        { name: 'defaultCwd', label: defaultCwd.label, value: 'C:\\src', isPath: true },
-        {
-          label: () => messages.appUpdateLabel({ state: 'available', version: '0.7.0' }),
-          isAllowed: () => true,
-          run: () => {},
-        },
-      ],
-    }),
-    settings: form(
-      {
-        title: 'Einstellungen',
-        fields: [
-          { name: 'defaultCwd', label: defaultCwd.label, value: 'C:\\src', isPath: true },
-          { name: 'bypassPermissions', label: bypassPermissions.label, note: bypassPermissions.hint, isChecked: true },
-          { label: () => 'v0.6.44 · Nach Updates suchen', isAllowed: () => true, run: () => {} },
-        ],
-      },
-      (dialog) => press(dialog, 'down'),
+    new: await openedBy(storeWith({ defaultCwd: 'C:\\src\\webclient' }), "'n", link),
+    'new-names': await openedBy(
+      { ...storeWith({ defaultCwd: 'C:\\src\\pro' }), answers: { 'list-dir': folders } },
+      "'n",
+      'tab',
+      'tab',
+      'tab',
     ),
-    more: createMenu({ title: samples[3].name, entries: () => menuEntries(state, view.selectedId) }).view(),
-    remove: viewOf(messages.removeQuestion(removed)),
-    'end-everything': viewOf(question),
-    'tools-result': viewOf({
-      message: result.title,
-      detail: result.lines.join('\n'),
-      ...messages.updateResultButtons(result.outdatedCount),
-    }),
-    launch: viewOf({ ...messages.launchQuestion({ detail: launchDetail }), isWide: true }),
+    'new-missing-folder': await openedBy(storeWith({ defaultCwd: longPath }), "'n", 'enter'),
+    rename: await openedBy({ index: 4 }, "'u"),
+    note: await openedBy({}, "'o"),
+    cwd: await openedBy({ index: 3 }, "'m", "'v"),
+    settings: await openedBy({ ...storeWith({ bypassPermissions: true }), appUpdate }, "'e", 'down'),
+    'settings-new-version': await openedBy({ appUpdate: newVersion }, "'e", 'down', 'down'),
+    more: await openedBy({ index: 3 }, "'m"),
+    remove: await openedBy({ index: 3, ...storeWith({ sessions: removable }) }, "'m", "'e"),
+    'end-everything': await openedBy({}, "'q"),
+    'tools-result': await openedBy({}, (ui) => ui.event('update-tools-ended', { result }), "'p"),
+    launch: await openedBy({ answers: plan }, (ui) => void ui.controller.launchFromText('id-0', 'x')),
   };
 }
 

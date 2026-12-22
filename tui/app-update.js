@@ -31,7 +31,8 @@ function createAppUpdate({ client, ask, attempt, request }) {
       isUnexpected = true;
     }
     const installing = client.installAppUpdate({
-      pids: [process.pid],
+      // Of tui/start.js too: both run with the Node.js that the installer replaces.
+      pids: [process.pid, process.ppid],
       restart: false,
       confirm: () => ask(messages.appUpdateQuestion(client.state), { isUnexpected }),
     });
