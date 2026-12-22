@@ -12,7 +12,8 @@ const TIMEOUT_MS = 5000;
 const WAIT_MS = 25;
 const START_TOLERANCE_MS = 2000;
 const RENAME_ATTEMPTS = 5;
-const claudeIdPattern = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const anyClaudeIdPattern = /[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/i;
+const claudeIdPattern = new RegExp(`^${anyClaudeIdPattern.source}$`, 'i');
 
 const filePath = (dataDir) => path.join(dataDir, 'running.json');
 
@@ -25,49 +26,54 @@ function readEntries(file) {
   return processes;
 }
 
-function isClaudeOf({ claudeId }, { commandLine }) {
-  return claudeIdPattern.test(claudeId) && Boolean(commandLine?.includes(claudeId));
+const isFromThatTime = ({ startedAt }, found) => Math.abs(found.startedAt - startedAt) <= START_TOLERANCE_MS;
+
+const namesSessionOf = ({ claudeId }, { commandLine }) =>
+  claudeIdPattern.test(claudeId) && Boolean(commandLine?.includes(claudeId));
+
+const isClaudeOf = (entry, found) => namesSessionOf(entry, found) && isFromThatTime(entry, found);
+
+const isSetupOf = (entry, found) => found.parentPid === entry.backendPid && isFromThatTime(entry, found);
+
+// The user may have resumed the session by hand and got the old PID. And on Linux a claude that sets its title erases
+// its command line.
+function mayBeClaudeOf(entry, found) {
+  const { commandLine } = found;
+  if (commandLine === null || namesSessionOf(entry, found)) return true;
+  return isFromThatTime(entry, found) && !anyClaudeIdPattern.test(commandLine);
 }
 
-function isSetupOf({ backendPid, startedAt }, found) {
-  return found.parentPid === backendPid && Math.abs(found.startedAt - startedAt) <= START_TOLERANCE_MS;
-}
-
-function withDescendants(root, table, spared) {
-  const isOwnChild = (parent) => (found) =>
-    found.parentPid === parent.pid && found.startedAt >= parent.startedAt && !spared.has(found.pid);
-  const all = [root];
-  for (const parent of all) all.push(...table.filter(isOwnChild(parent)).filter((found) => !all.includes(found)));
+// A launcher such as `claude.cmd` with the claude it has started. Whatever else a claude has opened, such as an editor
+// or a server, belongs to the user.
+function withLaunched(entry, claude, table) {
+  const isLaunchedBy = (parent) => (found) =>
+    found.parentPid === parent.pid && found.startedAt >= parent.startedAt && namesSessionOf(entry, found);
+  const all = [claude];
+  for (const parent of all) all.push(...table.filter(isLaunchedBy(parent)).filter((found) => !all.includes(found)));
   return all;
 }
 
-// This process and those it was started from. The app can have been opened out of one of its own sessions: then that
-// claude goes, but not what lies between it and this process.
-function ancestorPids(pid, table) {
-  const pids = new Set();
-  for (let next = pid; next && !pids.has(next); next = table.find((found) => found.pid === next)?.parentPid) pids.add(next);
-  return pids;
-}
-
 // From the entries of the last backend and the processes that run: those `toEnd`, and the entries that are `uncertain`.
-function findLeftovers(entries, table, ownPid) {
-  const spared = ancestorPids(ownPid, table);
-  const toEnd = new Set();
+function findLeftovers(entries, table) {
+  const toEnd = [];
   const uncertain = [];
   entries.forEach((entry) => {
     const found = table.find(({ pid }) => pid === entry.pid);
     if (!found) return;
-    const isOurs = entry.claudeId ? isClaudeOf(entry, found) : isSetupOf(entry, found);
-    if (isOurs) withDescendants(found, table, spared).forEach((leftover) => toEnd.add(leftover));
-    else if (entry.claudeId && found.commandLine === null) uncertain.push(entry);
+    if (!entry.claudeId) {
+      if (isSetupOf(entry, found)) toEnd.push(found);
+    } else if (isClaudeOf(entry, found)) toEnd.push(...withLaunched(entry, found, table));
+    else if (mayBeClaudeOf(entry, found)) uncertain.push(entry);
   });
-  return { toEnd: [...toEnd], uncertain };
+  return { toEnd, uncertain };
 }
 
 // Null if it cannot be read what runs.
 async function lookUp(entries, { log, readProcesses, timeoutMs }) {
   try {
-    return findLeftovers(entries, await readProcesses(entries.map(({ pid }) => pid), timeoutMs), process.pid);
+    const pids = entries.map(({ pid }) => pid);
+    const claudeIds = entries.map(({ claudeId }) => claudeId).filter((claudeId) => claudeIdPattern.test(claudeId));
+    return findLeftovers(entries, await readProcesses(pids, timeoutMs, claudeIds));
   } catch (error) {
     log(`Übrig gebliebene Prozesse nicht geprüft, keiner wird beendet: ${describeError(error)}`);
     return null;

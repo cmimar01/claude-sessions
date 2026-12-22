@@ -10,6 +10,7 @@ const { readBackendInfo } = require('../backend/address');
 const { isAlive } = require('../backend/processes');
 const { connect } = require('../client/connection');
 const { claudeSetup, until } = require('./claude-setup');
+const { recordedProcesses, runningOwnProcesses } = require('./own-processes');
 
 const backendProcess = path.join(__dirname, 'fixtures', 'backend-process.js');
 
@@ -35,24 +36,23 @@ function openBackends(t, env) {
   }
 
   // Also those that have not logged anything yet.
-  const recordedPids = () => JSON.parse(fs.readFileSync(file, 'utf8')).processes.map(({ pid }) => pid);
-  return { ...setup, file, startBackend, recordedPids };
+  return { ...setup, file, startBackend, recorded: () => recordedProcesses(dataDir) };
 }
 
 const attach = (ui, id) => ui.call('attach', { id, cols: 80, rows: 24 });
 
 test('no claude outlives a backend that is killed right after starting it, once the next one answers', async (t) => {
-  const { dataDir, file, workDir, startBackend, recordedPids } = openBackends(t);
+  const { dataDir, file, workDir, startBackend, recorded } = openBackends(t);
   for (let round = 0; round < 3; round++) {
     const { ui, kill } = await startBackend();
     const ids = await Promise.all(Array.from({ length: 6 }, () => ui.call('create', { name: 'Eins', cwd: workDir })));
     await Promise.all(ids.map((id) => attach(ui, id)));
-    const pids = recordedPids();
-    assert.equal(pids.length, 6);
+    const started = recorded();
+    assert.equal(started.length, 6);
     await kill();
     const next = await startBackend();
     assert.deepEqual((await next.ui.call('list')).running, []);
-    assert.deepEqual(pids.filter(isAlive), []);
+    assert.deepEqual(await runningOwnProcesses(started), []);
     assert.equal(fs.existsSync(file), false);
     await next.ui.call('shutdown');
     await until(() => !readBackendInfo(dataDir));
@@ -65,14 +65,14 @@ test('a claude that ignores the end of its terminal is gone before its session c
   const id = await first.ui.call('create', { name: 'Eins', cwd: setup.workDir });
   await attach(first.ui, id);
   await until(() => setup.claudeLog('start').length === 1);
-  const [pid] = setup.recordedPids();
+  const started = setup.recorded();
   await first.kill();
-  assert.equal(isAlive(pid), true, 'it does not end by itself at once');
+  assert.equal((await runningOwnProcesses(started)).length, 1, 'it does not end by itself at once');
 
   const next = await setup.startBackend();
-  assert.equal(isAlive(pid), false);
+  assert.deepEqual(await runningOwnProcesses(started), []);
   assert.equal((await attach(next.ui, id)).running, true);
-  assert.notEqual(setup.recordedPids()[0], pid);
+  assert.ok(setup.recorded()[0].seenAt > started[0].seenAt);
   await next.ui.call('shutdown');
   assert.equal(fs.existsSync(setup.file), false);
 });
@@ -103,7 +103,7 @@ test('a session whose old process may still run says so instead of starting a se
   });
   const answer = await backend.sessions.attach({ id, cols: 80, rows: 24 });
   assert.equal(answer.running, false);
-  assert.match(answer.snapshot.replace(/\s+/g, ' '), new RegExp(`Prozess ${old.pid} `));
+  assert.match(answer.snapshot.replace(/\s+/g, ' '), new RegExp(`Prozess ${old.pid} .*Prüfe zuerst`));
   assert.deepEqual(claudeLog('start'), []);
 
   old.kill('SIGKILL');

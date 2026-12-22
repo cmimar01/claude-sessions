@@ -171,7 +171,9 @@ function createSessions({
       reportFailure(
         id,
         `Der alte Prozess ${blockingPid} dieser Session läuft vielleicht noch. ` +
-          'Zwei zugleich würden die Unterhaltung beschädigen. Beende ihn von Hand, danach startet Enter die Session.',
+          'Zwei zugleich würden die Unterhaltung beschädigen. Prüfe zuerst, was der Prozess mit dieser Nummer ist: ' +
+          'Windows und Linux vergeben Nummern neu, es kann ein fremdes Programm sein. Beende ihn nur, wenn es ' +
+          'das claude dieser Session ist. Sobald er weg ist, startet Enter die Session.',
       );
       return;
     }

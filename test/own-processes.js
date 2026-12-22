@@ -7,16 +7,20 @@ const TIMEOUT_MS = 30000;
 // Linux tells the start of a process only in steps of 10 ms.
 const ROUNDING_MS = 50;
 
-// Ends the processes in `known()`, a list of { pid, seenAt } that may still grow, until none is left. Windows gives a
-// number away again within seconds, also to a program of the user. So a process is only ours if it was already there
-// when ours was seen with this number.
+// Those of `known`, a list of { pid, seenAt }, that still run. Windows gives a number away again within seconds, also to
+// a program of the user. So a process is only ours if it was already there when ours was seen with this number.
+async function runningOwnProcesses(known) {
+  const alive = known.filter(({ pid }) => isAlive(pid));
+  if (alive.length === 0) return [];
+  const isOwn = (found) => alive.some(({ pid, seenAt }) => pid === found.pid && found.startedAt <= seenAt + ROUNDING_MS);
+  return (await readProcesses([], TIMEOUT_MS)).filter(isOwn);
+}
+
+// Until none is left. The list that `known` returns may still grow.
 async function endOwnProcesses(known) {
   const deadline = Date.now() + TIMEOUT_MS;
   for (;;) {
-    const alive = known().filter(({ pid }) => isAlive(pid));
-    if (alive.length === 0) return;
-    const isOwn = (found) => alive.some(({ pid, seenAt }) => pid === found.pid && found.startedAt <= seenAt + ROUNDING_MS);
-    const own = (await readProcesses([], TIMEOUT_MS)).filter(isOwn);
+    const own = await runningOwnProcesses(known());
     if (own.length === 0) return;
     assert.ok(Date.now() < deadline, `Still running: ${own.map(({ pid }) => pid)}`);
     await endProcesses(own, TIMEOUT_MS);
@@ -33,4 +37,4 @@ function recordedProcesses(dataDir) {
   }
 }
 
-module.exports = { endOwnProcesses, recordedProcesses };
+module.exports = { endOwnProcesses, recordedProcesses, runningOwnProcesses };
