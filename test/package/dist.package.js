@@ -108,6 +108,13 @@ describe('a silent installer', { skip: !isWindows, concurrency: 3 }, () => {
     assert.deepEqual([backend.exitCode, window.exitCode], [0, 0], 'neither was killed');
   });
 
+  test('asks a backend again that did not end the first time', async (t) => {
+    const { startBackend, install } = await installerSetup(t);
+    const backend = await startBackend('late');
+    assert.equal(await install(), 0);
+    assert.equal(backend.exitCode, 0);
+  });
+
   test('gives up while the tools are being updated', async (t) => {
     const { startBackend, install } = await installerSetup(t);
     const backend = await startBackend('updating');
