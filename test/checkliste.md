@@ -10,7 +10,7 @@ Prüft das in `docs/index.md` beschriebene Verhalten von Hand, zuerst gegen die 
 | 2 | App starten, mit `claude` unter `~/.local/bin` und zusätzlich im `PATH`: Sessions nutzen die native Installation. | | |
 | 3 | Ohne `~/.local/bin/claude(.exe)` eine Session starten: Die App verwendet `claude` aus dem `PATH`, mit bestehender Anmeldung und den Berechtigungen von Claude Code. | | |
 | 4 | Mehrere Sessions gleichzeitig öffnen: Jede läuft als eigener `claude`-Prozess im eingebetteten Terminal und behält beim Wechsel ihren Inhalt. | | |
-| 5 | Netzwerkverbindungen der App beobachten (ohne die `claude`-Prozesse): Ausser der Update-Prüfung bei GitHub verbindet sie sich nicht ins Internet. | | |
+| 5 | Netzwerkverbindungen der App beobachten (ohne die `claude`-Prozesse): Ausser für Updates bei GitHub verbindet sie sich nicht ins Internet. | | |
 
 ## Sessions anlegen
 
@@ -149,12 +149,12 @@ Prüft das in `docs/index.md` beschriebene Verhalten von Hand, zuerst gegen die 
 
 | Nr. | Prüfung | GUI | TUI |
 |---|---|---|---|
-| 89 | Installierte App starten und eine neuere Version unter Releases bereitstellen: Beim Start und danach alle 4 Stunden wird sie gefunden, im Hintergrund geladen, per Systembenachrichtigung gemeldet und beim nächsten Beenden installiert. | | |
+| 89 | Installierte App starten und eine neuere Version unter Releases bereitstellen: Beim Start und danach alle 4 Stunden wird sie gefunden, aber nicht geladen. Fenster schliessen und öffnen installiert nichts. | | |
 | 90 | Auf die Versionszeile unten in der Seitenleiste klicken («Nach Updates suchen»): Die Prüfung läuft sofort. | | |
-| 91 | Bei bereitliegendem Update: Die Zeile heisst «Auf <version> aktualisieren und neu starten», ein Klick installiert es. | | |
-| 92 | Dasselbe mit arbeitenden Sessions: Die App fragt vorher nach; bei Ablehnung läuft alles weiter. | | |
+| 91 | Bei einer neueren Version: Die Zeile heisst «Version X ist da. Client und Backend jetzt aktualisieren?». Ein Klick lädt sie mit Fortschritt, installiert sie und startet die App wieder. | | |
+| 92 | Dasselbe mit laufenden Sessions: Die App fragt vorher und nennt, wie viele laufen und arbeiten; bei «Abbrechen» läuft alles weiter und nichts wird geladen. Nach dem Update setzt Enter die Sessions fort. | | |
 | 93 | Die App aus dem Quellcode starten (`npm ci`, `npm start`): Sie prüft nicht auf Updates. | | |
-| 94 | Eine Vorabversion installieren: Sie wird durch das nächste stabile Release ersetzt, sofern es neuer ist. | | |
+| 94 | Eine Vorabversion installieren: Sie bietet das nächste stabile Release an, sofern es neuer ist. | | |
 
 ## Ablage und Datenschutz
 
@@ -176,4 +176,9 @@ Prüft das in `docs/index.md` beschriebene Verhalten von Hand, zuerst gegen die 
 | 103 | «Alles beenden», während Claude Code und Plugins aktualisiert werden: Die Seitenleiste sagt, warum es nicht geht, alles läuft weiter. | | |
 | 104 | Den Backend-Prozess beenden (Prozess-ID in `backend.json`): Die Seitenleiste meldet es, ein neues Backend startet, Enter setzt die Session fort. Gleich nochmals beenden: Die App bietet «Erneut versuchen» an. | | |
 | 105 | Die App ein zweites Mal starten: Das offene Fenster kommt nach vorn. | | |
-| 106 | Bei bereitliegendem Update das Fenster mit laufenden Sessions schliessen: Es wird nichts installiert, die Sessions laufen weiter. Ohne laufende Session wird installiert. | | |
+| 106 | Während des Downloads eines Updates das Fenster schliessen: Es wird nichts installiert, die Sessions laufen weiter. | | |
+| 107 | Mit geschlossenem Fenster und laufender Session den Windows-Installer von Hand starten, dann die App deinstallieren: Beide fragen vorher; bei «Abbrechen» läuft die Session weiter, sonst endet auch das Backend. | | |
+| 108 | Mit laufender Session eine andere Version der App starten: Sie fragt, ob das Backend der alten Version beendet werden soll; «Abbrechen» macht mit ihm weiter. Ohne laufende Session ersetzt sie es ohne Frage. | | |
+| 109 | Version 0.6.44 mit ihrem alten Updater auf das neue Release aktualisieren: Die neue Version startet, die Sessions stehen in der Liste. | | |
+| 110 | AppImage: Fenster schliessen, während eine Session läuft, und wieder öffnen: Die Session läuft noch. Danach ein Update installieren: Die Datei behält ihren Namen und startet als neue Version. | | |
+| 111 | Automatisch, ohne Installation: `npm run dist`, `npm run test:package`, dann `npm run test:gui` mit `GUI_PACKAGED=dist/win-unpacked`. | | |

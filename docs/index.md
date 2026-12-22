@@ -6,7 +6,7 @@ title: Claude Sessions
 
 Claude Sessions ist eine Desktop-App (Electron), die mehrere Claude-Code-Sessions in einem Fenster hält. Jede Session läuft als eigener `claude`-Prozess in einem eingebetteten Terminal. Die Liste links zeigt, welche Session gerade arbeitet und welche auf Eingabe wartet. Die Prozesse gehören einem Backend im Hintergrund: Wer das Fenster schliesst, beendet keine Session.
 
-Die App ist ein Wrapper um die installierte Claude-Code-CLI. Sie ersetzt weder Anmeldung noch Berechtigungen von Claude Code. Ins Internet verbindet sie sich selbst nur für die Update-Prüfung bei GitHub. Details stehen unter [Sicherheit und Datenschutz](sicherheit-und-datenschutz.md).
+Die App ist ein Wrapper um die installierte Claude-Code-CLI. Sie ersetzt weder Anmeldung noch Berechtigungen von Claude Code. Ins Internet verbindet sie sich selbst nur für Updates bei GitHub. Details stehen unter [Sicherheit und Datenschutz](sicherheit-und-datenschutz.md).
 
 ## Voraussetzungen
 
@@ -15,11 +15,19 @@ Die App ist ein Wrapper um die installierte Claude-Code-CLI. Sie ersetzt weder A
 
 ## Installation
 
-**Release-Build:** Unter [Releases](https://github.com/cmimar01/claude-sessions/releases) liegen ein Windows-Installer (`.exe`, NSIS) und ein Linux-AppImage. Die Builds entstehen per GitHub Actions aus `master`: Erhöht ein Merge die Version in `package.json`, setzt der Workflow den Tag `v<version>` auf diesen Commit und baut das Release. Es bleibt ein Entwurf, bis Installer, AppImage und `latest*.yml` hochgeladen sind. Erst dann sieht der Autoupdater es. Scheitert ein Build, bleibt der Entwurf liegen. Die Builds sind nicht code-signiert, Windows SmartScreen warnt deshalb beim ersten Start. Ein Ruleset im Repository verbietet, `v*`-Tags anzulegen, zu verschieben oder zu löschen. Nur der Workflow darf es, über einen Deploy-Key.
+**Release-Build:** Unter [Releases](https://github.com/cmimar01/claude-sessions/releases) liegen ein Windows-Installer (`.exe`, NSIS) und ein Linux-AppImage. Die Builds entstehen per GitHub Actions aus `master`: Erhöht ein Merge die Version in `package.json`, setzt der Workflow den Tag `v<version>` auf diesen Commit und baut das Release. Es bleibt ein Entwurf, bis Installer, AppImage und `latest*.yml` hochgeladen sind. Erst dann finden es die installierten Apps. Scheitert ein Build, bleibt der Entwurf liegen. Die Builds sind nicht code-signiert, Windows SmartScreen warnt deshalb beim ersten Start. Ein Ruleset im Repository verbietet, `v*`-Tags anzulegen, zu verschieben oder zu löschen. Nur der Workflow darf es, über einen Deploy-Key.
 
-**Vorabversion:** Unter Actions, "Vorabversion", "Run workflow" einen Branch wählen (oder `gh workflow run prerelease.yml --ref <branch>`). Der Lauf baut Installer und AppImage mit der Version `<version>-pre.<laufnummer>` und legt sie als Artefakte am Lauf ab, 14 Tage lang. Tag und Release entstehen nicht, der Autoupdater sieht die Vorabversion nicht. Nach der Installation holt er das nächste stabile Release, das neuer ist. Wer testen will, erhöht deshalb vorher die Version im Branch.
+**Vorabversion:** Unter Actions, "Vorabversion", "Run workflow" einen Branch wählen (oder `gh workflow run prerelease.yml --ref <branch>`). Der Lauf baut Installer und AppImage mit der Version `<version>-pre.<laufnummer>` und legt sie als Artefakte am Lauf ab, 14 Tage lang. Tag und Release entstehen nicht, installierte Apps sehen die Vorabversion nicht. Nach der Installation bietet sie das nächste stabile Release an, das neuer ist. Wer testen will, erhöht deshalb vorher die Version im Branch.
 
-**Updates:** Die installierte App prüft beim Start und danach alle 4 Stunden, ob unter Releases eine neuere Version liegt. Ein Update lädt sie im Hintergrund, meldet es per Systembenachrichtigung und installiert es beim nächsten Schliessen des Fensters, wenn keine Session mehr läuft. Laufen noch welche, wartet das Update, denn die Installation beendet das Backend und damit die Sessions. Ein Klick auf die Versionszeile unten in der Seitenleiste («Nach Updates suchen») prüft sofort. Liegt ein Update bereit, heisst sie «Auf <version> aktualisieren und neu starten» und installiert es per Klick. Arbeiten noch Sessions, fragt die App vorher nach, weil der Neustart deren Antworten abbricht. Aus dem Quellcode gestartet, prüft die App nicht.
+**Updates:** Das Backend der installierten App prüft beim Start und danach alle 4 Stunden, ob unter Releases eine neuere Version liegt. Dafür liest es nur eine kleine Datei. Ein Klick auf die Versionszeile unten in der Seitenleiste («Nach Updates suchen») prüft sofort. Gibt es eine neuere Version, steht dort «Version X ist da. Client und Backend jetzt aktualisieren?». Erst der Klick darauf lädt sie. Laufen Sessions, nennt die App vorher ihre Zahl und wie viele arbeiten; «Abbrechen» ändert nichts. Ist die Datei geladen und geprüft, enden Sessions, Backend und Fenster, die neue Version wird installiert und die App startet wieder. Mit Enter gehen die Sessions weiter. Scheitert der Download, laufen die Sessions unberührt weiter. Wer nicht klickt, behält seine Version, auch wenn das Fenster geschlossen wird. Aus dem Quellcode gestartet, prüft die App nicht.
+
+Auf Linux ersetzt das Update das AppImage unter seinem bisherigen Namen, auch wenn darin eine ältere Version steht. Ist es dort nicht schreibbar, nennt die Meldung die Seite mit den Releases.
+
+Hinter einem Proxy gilt die Umgebungsvariable `HTTPS_PROXY` (Ausnahmen in `NO_PROXY`), Zertifikate kommen auch aus dem Zertifikatsspeicher des Systems. Die Proxy-Einstellungen von Windows, Skripte zur Proxy-Konfiguration (PAC) und die Anmeldung am Proxy mit dem Windows-Konto kennt das Backend nicht. Dort lädt man den Installer von Hand.
+
+**Von Hand installieren oder deinstallieren:** Läuft das Backend noch, beendet der Windows-Installer es zuerst. Laufen Sessions, fragt er vorher, ausser im stillen Modus (`/S`), dort enden sie ohne Rückfrage. Während Claude Code und Plugins aktualisiert werden, wartet er oder bricht ab.
+
+**Andere Version des Backends:** Läuft beim Öffnen noch das Backend einer anderen Version, ersetzt die App es ohne Rückfrage, wenn keine Session läuft. Sonst fragt sie. «Abbrechen» macht mit dem alten Backend weiter; versteht die App dieses nicht mehr, schliesst sie sich.
 
 **Aus dem Quellcode:**
 
@@ -28,7 +36,7 @@ npm ci
 npm start
 ```
 
-Node.js-Version laut `.nvmrc`: 24. Das Backend läuft dabei mit dem Node.js, das `npm start` ausführt. Mit der Umgebungsvariable `CLAUDE_SESSIONS_DATA_DIR` legt die App alle ihre Daten in einen anderen Ordner und läuft so neben der installierten App, ohne deren Sessions anzufassen. Nur eingefügte Bilder liegen weiter im gemeinsamen Temp-Ordner.
+Node.js-Version laut `.nvmrc`: 24. Das Backend läuft dabei mit dem Node.js, das `npm start` ausführt. Der Release-Build bringt sein eigenes Node.js mit (`scripts/fetch-node.js`). Mit der Umgebungsvariable `CLAUDE_SESSIONS_DATA_DIR` legt die App alle ihre Daten in einen anderen Ordner und läuft so neben der installierten App, ohne deren Sessions anzufassen. Nur eingefügte Bilder liegen weiter im gemeinsamen Temp-Ordner.
 
 ## Bedienung
 
@@ -104,6 +112,7 @@ Schlägt eine Aktion fehl, steht der Grund in einem Kasten in der Seitenleiste.
 | `%APPDATA%\claude-sessions\running.json` | Prozess-ID, Session-ID und Startzeit der laufenden Prozesse, damit nach einem Absturz keiner übrig bleibt. Besteht nur, solange eine Session läuft | lesen, schreiben |
 | `%APPDATA%\claude-sessions\backend.log`, `gui.log` | Fehler und wichtige Ereignisse von Backend und Fenster, ohne Prompts und Terminal-Inhalte. Ab 1 MB beginnt eine neue Datei, die alte bleibt als `.log.1` | schreiben |
 | `%APPDATA%\claude-sessions\crash.log` | Zeitpunkt, Grund und Exit-Code, wenn ein Prozess der App endet. Ein Absturz des Hauptprozesses hinterlässt hier keine Zeile, nur einen Dump | schreiben |
+| `%APPDATA%\claude-sessions\updates` | Während eines Updates der Installer und eine Kopie von Node.js. Das Backend löscht sie beim nächsten Start | lesen, schreiben |
 | `%APPDATA%\claude-sessions\Crashpad\` | Minidumps bei Abstürzen. Sie enthalten Speicherinhalte der App und bleiben lokal | schreiben |
 | `~/.claude/projects/*/<id>.jsonl` | Transcripts von Claude Code | Existenzprüfung; Inhalt nur bei Strg+Klick auf `[Image #N]`, um das Bild zu lesen |
 | `~/.claude/history.jsonl` | Prompt-Verlauf von Claude Code | lesen bei Alt+Pfeil, gefiltert auf die eigene Session |
