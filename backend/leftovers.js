@@ -26,7 +26,8 @@ function readEntries(file) {
   return processes;
 }
 
-const isFromThatTime = ({ startedAt }, found) => Math.abs(found.startedAt - startedAt) <= START_TOLERANCE_MS;
+const isFromThatTime = ({ startedAt }, found) =>
+  found.startedAt !== null && Math.abs(found.startedAt - startedAt) <= START_TOLERANCE_MS;
 
 const namesSessionOf = ({ claudeId }, { commandLine }) =>
   claudeIdPattern.test(claudeId) && Boolean(commandLine?.includes(claudeId));
@@ -37,10 +38,12 @@ const isSetupOf = (entry, found) => found.parentPid === entry.backendPid && isFr
 
 // The user may have resumed the session by hand and got the old PID. And on Linux a claude that sets its title erases
 // its command line.
-function mayBeClaudeOf(entry, found) {
-  const { commandLine } = found;
-  if (commandLine === null || namesSessionOf(entry, found)) return true;
-  return isFromThatTime(entry, found) && !anyClaudeIdPattern.test(commandLine);
+function mayBeClaudeOf(entry, found, bootedAt) {
+  const { startedAt, commandLine } = found;
+  // Whatever runs has started after the computer, so it cannot be a claude from before.
+  if (startedAt === null) return !(bootedAt - entry.startedAt > START_TOLERANCE_MS);
+  if (namesSessionOf(entry, found)) return true;
+  return isFromThatTime(entry, found) && !anyClaudeIdPattern.test(commandLine ?? '');
 }
 
 // A launcher such as `claude.cmd` with the claude it has started. Whatever else a claude has opened, such as an editor
@@ -54,7 +57,7 @@ function withLaunched(entry, claude, table) {
 }
 
 // From the entries of the last backend and the processes that run: those `toEnd`, and the entries that are `uncertain`.
-function findLeftovers(entries, table) {
+function findLeftovers(entries, table, bootedAt) {
   const toEnd = [];
   const uncertain = [];
   entries.forEach((entry) => {
@@ -63,20 +66,20 @@ function findLeftovers(entries, table) {
     if (!entry.claudeId) {
       if (isSetupOf(entry, found)) toEnd.push(found);
     } else if (isClaudeOf(entry, found)) toEnd.push(...withLaunched(entry, found, table));
-    else if (mayBeClaudeOf(entry, found)) uncertain.push(entry);
+    else if (mayBeClaudeOf(entry, found, bootedAt)) uncertain.push(entry);
   });
   return { toEnd, uncertain };
 }
 
-// Null if it cannot be read what runs.
-async function lookUp(entries, { log, readProcesses, timeoutMs }) {
+async function lookUp(entries, { log, readProcesses, bootedAt, timeoutMs }) {
   try {
     const pids = entries.map(({ pid }) => pid);
     const claudeIds = entries.map(({ claudeId }) => claudeId).filter((claudeId) => claudeIdPattern.test(claudeId));
-    return findLeftovers(entries, await readProcesses(pids, timeoutMs, claudeIds));
+    return findLeftovers(entries, await readProcesses(pids, timeoutMs, claudeIds), bootedAt());
   } catch (error) {
     log(`Übrig gebliebene Prozesse nicht geprüft, keiner wird beendet: ${describeError(error)}`);
-    return null;
+    const unknown = entries.map(({ pid }) => ({ pid, parentPid: null, startedAt: null, commandLine: null }));
+    return findLeftovers(entries, unknown, bootedAt());
   }
 }
 
@@ -107,11 +110,11 @@ async function endLeftovers({ dataDir, log, processes = osProcesses, timeoutMs =
   const alive = entries.filter(({ pid }) => isAlive(pid));
   // Usually all have ended with their terminals. Asking Windows takes a second.
   const found = alive.length ? await lookUp(alive, { ...processes, log, timeoutMs }) : { toEnd: [], uncertain: [] };
-  if (found?.toEnd.length) {
+  if (found.toEnd.length) {
     await endAll(found.toEnd, { ...processes, log, timeoutMs: Math.max(1, deadline - Date.now()) });
   }
-  const mayBeOurs = ({ pid, claudeId }) => (found ? found.toEnd.some((leftover) => leftover.pid === pid) : claudeId);
-  const blocked = alive.filter((entry) => isAlive(entry.pid) && (found?.uncertain.includes(entry) || mayBeOurs(entry)));
+  const isOurs = ({ pid }) => found.toEnd.some((leftover) => leftover.pid === pid);
+  const blocked = alive.filter((entry) => isAlive(entry.pid) && (found.uncertain.includes(entry) || isOurs(entry)));
   if (blocked.length) log(`Läuft vielleicht noch: ${blocked.map(({ pid }) => pid).join(', ')}`);
   else removeFile(file, log);
   return blocked;

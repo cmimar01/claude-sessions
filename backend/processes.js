@@ -16,14 +16,13 @@ $asked = $env:CLAUDE_SESSIONS_PIDS -split ','
 $texts = @($env:CLAUDE_SESSIONS_TEXTS -split ',' | Where-Object { $_ })
 $all = Get-CimInstance Win32_Process -Property ProcessId, ParentProcessId, CreationDate, CommandLine
 $found = foreach ($entry in $all) {
-  if (-not $entry.CreationDate) { continue }
   $line = $entry.CommandLine
   $isAsked = $asked -contains $entry.ProcessId
   foreach ($text in $texts) { if ($line -and $line.Contains($text)) { $isAsked = $true } }
   @{
     pid = $entry.ProcessId
     parentPid = $entry.ParentProcessId
-    startedAt = ([DateTimeOffset]$entry.CreationDate).ToUnixTimeMilliseconds()
+    startedAt = if ($entry.CreationDate) { ([DateTimeOffset]$entry.CreationDate).ToUnixTimeMilliseconds() } else { $null }
     commandLine = if ($isAsked) { $line } else { $null }
   }
 }
@@ -51,6 +50,8 @@ async function runPowershell(script, timeout, pids, texts = []) {
   return (await runFile(...powershellCommand(script), options)).stdout;
 }
 
+const bootedAt = () => Date.now() - os.uptime() * 1000;
+
 // Null if the process has ended or is only left as an entry for its parent.
 function readLinuxStat(pid) {
   let stat;
@@ -65,7 +66,7 @@ function readLinuxStat(pid) {
 }
 
 function readLinuxProcesses(askedPids, texts) {
-  const bootedAt = Date.now() - os.uptime() * 1000;
+  const bootTime = bootedAt();
   return fs
     .readdirSync('/proc')
     .filter((name) => /^\d+$/.test(name))
@@ -73,7 +74,7 @@ function readLinuxProcesses(askedPids, texts) {
       const pid = Number(name);
       const stat = readLinuxStat(pid);
       if (!stat) return [];
-      const startedAt = bootedAt + (stat.startTicks / LINUX_TICKS_PER_SECOND) * 1000;
+      const startedAt = bootTime + (stat.startTicks / LINUX_TICKS_PER_SECOND) * 1000;
       const line = askedPids.includes(pid) || texts.length ? readLinuxCommandLine(pid) : null;
       const isAsked = askedPids.includes(pid) || texts.some((text) => line?.includes(text));
       return [{ pid, ...stat, startedAt, commandLine: isAsked ? line : null }];
@@ -90,7 +91,7 @@ function readLinuxCommandLine(pid) {
 }
 
 // Everything that runs, as { pid, parentPid, startedAt, commandLine }. The command line is null except for `askedPids`
-// and those that contain one of the `texts`, and also there if it cannot be read.
+// and those that contain one of the `texts`. What cannot be read is null too.
 async function readProcesses(askedPids, timeoutMs, texts = []) {
   if (!isWindows) return readLinuxProcesses(askedPids, texts);
   return JSON.parse(await runPowershell(listScript, timeoutMs, askedPids, texts));
@@ -123,4 +124,4 @@ function isAlive(pid) {
   return isWindows || readLinuxStat(pid) !== null;
 }
 
-module.exports = { endProcesses, isAlive, readProcesses };
+module.exports = { bootedAt, endProcesses, isAlive, readProcesses };

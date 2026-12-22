@@ -13,7 +13,7 @@ async function runningOwnProcesses(known) {
   const alive = known.filter(({ pid }) => isAlive(pid));
   if (alive.length === 0) return [];
   const isOwn = (found) => alive.some(({ pid, seenAt }) => pid === found.pid && found.startedAt <= seenAt + ROUNDING_MS);
-  return (await readProcesses([], TIMEOUT_MS)).filter(isOwn);
+  return (await readProcesses([], TIMEOUT_MS)).filter((found) => found.startedAt !== null && isOwn(found));
 }
 
 // Until none is left. The list that `known` returns may still grow.

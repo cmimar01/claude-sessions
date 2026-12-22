@@ -21,7 +21,7 @@ const setupEntry = { ...claudeEntry, claudeId: null };
 const claudeProcess = { pid: 1000, parentPid: 1, startedAt: recordedAt - 100, commandLine: `claude.exe --resume ${claudeId} --settings {}` };
 const setupProcess = { pid: 1000, parentPid: oldBackend, startedAt: recordedAt + 1500, commandLine: 'powershell.exe' };
 
-const pidsToEnd = (entry, table) => findLeftovers([entry], table).toEnd.map(({ pid }) => pid);
+const pidsToEnd = (entry, table) => findLeftovers([entry], table, 0).toEnd.map(({ pid }) => pid);
 
 const identityCases = {
   'claude with the recorded PID and its session id is ours': [claudeEntry, claudeProcess, [1000]],
@@ -66,6 +66,17 @@ test('of a setup only the shell goes', () => {
 
 const uncertainCases = {
   'if its command line cannot be read': [{ commandLine: null }, true],
+  'but not if its command line cannot be read and it is from another time': [
+    { commandLine: null, startedAt: recordedAt + 2001 },
+    false,
+  ],
+  'if nothing of it can be read': [{ commandLine: null, startedAt: null }, true],
+  'if its command line fits and its time cannot be read': [{ startedAt: null }, true],
+  'but not if nothing can be read and the computer was started later': [
+    { commandLine: null, startedAt: null },
+    false,
+    recordedAt + 2001,
+  ],
   'if the session was resumed by hand under the same PID': [{ startedAt: recordedAt + 60000 }, true],
   'if it has erased its command line': [{ commandLine: '' }, true],
   'if its command line names no session': [{ commandLine: 'claude' }, true],
@@ -73,13 +84,19 @@ const uncertainCases = {
   'but not if another program has got the PID later': [{ commandLine: 'notepad.exe', startedAt: recordedAt + 60000 }, false],
 };
 
-for (const [name, [differences, isUncertain]] of Object.entries(uncertainCases)) {
+for (const [name, [differences, isUncertain, bootedAt = 0]] of Object.entries(uncertainCases)) {
   test(`a claude that may be ours is not ended, but keeps its session from starting, ${name}`, () => {
-    const { toEnd, uncertain } = findLeftovers([claudeEntry], [{ ...claudeProcess, ...differences }]);
+    const { toEnd, uncertain } = findLeftovers([claudeEntry], [{ ...claudeProcess, ...differences }], bootedAt);
     assert.deepEqual(toEnd, []);
     assert.deepEqual(uncertain, isUncertain ? [claudeEntry] : []);
   });
 }
+
+test('an entry without a time stays uncertain if nothing of the process can be read', () => {
+  const entry = { ...claudeEntry, startedAt: undefined };
+  const { uncertain } = findLeftovers([entry], [{ ...claudeProcess, commandLine: null, startedAt: null }], recordedAt);
+  assert.deepEqual(uncertain, [entry]);
+});
 
 function openFolder(t) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-sessions-test-'));
@@ -190,6 +207,15 @@ test('a claude that has erased its command line is left alone', { skip: process.
   assert.equal(isAlive(child.pid), true);
 });
 
+test('after a restart of the computer a system process with an old PID blocks no session', { skip: process.platform !== 'win32' }, async (t) => {
+  const { dataDir, file, leave, log } = openFolder(t);
+  const systemPid = 4;
+  leave({ ...claudeEntry, pid: systemPid, startedAt: processes.bootedAt() - 60000 });
+  assert.deepEqual(await endLeftovers({ dataDir, log, timeoutMs: 20000 }), []);
+  assert.equal(isAlive(systemPid), true);
+  assert.equal(fs.existsSync(file), false);
+});
+
 test('a process of Windows that may not be opened is alive', { skip: process.platform !== 'win32' }, () => {
   const systemPid = 4;
   assert.equal(isAlive(systemPid), true);
@@ -210,10 +236,10 @@ test('a process whose time has changed since the lookup is not ended', async (t)
 });
 
 test('if the lookup fails nothing is ended and the session has to wait until the process is gone', async (t) => {
-  const { dataDir, leave, log, logged, startProcess } = openFolder(t);
+  const { dataDir, leave, log, logged, startProcess, entryOf } = openFolder(t);
   const child = await startProcess(undefined, claudeId);
-  const entry = { ...claudeEntry, pid: child.pid };
-  leave(entry);
+  const entry = entryOf(child);
+  leave(entry, { ...entryOf(child), id: 'c', startedAt: processes.bootedAt() - 60000 });
   const failing = { ...processes, readProcesses: async () => assert.fail('no access') };
   const blocked = await endLeftovers({ dataDir, log, processes: failing });
   assert.deepEqual(blocked, [entry]);
