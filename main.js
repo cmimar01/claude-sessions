@@ -20,10 +20,11 @@ const { execFile, execFileSync } = require('child_process');
 const { promisify } = require('util');
 const pty = require('node-pty');
 const { autoUpdater } = require('electron-updater');
+const { defaultDataDir } = require('./backend/address');
 const { launchPlan, setupShell } = require('./backend/launch-plan');
 const { isWebUrl, linkLabels } = require('./backend/link');
 
-app.setPath('userData', path.join(app.getPath('appData'), 'claude-sessions'));
+app.setPath('userData', path.resolve(defaultDataDir()));
 const storePath = path.join(app.getPath('userData'), 'sessions.json');
 const crashLogPath = path.join(app.getPath('userData'), 'crash.log');
 const claudeProjectsDir = path.join(os.homedir(), '.claude', 'projects');
