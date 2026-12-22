@@ -56,6 +56,7 @@ function send(event, params) {
 function handleClientEvent(event, params, before) {
   if (event === 'connection-changed') handleConnectionChange(params);
   if (event === 'permissions-changed') newPermissions(before, client.state).forEach(notifyPermission);
+  if (event === 'update-tools-ended' && !win.isDestroyed() && !win.isFocused()) win.flashFrame(true);
   send(event, params);
 }
 
@@ -120,14 +121,6 @@ function notifyPermission(entry) {
     select(entry.id);
   });
   notification.show();
-}
-
-async function updateTools() {
-  try {
-    return await request('update-tools');
-  } finally {
-    if (!win.isDestroyed() && !win.isFocused()) win.flashFrame(true);
-  }
 }
 
 async function launchFromSelection(id, text) {
@@ -213,7 +206,6 @@ ipcMain.on('ready', () => {
 ipcMain.handle('request', (_e, method, params) => request(method, params));
 // The screen goes to the window as an event, see `send`.
 ipcMain.handle('attach', (_e, params) => attempt('attach', () => client.attach(params).then(() => null)));
-ipcMain.handle('update-tools', updateTools);
 ipcMain.handle('read-clipboard', async () => ({
   text: await clipboard.readText(),
   hasImage: await clipboard.has('image/png'),

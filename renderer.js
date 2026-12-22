@@ -565,7 +565,8 @@ function showState(newState) {
   state = newState;
   showStore();
   if (selectedId && isRunning(state, selectedId)) attachUnlessShown(selectedId);
-  if (state.updatingTools) updateTools();
+  if (state.updatingTools) showToolsProgress(state.toolsProgress);
+  $('new-session').disabled = false;
   if (state.warning) showNotice($('failure'), { title: 'Hinweis', detail: state.warning });
   showBackendNotice();
   reportView();
@@ -576,6 +577,7 @@ function showLoss(before) {
     if (entry.isAttached && isRunning(before, id)) showEnd(id);
     Object.assign(entry, { attaching: null, isAttached: false });
   });
+  hideToolsProgress();
 }
 
 function showNotice(section, notice) {
@@ -619,7 +621,11 @@ const eventHandlers = {
   'pty-data': ({ id, data }) => terminals.get(id)?.term.write(data),
   'pty-exit': ({ id }) => showEnd(id),
   'list-changed': showStore,
-  'update-tools-progress': ({ text }) => ($('update-result-detail').textContent = text),
+  'update-tools-progress': ({ text }) => showToolsProgress(text),
+  'update-tools-ended': ({ result }) => {
+    showUpdateResult(messages.updateResult(result));
+    showToolsButton();
+  },
   'app-update-changed': showAppUpdate,
   failure: (notice) => showNotice($('failure'), notice),
   'select-requested': ({ id }) => findSession(state, id) && select(id),
@@ -665,18 +671,35 @@ function showUpdateResult({ title, lines, outdatedCount }) {
   $('update-result').hidden = false;
 }
 
-// Also joins an update that is already running.
-async function updateTools() {
-  const button = $('update-tools');
-  if (button.disabled) return;
-  button.disabled = true;
+// From the click on, before the backend reports the first step.
+let isToolsUpdateRequested = false;
+
+function showToolsButton() {
+  $('update-tools').disabled = isToolsUpdateRequested || state.updatingTools;
+}
+
+// Also in a window that was opened during the update.
+function showToolsProgress(text) {
   showUpdateResult({ ...messages.updateStarted, outdatedCount: 0 });
-  if (state.updatingTools && state.toolsProgress) $('update-result-detail').textContent = state.toolsProgress;
+  if (text) $('update-result-detail').textContent = text;
   $('update-result-buttons').hidden = true;
-  const result = await window.api.updateTools();
-  button.disabled = false;
-  if (result) showUpdateResult(messages.updateResult(result));
-  else $('update-result').hidden = true;
+  showToolsButton();
+}
+
+// A result stays.
+function hideToolsProgress() {
+  const showsProgress = $('update-result-buttons').hidden;
+  if (showsProgress) $('update-result').hidden = true;
+  showToolsButton();
+}
+
+// The result comes with the event `update-tools-ended`.
+async function updateTools() {
+  isToolsUpdateRequested = true;
+  showToolsProgress();
+  await window.api.updateTools();
+  isToolsUpdateRequested = false;
+  hideToolsProgress();
 }
 
 $('update-tools').addEventListener('click', updateTools);

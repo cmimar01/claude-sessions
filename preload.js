@@ -20,7 +20,7 @@ contextBridge.exposeInMainWorld('api', {
   promptHistory: (id) => request('prompt-history', { id }),
   findFile: (id, candidates) => request('find-file', { id, candidates }),
   restartOutdated: () => request('restart-outdated'),
-  updateTools: () => ipcRenderer.invoke('update-tools'),
+  updateTools: () => request('update-tools'),
   readClipboard: () => ipcRenderer.invoke('read-clipboard'),
   writeClipboard: (text) => ipcRenderer.send('write-clipboard', text),
   openExternal: (url) => ipcRenderer.send('open-external', url),

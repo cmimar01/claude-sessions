@@ -92,10 +92,23 @@ function createToolsUpdate({
     } catch (error) {
       if (!(error instanceof VersionsUnreadableError)) throw error;
       return { error: `Versionen nicht lesbar: ${error.message}` };
+    }
+  }
+
+  // The result also goes out as an event, for a UI that has connected during the update.
+  async function updateReportingEnd() {
+    let result;
+    try {
+      result = await updateReportingUnreadableVersions();
+      return result;
+    } catch (error) {
+      result = { error: error.message };
+      throw error;
     } finally {
       areCommandsRunning = false;
       running = null;
       progress = null;
+      emit('update-tools-ended', { result });
     }
   }
 
@@ -103,7 +116,7 @@ function createToolsUpdate({
   function update() {
     if (!running) {
       areCommandsRunning = true;
-      running = updateReportingUnreadableVersions();
+      running = updateReportingEnd();
     }
     return running;
   }

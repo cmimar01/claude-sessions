@@ -22,6 +22,7 @@
     'permissions-changed': ({ entries }) => ({ permissions: entries }),
     'outdated-changed': ({ ids }) => ({ outdated: ids }),
     'update-tools-progress': ({ text }) => ({ updatingTools: true, toolsProgress: text }),
+    'update-tools-ended': () => ({ updatingTools: false, toolsProgress: null }),
     close: () => {
       const { store, warning, ...nothingRuns } = emptyState;
       return nothingRuns;

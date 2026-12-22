@@ -19,17 +19,21 @@ function openUpdate(t, changes, options) {
   const file = path.join(setup.dir, 'tools.json');
   fs.writeFileSync(file, JSON.stringify({ ...state, ...changes }));
   const progress = [];
+  const ended = [];
   let checks = 0;
   const toolsUpdate = createToolsUpdate({
     claude: setup.claude,
     env: { ...setup.env, FAKE_CLAUDE_TOOLS: file },
     homeDir: setup.homeDir,
-    emit: (event, { text }) => progress.push([event, text]),
+    emit: (event, { text, result }) => {
+      if (event === 'update-tools-ended') ended.push(result);
+      else progress.push([event, text]);
+    },
     startupContext: { check: async () => void checks++, outdatedIds: () => (checks ? ['x', 'y'] : []) },
     ...options,
   });
   const commands = () => setup.claudeLog('command').map(({ command }) => command);
-  return { ...setup, toolsUpdate, progress, commands, file };
+  return { ...setup, toolsUpdate, progress, ended, commands, file };
 }
 
 test('updates claude, the marketplaces and their plugins and returns what has changed', async (t) => {
@@ -45,6 +49,21 @@ test('updates claude, the marketplaces and their plugins and returns what has ch
   );
   const [{ cwd, childSession }] = claudeLog('command');
   assert.deepEqual([cwd, childSession], [homeDir, undefined]);
+});
+
+test('every end is reported with the result, also after a failure and for a second update', async (t) => {
+  const { toolsUpdate, ended, file } = openUpdate(t, { plugins: {} });
+  const first = await toolsUpdate.update();
+  assert.deepEqual(ended, [first]);
+  fs.writeFileSync(file, JSON.stringify({ ...state, failing: ['--version'] }));
+  const second = await toolsUpdate.update();
+  assert.match(second.error, /^Versionen nicht lesbar/);
+  assert.deepEqual(ended, [first, second]);
+
+  const startupContext = { check: () => Promise.reject(new Error('kaputt')) };
+  const failing = openUpdate(t, { plugins: {} }, { startupContext });
+  await assert.rejects(failing.toolsUpdate.update(), /kaputt/);
+  assert.deepEqual(failing.ended, [{ error: 'kaputt' }]);
 });
 
 test('a failing step is reported and the others still run', async (t) => {

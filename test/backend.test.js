@@ -12,7 +12,7 @@ const { openTerminal, terminalState, writeTo } = require('./terminal-state');
 
 const eventNames = [
   'pty-data', 'pty-exit', 'running-changed', 'list-changed', 'busy-changed', 'permissions-changed', 'attention-changed',
-  'outdated-changed', 'update-tools-progress',
+  'outdated-changed', 'update-tools-progress', 'update-tools-ended',
 ];
 
 // The environment in which the fake claude answers the commands of an update. That waits for the file UPDATE_GATE.
@@ -424,7 +424,9 @@ test('an update goes on when another UI takes over, which sees it and can join i
   assert.equal(tui.last('update-tools-progress').text, '1/2 Claude Code');
   const joined = tui.call('update-tools');
   fs.writeFileSync(env.UPDATE_GATE, '');
-  assert.deepEqual((await joined).changes, ['Claude Code: 1 → 2']);
+  const result = await joined;
+  assert.deepEqual(result.changes, ['Claude Code: 1 → 2']);
+  assert.deepEqual(tui.last('update-tools-ended').result, result, 'also without joining');
   assert.equal(tui.last('update-tools-progress').text, '2/2 Marketplaces');
   assert.equal((await tui.call('list')).updatingTools, false);
 });
