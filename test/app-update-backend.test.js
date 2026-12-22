@@ -59,5 +59,5 @@ test('an update refused for running sessions leaves them alone, with consent the
   window.kill('SIGKILL');
   await until(() => records().length);
   const [{ args, alive }] = records();
-  assert.deepEqual([args, alive], [isWindows ? ['--updated', '/S', '--force-run'] : [], []]);
+  assert.deepEqual([args, alive], [isWindows ? ['--updated', '--force-run'] : [], []]);
 });

@@ -151,7 +151,7 @@ Prüft das in `docs/index.md` beschriebene Verhalten von Hand, zuerst gegen die 
 |---|---|---|---|
 | 89 | Installierte App starten und eine neuere Version unter Releases bereitstellen: Beim Start und danach alle 4 Stunden wird sie gefunden, aber nicht geladen. Fenster schliessen und öffnen installiert nichts. | | |
 | 90 | Auf die Versionszeile unten in der Seitenleiste klicken («Nach Updates suchen»): Die Prüfung läuft sofort. | | |
-| 91 | Bei einer neueren Version: Die Zeile heisst «Version X ist da. Client und Backend jetzt aktualisieren?». Ein Klick lädt sie mit Fortschritt, installiert sie und startet die App wieder. | | |
+| 91 | Bei einer neueren Version: Die Zeile heisst «Version X ist da. Client und Backend jetzt aktualisieren?». Ein Klick lädt sie mit Fortschritt, der Installer zeigt sein Fenster, und die App startet wieder. | | |
 | 92 | Dasselbe mit laufenden Sessions: Die App fragt vorher und nennt, wie viele laufen und arbeiten; bei «Abbrechen» läuft alles weiter und nichts wird geladen. Nach dem Update setzt Enter die Sessions fort. | | |
 | 93 | Die App aus dem Quellcode starten (`npm ci`, `npm start`): Sie prüft nicht auf Updates. | | |
 | 94 | Eine Vorabversion installieren: Sie bietet das nächste stabile Release an, sofern es neuer ist. | | |

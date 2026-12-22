@@ -14,10 +14,12 @@ function notReplaceable(reason) {
   return Object.assign(new Error(message), { code: 'not-replaceable' });
 }
 
-// The same path as before, also if an older version is part of the name: menu entries lead there.
-async function replaceAppImage(file, appImage) {
+// Writes the new version beside the old one. `commit` replaces it in one step, `cancel` leaves everything as it was.
+// The path stays, also if an older version is part of the name: menu entries lead there.
+async function stageAppImage(file, appImage) {
   if (!appImage) throw notReplaceable('die App läuft nicht als AppImage');
   let beside;
+  const cancel = () => fs.promises.rm(beside, { force: true }).catch(() => {});
   try {
     const target = await fs.promises.realpath(appImage);
     beside = `${target}.new`;
@@ -25,9 +27,17 @@ async function replaceAppImage(file, appImage) {
     await fs.promises.chmod(beside, (await fs.promises.stat(target)).mode);
     const handle = await fs.promises.open(beside, 'r+');
     await handle.sync().finally(() => handle.close());
-    await fs.promises.rename(beside, target);
+    // Without a pause, so that nothing can start between the last check and this.
+    const commit = () => {
+      try {
+        fs.renameSync(beside, target);
+      } catch (error) {
+        throw notReplaceable(error.code);
+      }
+    };
+    return { commit, cancel };
   } catch (error) {
-    if (beside) await fs.promises.rm(beside, { force: true }).catch(() => {});
+    if (beside) await cancel();
     throw notReplaceable(error.code ?? error.message);
   }
 }
@@ -47,19 +57,20 @@ async function checkReplaceable(appImage) {
 function installCommand({ app, file, restart }) {
   if (!isWindows) return { command: restart ? { file: app.appImage, args: [] } : null, fallback: null };
   return {
-    command: { file, args: ['--updated', '/S', ...(restart ? ['--force-run'] : [])] },
+    // Its window shows the progress, but without /S it also opens the app at the end, whatever else it is told.
+    command: { file, args: ['--updated', restart ? '--force-run' : '/S'] },
     fallback: restart ? { file: app.programPath, args: [] } : null,
   };
 }
 
 // Starts the process that waits for the end of this one and of `pids`. It runs with a copy of Node.js, since the
 // installer replaces the one of the app. Resolves once it waits: whatever could prevent that shows before anything ends.
-async function startWaiting({ updatesDir, dataDir, pids, command, fallback }) {
+async function startWaiting({ updatesDir, dataDir, pids, ...plan }) {
   await fs.promises.mkdir(updatesDir, { recursive: true, mode: 0o700 });
   const nodeCopy = path.join(updatesDir, isWindows ? 'node.exe' : 'node');
   await fs.promises.copyFile(process.execPath, nodeCopy);
-  const plan = JSON.stringify({ dataDir, pids: [process.pid, ...pids], command, fallback });
-  const child = spawn(nodeCopy, [waitingScript, plan], {
+  const all = JSON.stringify({ dataDir, updatesDir, pids: [process.pid, ...pids], ...plan });
+  const child = spawn(nodeCopy, [waitingScript, all], {
     detached: true,
     windowsHide: true,
     stdio: ['pipe', 'pipe', 'ignore'],
@@ -84,14 +95,26 @@ async function startWaiting({ updatesDir, dataDir, pids, command, fallback }) {
   return { cancel };
 }
 
-// Everything that can be done while the sessions still run. The rest happens by itself with the end of this process,
-// unless `cancel` is called before.
-async function prepareInstall({ app, file, updatesDir, dataDir, pids, restart, ...own }) {
+// Everything that can be done while the sessions still run, without a change to the app. `commit` comes after the last
+// check, the rest happens by itself with the end of this process, unless `cancel` is called before.
+async function prepareInstall({ app, file, version, updatesDir, dataDir, pids, restart, ...own }) {
   const isOwnCommand = Boolean(own.command);
-  if (!isWindows && !isOwnCommand) await replaceAppImage(file, app.appImage);
+  const staged = !isWindows && !isOwnCommand ? await stageAppImage(file, app.appImage) : null;
   const { command, fallback } = isOwnCommand ? own : installCommand({ app, file, restart });
-  if (!command) return { cancel: async () => {} };
-  return startWaiting({ updatesDir, dataDir, pids, command, fallback });
+  try {
+    const { waitMs } = own;
+    const waiting = command && (await startWaiting({ updatesDir, dataDir, pids, version, command, fallback, waitMs }));
+    return {
+      commit: () => staged?.commit(),
+      cancel: async () => {
+        await waiting?.cancel();
+        await staged?.cancel();
+      },
+    };
+  } catch (error) {
+    await staged?.cancel();
+    throw error;
+  }
 }
 
-module.exports = { checkReplaceable, installCommand, prepareInstall, replaceAppImage };
+module.exports = { checkReplaceable, installCommand, prepareInstall, releasePage, stageAppImage };

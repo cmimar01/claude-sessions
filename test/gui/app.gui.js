@@ -341,7 +341,7 @@ describe('the app', { concurrency: 4 }, () => {
     await exitsWith(app, 0);
     await until(() => installs().length);
     const [{ args, alive }] = installs();
-    assert.deepEqual([args, alive], [process.platform === 'win32' ? ['--updated', '/S', '--force-run'] : [], []]);
+    assert.deepEqual([args, alive], [process.platform === 'win32' ? ['--updated', '--force-run'] : [], []]);
     assert.deepEqual([...backendPids(), ...claudePids()].filter(isAlive), []);
   });
 

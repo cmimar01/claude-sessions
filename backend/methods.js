@@ -96,7 +96,7 @@ function createMethods({
         outdated: startupContext.outdatedIds(),
         updatingTools: toolsUpdate.isRunning(),
         appUpdate: appUpdate.state(),
-        warning: store.warning,
+        warning: [store.warning, appUpdate.warning()].filter(Boolean).join(' ') || null,
       }),
     ],
     permissions: [{}, () => status.snapshot().permissions],

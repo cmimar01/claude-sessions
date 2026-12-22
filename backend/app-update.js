@@ -51,6 +51,24 @@ function isNewer(version, installed) {
   return index === -1 ? Boolean(preRelease) : wanted[index] > own[index];
 }
 
+// The way out for whoever cannot load here, such as behind a proxy that only Windows knows.
+function withReleasePage(message) {
+  const { releasePage } = realInstaller;
+  if (message.includes(releasePage)) return message;
+  return `${message.replace(/\.?$/, '.')} Die neuste Version liegt unter ${releasePage}`;
+}
+
+// Why the last update was not installed, as install-process.js has left it. Null if there is nothing to tell.
+function readFailure(updatesDir, installed) {
+  try {
+    const { version, reason } = JSON.parse(fs.readFileSync(path.join(updatesDir, 'failed.json'), 'utf8'));
+    if (!versionPattern.test(version) || !isNewer(version, installed)) return null;
+    return withReleasePage(`Das Update auf ${version} wurde nicht installiert: ${reason}`);
+  } catch {
+    return null;
+  }
+}
+
 async function hashOfFile(file) {
   const hash = crypto.createHash('sha512');
   await pipeline(fs.createReadStream(file), hash);
@@ -72,6 +90,8 @@ function createAppUpdate({
   maxBytes = MAX_INSTALLER_BYTES,
 }) {
   const updatesDir = path.join(dataDir, 'updates');
+  // Read before `start` empties the folder.
+  const warning = readFailure(updatesDir, installed);
   let current = { state: 'idle', installed };
   let latest = null;
   let checking = null;
@@ -144,7 +164,7 @@ function createAppUpdate({
       else if (!isKnown() || current.version !== latest.version) setState('available', { version: latest.version });
     } catch (error) {
       log(`Suche nach Updates fehlgeschlagen: ${describeError(error)}`);
-      if (current.state === 'checking') setState('failed', { message: error.message || error.code });
+      if (current.state === 'checking') setState('failed', { message: withReleasePage(error.message || error.code) });
     }
   }
 
@@ -216,9 +236,10 @@ function createAppUpdate({
       const file = await download(wanted, signal);
       checkAgain();
       setState('installing', { version });
-      const prepared = await installer.prepareInstall({ app, file, updatesDir, dataDir, pids, restart });
+      const prepared = await installer.prepareInstall({ app, file, version, updatesDir, dataDir, pids, restart });
       try {
         checkAgain();
+        prepared.commit();
         await end();
       } catch (error) {
         await prepared.cancel();
@@ -226,12 +247,14 @@ function createAppUpdate({
       }
     } catch (error) {
       installing = null;
-      if (isRefused || signal.aborted) setState('available', { version });
-      else {
-        log(`Update auf ${version} fehlgeschlagen: ${describeError(error)}`);
-        setState('failed', { version, message: error.message || error.code });
+      if (isRefused || signal.aborted) {
+        setState('available', { version });
+        throw error;
       }
-      throw error;
+      log(`Update auf ${version} fehlgeschlagen: ${describeError(error)}`);
+      const message = withReleasePage(error.message || error.code);
+      setState('failed', { version, message });
+      throw errorWithCode(message, error.code);
     }
   }
 
@@ -249,7 +272,7 @@ function createAppUpdate({
     repeater?.stop();
   }
 
-  return { state: () => current, start, stop, check, install, cancel: () => installing?.abort() };
+  return { state: () => current, warning: () => warning, start, stop, check, install, cancel: () => installing?.abort() };
 }
 
 module.exports = { createAppUpdate, githubSource, isGithub, parseLatest };

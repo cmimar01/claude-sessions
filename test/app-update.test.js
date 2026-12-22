@@ -9,15 +9,20 @@ const { createAppUpdate, githubSource, isGithub } = require('../backend/app-upda
 const { until } = require('./claude-setup');
 const { content, extension, installerPath, sourceOf, startReleaseServer, yml, ymlPath } = require('./release-server');
 
+const releasePage = /https:\/\/github\.com\/cmimar01\/claude-sessions\/releases\/latest/;
+
 // The update with the installer in the hands of the test.
-async function setup(t, { answers = {}, installed = '0.6.44', app = { appImage: null }, prepareInstall, checkReplaceable, ...options } = {}) {
+async function setup(t, { answers = {}, installed = '0.6.44', app = { appImage: null }, prepareInstall, checkReplaceable, files = {}, ...options } = {}) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-sessions-test-'));
   const server = await startReleaseServer(answers);
   const events = [];
   const prepared = [];
   const ends = [];
+  const commits = [];
   let cancelled = 0;
   const updatesDir = path.join(dataDir, 'updates');
+  if (Object.keys(files).length) fs.mkdirSync(updatesDir);
+  Object.entries(files).forEach(([name, text]) => fs.writeFileSync(path.join(updatesDir, name), text));
   const appUpdate = createAppUpdate({
     version: installed,
     app,
@@ -31,7 +36,7 @@ async function setup(t, { answers = {}, installed = '0.6.44', app = { appImage: 
         prepareInstall ??
         (async (params) => {
           prepared.push({ ...params, content: fs.readFileSync(params.file, 'utf8') });
-          return { cancel: () => cancelled++ };
+          return { commit: () => commits.push(ends.length), cancel: () => cancelled++ };
         }),
     },
     ...options,
@@ -53,6 +58,7 @@ async function setup(t, { answers = {}, installed = '0.6.44', app = { appImage: 
     events,
     prepared,
     ends,
+    commits,
     cancelled: () => cancelled,
     install,
     updatesDir,
@@ -111,6 +117,7 @@ test('without a network the check fails, the next one can succeed', async (t) =>
   answers[ymlPath] = (req) => req.socket.destroy();
   await appUpdate.check();
   assert.equal(appUpdate.state().state, 'failed');
+  assert.match(appUpdate.state().message, releasePage);
   answers[ymlPath] = working;
   await appUpdate.check();
   assert.equal(appUpdate.state().state, 'available');
@@ -190,10 +197,10 @@ for (const [name, answer] of Object.entries(brokenDownloads)) {
       maxBytes: 100 * 1024,
     });
     await appUpdate.check();
-    await assert.rejects(install(), (error) => error.message.length > 0);
+    await assert.rejects(install(), releasePage);
     const { state, version, message } = appUpdate.state();
     assert.deepEqual([state, version], ['failed', '0.7.0']);
-    assert.ok(message);
+    assert.match(message, releasePage);
     assert.deepEqual([prepared, ends, downloads()], [[], [], []]);
 
     answers[installerPath('0.7.0')] = content;
@@ -216,20 +223,57 @@ const refusal = (code) => Object.assign(new Error(code), { code });
 
 test('what may not end is asked before the download, after it and right before the end', async (t) => {
   for (const [refusedAt, downloaded, preparations] of [[1, false, 0], [2, true, 0], [3, true, 1]]) {
-    const { appUpdate, install, prepared, ends, cancelled, requests } = await setup(t);
+    const { appUpdate, install, prepared, ends, commits, cancelled, requests } = await setup(t);
     await appUpdate.check();
     let checks = 0;
     const check = () => {
       if (++checks === refusedAt) throw refusal('sessions-running');
     };
     await assert.rejects(install({ check }), { code: 'sessions-running' });
-    assert.deepEqual([appUpdate.state().state, ends], ['available', []]);
+    assert.deepEqual([appUpdate.state().state, ends, commits], ['available', [], []]);
     assert.deepEqual([requests.length === 2, prepared.length, cancelled()], [downloaded, preparations, preparations]);
 
     // With consent it goes on with the file that is already there.
     await install();
-    assert.deepEqual([requests.length, ends], [2, ['end']]);
+    assert.deepEqual([requests.length, ends, commits], [2, ['end'], [0]]);
   }
+});
+
+test('a download that was changed since a refusal is not used, but loaded again', async (t) => {
+  const { appUpdate, install, prepared, updatesDir, requests } = await setup(t);
+  await appUpdate.check();
+  let checks = 0;
+  const check = () => {
+    if (++checks === 2) throw refusal('sessions-running');
+  };
+  await assert.rejects(install({ check }), { code: 'sessions-running' });
+  fs.writeFileSync(path.join(updatesDir, `claude-sessions-0.7.0.${extension}`), 'something else');
+  await install();
+  assert.deepEqual([requests.length, prepared.map((params) => params.content)], [3, [content.toString()]]);
+});
+
+test('if the app cannot be replaced at last, nothing ends', async (t) => {
+  let cancelled = 0;
+  const commit = () => {
+    throw new Error('nicht schreibbar');
+  };
+  const { appUpdate, install, ends } = await setup(t, { prepareInstall: async () => ({ commit, cancel: () => cancelled++ }) });
+  await appUpdate.check();
+  await assert.rejects(install(), /nicht schreibbar/);
+  assert.deepEqual([appUpdate.state().state, ends, cancelled], ['failed', [], 1]);
+});
+
+test('why the last update was not installed is told by the next backend', async (t) => {
+  const failure = { version: '0.7.0', reason: 'Die App hat sich nicht beendet.' };
+  const files = { 'failed.json': JSON.stringify(failure) };
+  const { appUpdate, downloads } = await setup(t, { files });
+  assert.match(appUpdate.warning(), /^Das Update auf 0\.7\.0 wurde nicht installiert: Die App hat sich nicht beendet\./);
+  assert.match(appUpdate.warning(), releasePage);
+  appUpdate.start();
+  await until(() => downloads().length === 0);
+  assert.equal((await setup(t, { files, installed: '0.7.0' })).appUpdate.warning(), null, 'installed since then');
+  assert.equal((await setup(t, { files: { 'failed.json': '{' } })).appUpdate.warning(), null);
+  assert.equal((await setup(t)).appUpdate.warning(), null);
 });
 
 test('if the UI goes during the download, it stops and nothing ends', async (t) => {
@@ -250,7 +294,7 @@ test('if the UI goes while the installer is prepared, that is taken back', async
   const { appUpdate, install, ends } = await setup(t, {
     prepareInstall: async () => {
       appUpdate.cancel();
-      return { cancel: () => cancelled++ };
+      return { commit: () => {}, cancel: () => cancelled++ };
     },
   });
   await appUpdate.check();
@@ -270,7 +314,8 @@ test('if the installer cannot be prepared, that is reported and nothing ends', a
   const { appUpdate, install, ends } = await setup(t, { prepareInstall });
   await appUpdate.check();
   await assert.rejects(install(), /nicht schreibbar/);
-  assert.deepEqual([appUpdate.state().state, appUpdate.state().message, ends], ['failed', 'nicht schreibbar', []]);
+  assert.deepEqual([appUpdate.state().state, ends], ['failed', []]);
+  assert.match(appUpdate.state().message, /^nicht schreibbar\. /);
 });
 
 test('if the app cannot be replaced, nothing is loaded', async (t) => {

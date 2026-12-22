@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
-const { installCommand, prepareInstall, replaceAppImage } = require('../backend/installer');
+const { installCommand, prepareInstall, stageAppImage } = require('../backend/installer');
 const { until } = require('./claude-setup');
 const { endOwnProcesses } = require('./own-processes');
 
@@ -77,6 +77,23 @@ test('the installer starts only once the backend and the UI have gone', async (t
   assert.deepEqual([args, alive], [['--updated'], []]);
 });
 
+test('if the UI does not go, nothing is installed and the next start can say why', async (t) => {
+  const setup = testDir(t);
+  const { dir, recordFile, records, startProcess } = setup;
+  const ui = startProcess();
+  const install = command(recordFile, []);
+  const backend = startBackend(setup, { pids: [ui.pid], command: install, version: '0.7.0', waitMs: 300 });
+  await backend.prepared();
+  backend.child.kill('SIGKILL');
+  const failureFile = path.join(dir, 'updates', 'failed.json');
+  await until(() => fs.existsSync(failureFile));
+  assert.deepEqual(JSON.parse(fs.readFileSync(failureFile, 'utf8')), {
+    version: '0.7.0',
+    reason: 'Die App hat sich nicht beendet.',
+  });
+  assert.deepEqual(records(), []);
+});
+
 test('an installer that fails is logged, and the app that is still there starts again', async (t) => {
   const setup = testDir(t);
   const { dir, recordFile, records } = setup;
@@ -87,6 +104,7 @@ test('an installer that fails is logged, and the app that is still there starts 
   await until(() => records().length === 2);
   assert.deepEqual(records().map(({ args }) => args), [['fails'], ['the app']]);
   assert.match(fs.readFileSync(path.join(dir, 'backend.log'), 'utf8'), /Installation.*fehlgeschlagen/);
+  assert.match(fs.readFileSync(path.join(dir, 'updates', 'failed.json'), 'utf8'), /Exit-Code 2/);
 });
 
 test('an installer that was taken back never starts', async (t) => {
@@ -111,10 +129,10 @@ test('if the process that waits cannot run, that is known before anything ends',
   await assert.rejects(prepareInstall({ ...params, command: command('', []) }));
 });
 
-test('Windows runs the installer as electron-updater did, and starts the old app if that fails', { skip: !isWindows }, () => {
+test('Windows shows the installer if it opens the window afterwards, and starts the old app if that fails', { skip: !isWindows }, () => {
   const params = { app: { programPath: 'C:\\App\\Claude Sessions.exe', appImage: null }, file: 'C:\\u\\setup.exe' };
   assert.deepEqual(installCommand({ ...params, restart: true }), {
-    command: { file: 'C:\\u\\setup.exe', args: ['--updated', '/S', '--force-run'] },
+    command: { file: 'C:\\u\\setup.exe', args: ['--updated', '--force-run'] },
     fallback: { file: 'C:\\App\\Claude Sessions.exe', args: [] },
   });
   const { command: quiet, fallback } = installCommand({ ...params, restart: false });
@@ -128,7 +146,12 @@ test('an AppImage is replaced in one step and can be run', async (t) => {
   fs.writeFileSync(appImage, 'old content', { mode: 0o700 });
   // Like the running AppImage, which goes on with the old file. Windows would refuse to replace it.
   const running = isWindows ? null : fs.openSync(appImage, 'r');
-  await replaceAppImage(file, appImage);
+  const taken = await stageAppImage(file, appImage);
+  await taken.cancel();
+  assert.deepEqual(fs.readdirSync(dir).sort(), [path.basename(appImage), 'new'].sort());
+  const staged = await stageAppImage(file, appImage);
+  assert.equal(fs.readFileSync(appImage, 'utf8'), 'old content', 'not before the last check');
+  staged.commit();
   assert.equal(fs.readFileSync(appImage, 'utf8'), 'new content');
   if (running !== null) {
     assert.equal(fs.readFileSync(running, 'utf8'), 'old content');
@@ -144,7 +167,7 @@ test('an AppImage that cannot be replaced stays, and the message names the page 
   fs.writeFileSync(file, 'new content');
   const missing = path.join(dir, 'missing', 'claude-sessions.AppImage');
   for (const appImage of [missing, null]) {
-    await assert.rejects(replaceAppImage(file, appImage), /https:\/\/github\.com\/cmimar01\/claude-sessions\/releases\/latest/);
+    await assert.rejects(stageAppImage(file, appImage), /https:\/\/github\.com\/cmimar01\/claude-sessions\/releases\/latest/);
   }
   assert.deepEqual(fs.readdirSync(dir), ['new']);
 });

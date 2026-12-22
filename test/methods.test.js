@@ -72,7 +72,7 @@ function openMethods(t, { isUpdating = false, running = ['running'], appUpdate }
     toolsUpdate: recorder({ isRunning: () => isUpdating }),
     transcripts: recorder(),
     launches: recorder(),
-    appUpdate: appUpdate ?? recorder({ state: () => 'the update' }),
+    appUpdate: appUpdate ?? recorder({ state: () => 'the update', warning: () => null }),
     shutdown: () => calls.push(['shutdown']),
   });
   const session = store.create({ name: 'work', cwd: setup.workDir, archived: false });
@@ -102,6 +102,11 @@ test('list returns the whole state', (t) => {
     warning: null,
   });
   assert.deepEqual(methods.permissions(), permissions);
+});
+
+test('list tells why the last update of the app failed', (t) => {
+  const appUpdate = { state: () => null, warning: () => 'Update.' };
+  assert.equal(openMethods(t, { appUpdate }).methods.list().warning, 'Update.');
 });
 
 test('settings are saved', (t) => {
