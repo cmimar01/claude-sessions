@@ -1,7 +1,15 @@
-const { PROTOCOL_VERSION, backendProof, endStream, isProof, readMessages, uiProof, writeMessage } = require('./protocol');
+const {
+  PROTOCOL_VERSION,
+  UNPROVEN_MAX_LINE_BYTES,
+  backendProof,
+  endStream,
+  isProof,
+  readMessages,
+  uiProof,
+  writeMessage,
+} = require('./protocol');
 
 const HELLO_TIMEOUT_MS = 5000;
-const HELLO_MAX_BYTES = 64 * 1024;
 const MAX_WAITING_BYTES = 64 * 1024 * 1024;
 const noncePattern = /^[0-9a-f]{64}$/;
 const uiKinds = ['gui', 'tui'];
@@ -22,7 +30,7 @@ function createServer({
   let connected = null;
 
   function knowsToken({ nonce, proof }) {
-    return noncePattern.test(nonce) && isProof(proof, uiProof(token, nonce));
+    return typeof nonce === 'string' && noncePattern.test(nonce) && isProof(proof, uiProof(token, nonce));
   }
 
   // A UI that does not read must not fill the memory of the backend. It can connect again.
@@ -80,8 +88,9 @@ function createServer({
   }
 
   async function handleCall(connection, { id, method, params = {} }) {
-    if (!Object.hasOwn(methods, method)) {
-      send(connection, { id, error: { message: `Unbekannte Methode: ${method}`, code: 'unknown-method' } });
+    if (typeof method !== 'string' || !Object.hasOwn(methods, method)) {
+      const name = typeof method === 'string' ? method : JSON.stringify(method);
+      send(connection, { id, error: { message: `Unbekannte Methode: ${name}`, code: 'unknown-method' } });
       return;
     }
     try {
@@ -92,9 +101,18 @@ function createServer({
     }
   }
 
-  function handleMessage(connection, message) {
+  // Whatever a peer sends, it must not end the process and with it the sessions.
+  async function handleSafely(connection, message) {
+    try {
+      await handleMessage(connection, message);
+    } catch {
+      connection.stream.destroy();
+    }
+  }
+
+  async function handleMessage(connection, message) {
     if (connection.state === 'ended') return;
-    if (connection.state === 'connected') handleCall(connection, message);
+    if (connection.state === 'connected') await handleCall(connection, message);
     else if (message.method === 'hello') handleHello(connection, message);
     else if (connection.state === 'waiting') {
       const error = { message: 'Eine andere Oberfläche ist verbunden.', code: 'not-connected' };
@@ -114,8 +132,8 @@ function createServer({
       connections.delete(connection);
       if (connected === connection) setConnected(null);
     });
-    connection.reader = readMessages(stream, (message) => handleMessage(connection, message), {
-      maxLineBytes: HELLO_MAX_BYTES,
+    connection.reader = readMessages(stream, (message) => handleSafely(connection, message), {
+      maxLineBytes: UNPROVEN_MAX_LINE_BYTES,
     });
   }
 

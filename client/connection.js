@@ -8,6 +8,7 @@ const { setTimeout: delay } = require('timers/promises');
 const { defaultDataDir, readBackendInfo } = require('../backend/address');
 const {
   PROTOCOL_VERSION,
+  UNPROVEN_MAX_LINE_BYTES,
   backendProof,
   encodeMessage,
   endStream,
@@ -105,6 +106,7 @@ async function connectStream(stream, { kind, token, takeOver = false }) {
         stream.destroy();
         throw errorWith('Die Gegenseite ist nicht das eigene Backend.', { code: 'proof' });
       }
+      reader.setMaxLineBytes(Infinity);
       if (!error) backend = result;
     });
   }
@@ -122,7 +124,7 @@ async function connectStream(stream, { kind, token, takeOver = false }) {
     pending.clear();
     if (!isLeaving) events.emit('close');
   });
-  readMessages(stream, handleMessage);
+  const reader = readMessages(stream, handleMessage, { maxLineBytes: UNPROVEN_MAX_LINE_BYTES });
 
   try {
     await sayHello(takeOver);

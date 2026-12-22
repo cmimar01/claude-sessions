@@ -9,6 +9,8 @@ const { linkedPair } = require('./linked-pair');
 const token = 'secret-token';
 const nonce = 'ab'.repeat(32);
 const proof = backendProof(token, nonce);
+// Valid JSON that throws as soon as something converts it to a string or number.
+const unconvertible = { toString: 1, valueOf: 1 };
 
 function serve({ methods = {}, ...options } = {}) {
   const kinds = [];
@@ -70,6 +72,10 @@ const wrongHellos = {
   'the token itself as proof': { proof: token },
   'no proof': { proof: undefined },
   'no nonce': { nonce: undefined, proof: uiProof(token, undefined) },
+  'a nonce that cannot be converted to a string': { nonce: unconvertible, proof: 'x' },
+  'the nonce in an array': { nonce: [nonce] },
+  'a proof that cannot be converted to a string': { proof: unconvertible },
+  'the proof in an array': { proof: [uiProof(token, nonce)] },
   'a short nonce': { nonce: 'ab', proof: uiProof(token, 'ab') },
   'a wrong proof and a wrong protocol': { proof: 'wrong', protocol: 99 },
 };
@@ -83,6 +89,66 @@ for (const [name, params] of Object.entries(wrongHellos)) {
     assert.deepEqual(kinds, []);
   });
 }
+
+const malformedFirstMessages = {
+  'hello without params': { id: 0, method: 'hello' },
+  'hello with null as params': { id: 0, method: 'hello', params: null },
+  'hello with an array as params': { id: 0, method: 'hello', params: [nonce] },
+  'hello with a text as params': { id: 0, method: 'hello', params: nonce },
+  'a method that cannot be converted to a string': { ...hello(), method: unconvertible },
+  'no method': { id: 0 },
+};
+for (const [name, message] of Object.entries(malformedFirstMessages)) {
+  test(`${name} gets no answer`, async () => {
+    const { server, kinds } = serve();
+    const peer = openPeer(server);
+    peer.send(message);
+    await peer.closed;
+    assert.deepEqual(peer.received, []);
+    assert.deepEqual(kinds, []);
+  });
+}
+
+for (const [name, code] of [['protocol', 'protocol'], ['kind', 'kind']]) {
+  test(`a ${name} that cannot be converted to a string is refused`, async () => {
+    const { server } = serve();
+    const peer = openPeer(server);
+    peer.send(hello({ [name]: unconvertible }));
+    assert.equal((await peer.next()).error.code, code);
+    await peer.closed;
+  });
+}
+
+test('only true takes over, an id of any type comes back unchanged', async () => {
+  const { server } = serve();
+  await openConnected(server, { kind: 'gui' });
+  const second = openPeer(server);
+  second.send({ ...hello({ kind: 'tui', takeOver: unconvertible }), id: unconvertible });
+  assert.deepEqual(await second.next(), { id: unconvertible, result: { version: '1.2.3', occupiedBy: 'gui', proof } });
+  assert.equal(server.connectedKind(), 'gui');
+});
+
+test('an exception while handling a message only closes the stream of that peer', async () => {
+  let isBroken = true;
+  const { server } = serve({
+    onConnectionChange: (kind) => {
+      if (kind && isBroken) throw new Error('kaputt');
+    },
+  });
+  const peer = openPeer(server);
+  assert.doesNotThrow(() => peer.send(hello()));
+  await peer.closed;
+  isBroken = false;
+  await openConnected(server);
+});
+
+test('an answer that cannot be built only closes the stream of that peer', async () => {
+  const { server } = serve({ methods: { fail: () => Promise.reject(Object.create(null)) } });
+  const peer = await openConnected(server);
+  peer.send({ id: 1, method: 'fail', params: {} });
+  await peer.closed;
+  await openConnected(server);
+});
 
 test('a wrong protocol is answered with version and proof of the backend, then closed', async () => {
   const { server } = serve();
@@ -255,6 +321,13 @@ for (const name of ['nope', 'constructor', '__proto__', 'hello', undefined]) {
     assert.equal(error.code, 'unknown-method');
   });
 }
+
+test('a method that cannot be converted to a string is unknown', async () => {
+  const { server } = serve();
+  const peer = await openConnected(server);
+  peer.send({ id: 1, method: unconvertible, params: {} });
+  assert.equal((await peer.next()).error.code, 'unknown-method');
+});
 
 test('an event without a connected UI is dropped', () => {
   const { server } = serve();

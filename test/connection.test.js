@@ -249,6 +249,12 @@ const impostorAnswers = {
     id,
     result: { version: '1.2.3', occupiedBy: null, proof: params.proof },
   }),
+  'with a text as result': ({ id }) => ({ id, result: 'ok' }),
+  'with a proof that cannot be converted to a string': ({ id }) => ({
+    id,
+    result: { proof: { toString: 1, valueOf: 1 } },
+  }),
+  'with true as error': ({ id }) => ({ id, error: true }),
   'with null': ({ id }) => ({ id, result: null }),
   'with a protocol error without a proof': ({ id }) => ({
     id,
@@ -262,6 +268,40 @@ for (const [name, answer] of Object.entries(impostorAnswers)) {
     assert.equal(local.destroyed, true);
   });
 }
+
+test('an impostor cannot fill the memory with an endless line', async () => {
+  const [local, remote] = linkedPair();
+  const opening = connectStream(local, { kind: 'gui', token });
+  remote.write('x'.repeat(64 * 1024));
+  await new Promise(setImmediate);
+  assert.equal(local.destroyed, false);
+  remote.write('x');
+  await assert.rejects(opening, { code: 'closed' });
+  assert.equal(local.destroyed, true);
+});
+
+test('a proven backend may send long lines, even in one chunk with its answer', async () => {
+  const { opening } = openTo((hello) => [
+    accepted(hello),
+    { event: 'pty-data', params: { data: 'x'.repeat(200 * 1024) } },
+  ]);
+  const connection = await opening;
+  let length = 0;
+  connection.on('pty-data', ({ data }) => (length = data.length));
+  assert.equal(length, 200 * 1024);
+});
+
+test('messages with values of any type before the proof do no harm', async () => {
+  const unconvertible = { toString: 1, valueOf: 1 };
+  const { opening } = openTo((hello) => [
+    { event: unconvertible, params: {} },
+    { id: unconvertible, result: null },
+    { id: null, error: unconvertible },
+    {},
+    accepted(hello),
+  ]);
+  assert.equal((await opening).backendVersion, '1.2.3');
+});
 
 test('an impostor cannot slip in an event before its answer', async () => {
   const { opening } = openTo((hello) => [{ event: 'busy-changed', params: {} }, accepted(hello)]);

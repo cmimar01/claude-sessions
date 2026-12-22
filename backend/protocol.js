@@ -1,6 +1,8 @@
 const crypto = require('crypto');
 
 const PROTOCOL_VERSION = 1;
+// Until the other side has proven that it knows the token.
+const UNPROVEN_MAX_LINE_BYTES = 64 * 1024;
 const END_TIMEOUT_MS = 1000;
 const lineFeed = 0x0a;
 
@@ -83,4 +85,14 @@ function endStream(stream) {
   setTimeout(() => stream.destroy(), END_TIMEOUT_MS).unref();
 }
 
-module.exports = { PROTOCOL_VERSION, uiProof, backendProof, isProof, readMessages, encodeMessage, writeMessage, endStream };
+module.exports = {
+  PROTOCOL_VERSION,
+  UNPROVEN_MAX_LINE_BYTES,
+  uiProof,
+  backendProof,
+  isProof,
+  readMessages,
+  encodeMessage,
+  writeMessage,
+  endStream,
+};
