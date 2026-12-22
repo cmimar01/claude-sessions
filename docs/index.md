@@ -4,7 +4,7 @@ title: Claude Sessions
 
 # Claude Sessions
 
-Claude Sessions ist eine Desktop-App (Electron), die mehrere Claude-Code-Sessions in einem Fenster hält. Jede Session läuft als eigener `claude`-Prozess in einem eingebetteten Terminal. Die Liste links zeigt, welche Session gerade arbeitet und welche auf Eingabe wartet. Die Prozesse gehören einem Backend im Hintergrund: Wer das Fenster schliesst, beendet keine Session.
+Claude Sessions ist eine Desktop-App (Electron), die mehrere Claude-Code-Sessions in einem Fenster hält. Jede Session läuft als eigener `claude`-Prozess in einem eingebetteten Terminal. Die Liste links zeigt, welche Session gerade arbeitet und welche auf Eingabe wartet. Die Prozesse gehören einem Backend im Hintergrund: Wer das Fenster schliesst, beendet keine Session. Dieselben Sessions zeigt auch die [Terminal-Oberfläche](#terminal-oberfläche), der Befehl dafür heisst `claude-sessions`.
 
 Die App ist ein Wrapper um die installierte Claude-Code-CLI. Sie ersetzt weder Anmeldung noch Berechtigungen von Claude Code. Ins Internet verbindet sie sich selbst nur für Updates bei GitHub. Details stehen unter [Sicherheit und Datenschutz](sicherheit-und-datenschutz.md).
 
@@ -17,9 +17,21 @@ Die App ist ein Wrapper um die installierte Claude-Code-CLI. Sie ersetzt weder A
 
 **Release-Build:** Unter [Releases](https://github.com/cmimar01/claude-sessions/releases) liegen ein Windows-Installer (`.exe`, NSIS) und ein Linux-AppImage. Die Builds entstehen per GitHub Actions aus `master`: Erhöht ein Merge die Version in `package.json`, setzt der Workflow den Tag `v<version>` auf diesen Commit und baut das Release. Es bleibt ein Entwurf, bis Installer, AppImage und `latest*.yml` hochgeladen sind. Erst dann finden es die installierten Apps. Scheitert ein Build, bleibt der Entwurf liegen. Die Builds sind nicht code-signiert, Windows SmartScreen warnt deshalb beim ersten Start. Ein Ruleset im Repository verbietet, `v*`-Tags anzulegen, zu verschieben oder zu löschen. Nur der Workflow darf es, über einen Deploy-Key.
 
+**Befehl `claude-sessions`:** Der Windows-Installer trägt den Ordner `bin` der App in den `PATH` des Benutzers ein, üblich ist `%LOCALAPPDATA%\Programs\claude-sessions\bin`. Darin liegt nur der Befehl. Alle anderen Einträge bleiben, wie sie sind. Schon offene Terminals kennen den Befehl erst, wenn man sie neu öffnet. Steht der Ordner schon im `PATH`, kommt er nicht ein zweites Mal dazu. Wer den Eintrag löscht, bekommt ihn durch ein Update der App nicht zurück, wohl aber, wenn er den Installer von Hand startet. Die Deinstallation entfernt den Eintrag. Lässt sich der `PATH` nicht ändern, etwa weil eine Richtlinie PowerShell sperrt, installiert der Installer die App trotzdem. Dann trägt man den Ordner selbst ein, unter «Umgebungsvariablen für dieses Konto bearbeiten» im Startmenü.
+
+Unter Linux ändert die App nichts am System. Das AppImage startet mit `--tui` die Terminal-Oberfläche und braucht dafür dieselben Bibliotheken wie für das Fenster. Den Befehl legt man einmal selbst an, mit dem Pfad des eigenen AppImage:
+
+```sh
+mkdir -p ~/.local/bin
+printf '#!/bin/sh\nexec "$HOME/Applications/claude-sessions.AppImage" --tui "$@"\n' > ~/.local/bin/claude-sessions
+chmod +x ~/.local/bin/claude-sessions
+```
+
+`~/.local/bin` muss dafür im `PATH` stehen. Ein Update behält den Namen des AppImage, der Befehl gilt also weiter.
+
 **Vorabversion:** Unter Actions, "Vorabversion", "Run workflow" einen Branch wählen (oder `gh workflow run prerelease.yml --ref <branch>`). Der Lauf baut Installer und AppImage mit der Version `<version>-pre.<laufnummer>` und legt sie als Artefakte am Lauf ab, 14 Tage lang. Tag und Release entstehen nicht, installierte Apps sehen die Vorabversion nicht. Nach der Installation bietet sie das nächste stabile Release an, das neuer ist. Wer testen will, erhöht deshalb vorher die Version im Branch.
 
-**Updates:** Das Backend der installierten App prüft beim Start und danach alle 4 Stunden, ob unter Releases eine neuere Version liegt. Dafür liest es nur eine kleine Datei. Ein Klick auf die Versionszeile unten in der Seitenleiste («Nach Updates suchen») prüft sofort. Gibt es eine neuere Version, steht dort «Version X ist da. Client und Backend jetzt aktualisieren?». Erst der Klick darauf lädt sie. Laufen Sessions, nennt die App vorher ihre Zahl und wie viele arbeiten; «Abbrechen» ändert nichts. Ist die Datei geladen und geprüft, enden Sessions, Backend und Fenster, die neue Version wird installiert und die App startet wieder. Unter Windows zeigt der Installer dabei seinen Fortschritt. Mit Enter gehen die Sessions weiter. Scheitert der Download, laufen die Sessions unberührt weiter, und die Meldung nennt die Seite mit den Releases. Scheitert die Installation danach, nennt die App den Grund beim nächsten Start. Wer nicht klickt, behält seine Version, auch wenn das Fenster geschlossen wird. Aus dem Quellcode gestartet, prüft die App nicht.
+**Updates:** Das Backend der installierten App prüft beim Start und danach alle 4 Stunden, ob unter Releases eine neuere Version liegt. Dafür liest es nur eine kleine Datei. Ein Klick auf die Versionszeile unten in der Seitenleiste («Nach Updates suchen») prüft sofort. Gibt es eine neuere Version, steht dort «Version X ist da. Client und Backend jetzt aktualisieren?». Erst der Klick darauf lädt sie. Laufen Sessions, nennt die App vorher ihre Zahl und wie viele arbeiten; «Abbrechen» ändert nichts. Ist die Datei geladen und geprüft, enden Sessions, Backend und Fenster, die neue Version wird installiert und die App startet wieder. Unter Windows zeigt der Installer dabei seinen Fortschritt. Mit Enter gehen die Sessions weiter. Scheitert der Download, laufen die Sessions unberührt weiter, und die Meldung nennt die Seite mit den Releases. Scheitert die Installation danach, nennt die App den Grund beim nächsten Start. Wer nicht klickt, behält seine Version, auch wenn das Fenster geschlossen wird. In der Terminal-Oberfläche startet V das Update. Sie beendet sich dafür, der Installer läuft ohne Fenster, und danach öffnet man sie selbst wieder. Aus dem Quellcode gestartet, prüft die App nicht.
 
 Auf Linux ersetzt das Update das AppImage unter seinem bisherigen Namen, auch wenn darin eine ältere Version steht. Ist es dort nicht schreibbar, nennt die Meldung die Seite mit den Releases.
 
@@ -33,10 +45,13 @@ Hinter einem Proxy gilt die Umgebungsvariable `HTTPS_PROXY` (Ausnahmen in `NO_PR
 
 ```sh
 npm ci
-npm start
+npm start      # Fenster
+npm run tui    # Terminal-Oberfläche
 ```
 
-Node.js-Version laut `.nvmrc`: 24. Das Backend läuft dabei mit dem Node.js, das `npm start` ausführt. Der Release-Build bringt sein eigenes Node.js mit (`scripts/fetch-node.js`). Mit der Umgebungsvariable `CLAUDE_SESSIONS_DATA_DIR` legt die App alle ihre Daten in einen anderen Ordner und läuft so neben der installierten App, ohne deren Sessions anzufassen. Nur eingefügte Bilder liegen weiter im gemeinsamen Temp-Ordner.
+Node.js-Version laut `.nvmrc`: 24. Das Backend läuft dabei mit dem Node.js, das den Befehl ausführt. Der Release-Build bringt sein eigenes Node.js mit (`scripts/fetch-node.js`). Mit der Umgebungsvariable `CLAUDE_SESSIONS_DATA_DIR` legt die App alle ihre Daten in einen anderen Ordner und läuft so neben der installierten App, ohne deren Sessions anzufassen. Nur eingefügte Bilder liegen weiter im gemeinsamen Temp-Ordner.
+
+`npm run tui:demo` ist für die Arbeit am Code: Es öffnet die Terminal-Oberfläche mit erfundenen Sessions, einem nachgeahmten Claude und eigenen Ordnern im Temp-Ordner. Die eigenen Sessions und das installierte Claude Code bleiben unberührt. Nach einer Minute erscheint ein erfundenes Update. Am Schluss räumt die Demo alles weg.
 
 ## Bedienung
 
@@ -95,9 +110,76 @@ Das Kontextmenü (Rechtsklick auf einen Eintrag) bietet: Umbenennen, Notiz bearb
 
 Löscht man eine Session ausserhalb der App, etwa in Claude Desktop, verschwindet ihr Transcript. Die App entfernt solche Einträge selbst, beim Start des Backends und danach alle 4 Stunden, aus der Liste und aus dem Archiv. Ausgenommen sind laufende Sessions und solche, die noch keinen Prompt bekommen haben, denn Claude Code legt das Transcript erst mit dem ersten Prompt an. Fehlt der Ordner `~/.claude/projects` ganz, entfernt die App nichts.
 
+## Terminal-Oberfläche
+
+`claude-sessions` zeigt die Sessions in einem Terminal, links die Liste, rechts Claude. Der Befehl geht in Windows Terminal, PowerShell, cmd und Git Bash. `claude-sessions --version` nennt die Version, `claude-sessions --help` die Aufrufe.
+
+Fenster und Terminal-Oberfläche benutzen dasselbe Backend, aber nur eine der beiden ist verbunden. Ist die andere offen, fragt die neue, ob sie übernehmen soll. Beim Wechsel beendet sich die bisherige, die Sessions laufen weiter. Wer die Terminal-Oberfläche oder das Terminal schliesst, beendet ebenfalls keine Session.
+
+Das Terminal muss mindestens 60 Spalten und 15 Zeilen haben. Ab 100 Spalten stehen Liste und Claude nebeneinander, darunter ist nur eines davon zu sehen.
+
+### Tasten
+
+In der Liste wirken einzelne Buchstaben sofort. Das Feld «Aktionen» nennt sie, die unterste Zeile die übrigen Tasten.
+
+| Taste in der Liste | Wirkung |
+|---|---|
+| ↑ ↓, Bild↑ Bild↓, Pos1, Ende | Session wählen. Läuft sie, zeigt die rechte Seite ihren Bildschirm |
+| Enter oder F2 | Zu Claude wechseln. Läuft die Session nicht, startet sie. Auf der Zeile «Archiv» klappt Enter das Archiv auf und zu |
+| F3 | Zur nächsten wartenden Session |
+| / | Filtern, auch mit `#tag`. Enter behält den Filter, Esc löscht ihn |
+| N | Neue Session. Tab vervollständigt den Pfad |
+| U | Umbenennen |
+| O | Notiz und Tags |
+| R | Neu starten |
+| F | Forken |
+| A | Archivieren, bei einer archivierten Session wiederherstellen |
+| M | Mehr zur Session: K kopiert den Resume-Befehl, O öffnet den Ordner, L den Link, B beendet die Session, V ändert das Arbeitsverzeichnis, N startet veraltete Sessions neu, E entfernt die Session endgültig |
+| P | Claude Code und Plugins aktualisieren, danach das Ergebnis zeigen |
+| E | Einstellungen und Suche nach Updates der App |
+| V | Neue Version der App installieren, wenn eine da ist |
+| X oder zweimal Strg+C | Terminal-Oberfläche schliessen, die Sessions laufen weiter |
+| Q | Alles beenden: alle Sessions, das Backend und die Terminal-Oberfläche. Laufen Sessions, fragt sie vorher |
+
+| Taste bei Claude | Wirkung |
+|---|---|
+| F2 oder Strg+Q | Zurück zur Liste |
+| F3 | Zur nächsten wartenden Session |
+| F4 | Vollbild ein und aus |
+| Umschalt+Enter oder Strg+Enter | Neue Zeile im Prompt |
+| Strg+↑ / Strg+↓ oder Alt+↑ / Alt+↓ | Frühere Prompts der Session |
+| Strg+F | Session durchsuchen |
+| Alt+V | Bild aus der Zwischenablage einfügen. In Windows Terminal geht auch Strg+V |
+
+Alle anderen Tasten gehen an Claude Code, auch Esc und Strg+C.
+
+### Was vom Terminal abhängt
+
+- **Umschalt+Enter** unterscheidet sich nur in Windows Terminal von Enter, unter Linux nur in Terminals mit dem Kitty-Tastaturprotokoll. Anderswo schickt es den Prompt ab. Unter Linux gilt dort dasselbe für Strg+Enter. Strg+J fügt überall eine neue Zeile ein.
+- **Klassische Konsole aus Windows Terminal heraus:** Ein Konsolenfenster, das aus Windows Terminal gestartet wurde, erbt dessen Variable `WT_SESSION`. Die Terminal-Oberfläche hält es dann für Windows Terminal, und das Einfügen langer Texte dauert dort mehrere Sekunden. Dagegen hilft, die Variable vor dem Start zu löschen: `set WT_SESSION=` in cmd, `Remove-Item Env:WT_SESSION` in PowerShell.
+- **Fenstermanager** wie GlazeWM fangen Tasten wie Alt+Pfeil ab, bevor das Terminal sie bekommt. Strg+Pfeil bewirkt dasselbe.
+- **Kopieren** übernimmt das Terminal (OSC 52). Windows Terminal kann das, andere müssen es unterstützen.
+
+### Maus und Zwischenablage
+
+- **Liste:** Ein Klick wählt eine Session, ein Doppelklick öffnet sie. Ein Klick auf einen Tag filtert danach, ein Klick auf eine Freigabe geht zu ihrer Session. Das Mausrad blättert. Auch Aktionen, Tasten in der untersten Zeile sowie Felder und Knöpfe der Dialoge lassen sich anklicken. Ein Klick auf die andere Seite wechselt dorthin.
+- **Bei Claude, wenn Claude Code die Maus übernommen hat:** Klicken, Ziehen und Mausrad gehen an Claude Code. Kopiert es etwas, landet das in der Zwischenablage.
+- **Bei Claude, sonst:** Ziehen markiert Text nur auf der rechten Seite, auch über mehrere Zeilen und zurück in den Verlauf. Loslassen kopiert ihn. Rechtsklick kopiert eine Markierung. Ohne Markierung fügt er anders als im Fenster nichts ein, dafür gibt es Strg+V.
+- **Pfade, Bilder und Links:** Ein Doppelklick markiert und kopiert einen ganzen Pfad oder eine Adresse. Strg+Klick öffnet Datei, Ordner, Bild oder Webadresse wie im Fenster, auf dem Rechner, auf dem die Terminal-Oberfläche läuft. Gibt es das Ziel nicht, ertönt ein Signalton.
+- **Als Session starten:** Enthält die Markierung oder die Kopie eine `claude`-Zeile, nennt die unterste Zeile die Taste dafür.
+- **Umschalt+Ziehen** bleibt die Markierung von Windows Terminal selbst. Sie geht über beide Seiten hinweg.
+
+### Unterschiede zum Fenster
+
+- Eine neue Freigabe oder wartende Session meldet sich mit einem Signalton und im Titel des Terminals. Windows-Benachrichtigungen, das Blinken und den Zähler in der Taskleiste gibt es nicht, solange die Terminal-Oberfläche offen ist.
+- Schrift, Schriftgrösse und Zeilenabstand bestimmt das Terminal. Die Einstellung «Augenschonendes Terminal» gibt es nur im Fenster.
+- Ordner tippt man ein, statt sie in einem Dialog zu wählen.
+- Startet die Terminal-Oberfläche das Backend, bekommen die Sessions die Umgebungsvariablen dieses Terminals, siehe [Backend](#backend).
+- Stürzt die Terminal-Oberfläche ab, bringt sie das Terminal wieder in den normalen Zustand. Beendet jemand unter Windows alle ihre Prozesse gewaltsam, geht das nicht. Dann hilft es, den Tab zu schliessen.
+
 ## Backend
 
-Das Backend ist ein eigener Prozess ohne Fenster. Die App startet es, wenn noch keines läuft, und verbindet sich mit ihm. Es hält die `claude`-Prozesse, ihren Status und ihre Bildschirme. Die Sessions bekommen die Umgebungsvariablen, die beim Start des Backends galten. Damit eine Änderung wirkt, etwa am `PATH`, einmal «Alles beenden» und die App neu öffnen. Läuft keine Session mehr und ist kein Fenster offen, beendet es sich nach kurzer Zeit selbst.
+Das Backend ist ein eigener Prozess ohne Fenster. Fenster und Terminal-Oberfläche starten es, wenn noch keines läuft, und verbinden sich mit ihm. Es hält die `claude`-Prozesse, ihren Status und ihre Bildschirme. Die Sessions bekommen die Umgebungsvariablen, die beim Start des Backends galten. Damit eine Änderung wirkt, etwa am `PATH`, einmal «Alles beenden» und die App neu öffnen. Läuft keine Session mehr und ist weder Fenster noch Terminal-Oberfläche offen, beendet es sich nach kurzer Zeit selbst.
 
 Endet das Backend unerwartet, enden auch die Sessions. Überlebt ein `claude`-Prozess, beendet ihn das neue Backend, bevor es Sessions startet. Es beendet nur Prozesse, die sicher vom alten Backend stammen. Programme, die Claude geöffnet hat, etwa ein Editor oder ein Server, laufen weiter. Ist bei einem Prozess nicht klar, ob er dazugehört, startet seine Session nicht, und das Terminal nennt den Prozess. Die Seitenleiste meldet das Ende des Backends, die App startet ein neues, und Enter im Terminal setzt eine Session fort. Endet auch das neue innert einer Minute, versucht es die App nicht weiter und bietet stattdessen den Knopf «Erneut versuchen» an.
 

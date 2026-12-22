@@ -8,7 +8,7 @@ Stand der Prüfung: Version 0.6.11 (Commit `2dc4782`), November 2026. Erste Prü
 
 **Befund:** Die App schickt keine Inhalte an Dritte. Ihre einzige eigene Internetverbindung geht für Updates zu GitHub: Sie liest dort die neuste Version und lädt sie auf Klick. Alles, was sie speichert oder liest, bleibt lokal im Benutzerprofil. Was Claude Code selbst an Anthropic überträgt, ändert sich durch die App nicht: Es gelten dieselben Regeln wie beim Start von `claude` im Terminal. Einen Befund mit hohem Risiko im Code gibt es nicht. Die offenen Punkte betreffen die Herkunft des Release-Builds; das gilt für die erste Installation und für jedes Update.
 
-Seit der Prüfung sind das Backend dazugekommen, das die `claude`-Prozesse hält, ein mitgeliefertes Node.js und eigene Updates anstelle von `electron-updater`. Sie sind unten beschrieben, aber nicht Teil der Prüfung.
+Seit der Prüfung sind das Backend dazugekommen, das die `claude`-Prozesse hält, die Terminal-Oberfläche, der Befehl `claude-sessions` im `PATH`, ein mitgeliefertes Node.js und eigene Updates anstelle von `electron-updater`. Sie sind unten beschrieben, aber nicht Teil der Prüfung.
 
 ## Datenflüsse
 
@@ -16,16 +16,17 @@ Seit der Prüfung sind das Backend dazugekommen, das die `claude`-Prozesse hält
 |---|---|---|
 | Terminal-Ein-/Ausgabe | lokaler `claude`-Prozess (Pseudo-Terminal) | Tastatureingaben, Ausgabe von Claude Code |
 | Hook-Ereignisse | `http://127.0.0.1:<zufälliger Port>/<zufälliges Token>/…` | JSON der Claude-Code-Hooks `SessionStart`, `UserPromptSubmit`, `PostToolUse`, `Stop`, `Notification` |
-| Verbindung zwischen Fenster und Backend | lokale Named Pipe (Windows) bzw. Unix-Socket (Linux) | Tastatureingaben, Ausgabe der Terminals, Sessionliste |
+| Verbindung zwischen Fenster oder Terminal-Oberfläche und Backend | lokale Named Pipe (Windows) bzw. Unix-Socket (Linux) | Tastatureingaben, Ausgabe der Terminals, Sessionliste |
 | Protokolle | `backend.log` und `gui.log` im App-Datenordner | Fehler und Ereignisse, ohne Prompts, Terminal-Inhalte, Tokens und Hook-Daten |
 | Sessionliste | `sessions.json` im App-Datenordner | Name, Pfad, Session-ID, Zeitstempel |
 | Laufendes Backend | `backend.json` und `running.json` im App-Datenordner | Adresse, Prozess-ID und Token des Backends; Prozess-IDs, Startzeiten und Session-IDs der `claude`-Prozesse |
 | Absturzdaten | `crash.log` und `Crashpad\` im App-Datenordner | Grund und Exit-Code beendeter Prozesse; Minidumps mit Speicherinhalten der App, darunter Terminal-Ausgaben. Nichts wird hochgeladen |
 | Prompt-Verlauf | Lesen aus `~/.claude/history.jsonl` | nur Prompts der gewählten Session |
-| Zwischenablage | lokal | Schreiben beim Kopieren und bei OSC 52 aus dem Terminal; Lesen beim Einfügen und, wenn Claude Code die Maus übernommen hat, beim Loslassen der Maus, um «Als Session starten» anzubieten. Der Inhalt verlässt die App nur, wenn du ihn einfügst oder die Befehle bestätigst |
+| Zwischenablage | lokal | Schreiben beim Kopieren und bei OSC 52 aus dem Terminal; Lesen beim Einfügen und, wenn Claude Code die Maus übernommen hat, beim Loslassen der Maus, um «Als Session starten» anzubieten. Der Inhalt verlässt die App nur, wenn du ihn einfügst oder die Befehle bestätigst. Die Terminal-Oberfläche schreibt nur (OSC 52) und liest nie: Beim Einfügen schickt ihr das Terminal den Text, ein Bild liest Claude Code selbst |
 | Eingefügte Bilder | Lesen aus dem Transcript in `~/.claude/projects`, Schreiben nach `<Temp>/claude-sessions` | nur auf Strg+Klick auf `[Image #N]`; das Bild liegt danach unverschlüsselt im Temp-Ordner, bis das Backend es nach einem Tag löscht (beim Start und alle 4 Stunden) |
 | Titel zu einem Link | `claude -p` im Arbeitsverzeichnis der Session | nur bei einer Session aus einem Link: der Link. Claude Code liest die Seite mit seinen eigenen Zugängen (MCP-Server, WebFetch) und schickt ihren Inhalt wie bei jedem Prompt an Anthropic |
-| Links | Standardbrowser | nur `http`/`https`, nur auf Strg+Klick |
+| Links | Standardbrowser | nur `http`/`https`, nur auf Strg+Klick oder «Link öffnen» |
+| Geöffnete Dateien und Ordner | Explorer bzw. Standardprogramm (Linux: `xdg-open`) | nur auf Strg+Klick oder «Ordner öffnen»; der Pfad geht als Argument an das Programm, ohne Shell |
 | Updates | `github.com` und `*.githubusercontent.com`, Releases von `cmimar01/claude-sessions` | Abfrage von `latest.yml` (Linux: `latest-linux.yml`) beim Start des Backends und alle 4 Stunden; Download der neuen Version nach `updates` im App-Datenordner nur auf Klick; GitHub sieht IP-Adresse und Zeitpunkt |
 
 Die App enthält keine Telemetrie und lädt keine Skripte oder Styles aus dem Netz in die Oberfläche. Die Content-Security-Policy (`default-src 'self'`) verhindert das auch technisch. Für Updates gilt sie nicht, weil diese im Backend laufen.
@@ -35,6 +36,10 @@ Die App enthält keine Telemetrie und lädt keine Skripte oder Styles aus dem Ne
 **Electron-Härtung.** Das Fenster lädt nur lokale Dateien. Es gelten die Electron-Standards `contextIsolation`, `sandbox` und `nodeIntegration: false`; die Oberfläche erreicht den Hauptprozess nur über die in `preload.js` freigegebenen Funktionen. Session-Namen und Pfade werden per `textContent` gesetzt, nicht als HTML.
 
 **Backend.** Die `claude`-Prozesse gehören einem eigenen Prozess ohne Fenster, der weiterläuft, wenn das Fenster geschlossen wird. Von aussen ist er nicht erreichbar, er lauscht auf keinem Netzwerkport ausser dem Hook-Server. Die Verbindung geht über eine lokale Pipe. Beide Seiten weisen sich mit einem Token aus, das bei jedem Start des Backends neu entsteht und in `backend.json` im App-Datenordner steht. Programme desselben Benutzers können diese Datei lesen und damit Sessions bedienen. Sie könnten aber auch `claude` selbst starten. Das Token schützt also vor anderen Benutzern des Rechners und vor einem fremden Prozess, der sich als Backend ausgibt, nicht vor Programmen im eigenen Konto. Nach einem Absturz liest das neue Backend einmal die Liste der laufenden Prozesse und die Befehlszeilen derer, die das alte gestartet hat oder die eine von dessen Session-IDs enthalten. Es beendet einen `claude`-Prozess nur, wenn Prozess-ID, Startzeit und Session-ID zu `running.json` passen, und von seinen Unterprozessen nur solche mit derselben Session-ID in der Befehlszeile. Eine Shell mit Vorbereitungsbefehlen beendet es nur, wenn Prozess-ID, Startzeit und Elternprozess passen, ihre Unterprozesse nicht.
+
+**Terminal-Oberfläche.** Sie verbindet sich über dieselbe Pipe und mit demselben Token wie das Fenster und hat dieselben Rechte. Was Claude ausgibt, zeichnet sie als Text und Farben neu. Steuerzeichen aus der Ausgabe erreichen das Terminal nicht. Kopiert Claude Code etwas (OSC 52), schreibt sie es mit einer eigenen Sequenz in die Zwischenablage, nur aus der sichtbaren Session und nur bis zu einer festen Grösse. Eine Anfrage, die Zwischenablage zu lesen, beantwortet sie nicht.
+
+**Befehl im `PATH`.** Der Windows-Installer ergänzt den `PATH` des Benutzers (`HKCU\Environment`) um den Ordner `bin` der App. Das erledigt ein PowerShell-Skript (`build/user-path.ps1`), das mit `-ExecutionPolicy Bypass` nur für diesen Aufruf läuft. Es liest und schreibt nur diesen einen Wert. Der `PATH` des Systems bleibt unverändert, Administratorrechte braucht es nicht.
 
 **Hook-Server.** Damit die Liste den Status «arbeitet» kennt, startet das Backend einen HTTP-Server, der nur auf `127.0.0.1` lauscht, also von aussen nicht erreichbar ist. Anfragen ohne das beim Start erzeugte Zufallstoken (UUID) im Pfad werden ignoriert. Das Token steht in der Kommandozeile des `claude`-Prozesses und ist damit für Programme desselben Windows-Benutzers sichtbar. Ein solches Programm könnte höchstens die Statusanzeige verfälschen und den Link einer Session abfragen. Befehle ausführen oder andere Daten abziehen kann es über diesen Weg nicht. Die Hook-Daten von `PostToolUse` enthalten Werkzeug-Ein- und Ausgaben (z. B. gelesene Dateiinhalte). Sie gehen unverschlüsselt über die Loopback-Schnittstelle, verlassen den Rechner aber nicht und werden nicht gespeichert.
 

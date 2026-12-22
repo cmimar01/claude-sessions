@@ -182,3 +182,15 @@ Prüft das in `docs/index.md` beschriebene Verhalten von Hand, zuerst gegen die 
 | 109 | Version 0.6.44 mit ihrem alten Updater auf das neue Release aktualisieren: Die neue Version startet, die Sessions stehen in der Liste. | | |
 | 110 | AppImage: Fenster schliessen, während eine Session läuft, und wieder öffnen: Die Session läuft noch. Danach ein Update installieren: Die Datei behält ihren Namen und startet als neue Version. | | |
 | 111 | Automatisch, ohne Installation: `npm run dist`, `npm run test:package`, dann `npm run test:gui` mit `GUI_PACKAGED=dist/win-unpacked`. | | |
+
+## Befehl `claude-sessions`
+
+Vorher den `PATH` des Benutzers notieren («Umgebungsvariablen für dieses Konto bearbeiten»).
+
+| Nr. | Prüfung | GUI | TUI |
+|---|---|---|---|
+| 112 | Installer von Hand starten, neues Terminal öffnen: `claude-sessions` startet in Windows Terminal, PowerShell, cmd und Git Bash. Im `PATH` ist genau ein Eintrag dazugekommen, alle anderen sind unverändert, Variablen wie `%USERPROFILE%` sind noch Variablen. | | |
+| 113 | Den Installer nochmals starten: Der Eintrag steht nur einmal da. | | |
+| 114 | Den Eintrag löschen und die App über die Versionszeile aktualisieren: Er kommt nicht zurück. | | |
+| 115 | Die App deinstallieren: Der Eintrag ist weg, alle anderen sind unverändert. | | |
+| 116 | Linux: AppImage mit `--tui` starten und den Befehl aus `docs/index.md` anlegen: Beide öffnen die Terminal-Oberfläche mit den Sessions des Fensters. | | |
