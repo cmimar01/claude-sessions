@@ -2,7 +2,8 @@ const { test, mock } = require('node:test');
 const assert = require('node:assert/strict');
 const { setImmediate: nextRound } = require('node:timers/promises');
 const { createDisplays } = require('../backend/displays');
-const { createScreen, standardColors } = require('../backend/screens');
+const { createScreen } = require('../backend/screens');
+const { standardColors } = require('../backend/terminal-model');
 const { openTerminal, terminalState, writeTo } = require('./terminal-state');
 
 const size = { cols: 40, rows: 5 };
