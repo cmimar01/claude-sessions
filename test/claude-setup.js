@@ -3,17 +3,10 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
+const { isAlive } = require('../backend/processes');
+const { endOwnProcesses, recordedProcesses } = require('./own-processes');
 
 const fakeClaudePath = path.join(__dirname, 'fixtures', 'fake-claude.js');
-
-function isAlive(pid) {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 async function until(condition) {
   const deadline = Date.now() + 10000;
@@ -49,8 +42,10 @@ function claudeSetup(t, env = {}) {
     try {
       for (const cleanup of cleanups) await cleanup();
     } finally {
-      alivePids().forEach((pid) => process.kill(pid, 'SIGKILL'));
-      await until(() => alivePids().length === 0);
+      await endOwnProcesses(() => [
+        ...claudeLog().map(({ pid, at }) => ({ pid, seenAt: at })),
+        ...recordedProcesses(dataDir),
+      ]);
       fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
     }
   });

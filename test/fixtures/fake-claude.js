@@ -14,7 +14,7 @@ const { FAKE_CLAUDE_TOOLS } = process.env;
 const { CLAUDE_CODE_CHILD_SESSION, CLAUDE_CODE_NO_FLICKER } = process.env;
 
 function log(type, fields) {
-  fs.appendFileSync(FAKE_CLAUDE_LOG, `${JSON.stringify({ type, pid: process.pid, ...fields })}\n`);
+  fs.appendFileSync(FAKE_CLAUDE_LOG, `${JSON.stringify({ type, pid: process.pid, at: Date.now(), ...fields })}\n`);
 }
 
 function size() {

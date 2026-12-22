@@ -29,7 +29,9 @@ const { startBackend } = require('../backend/index');
 const { createServer } = require('../backend/server');
 const { lockAddress, pipeAddress, readBackendInfo, writeBackendInfo } = require('../backend/address');
 const { backendProof, readMessages, writeMessage } = require('../backend/protocol');
+const { isAlive } = require('../backend/processes');
 const { linkedPair } = require('./linked-pair');
+const { endOwnProcesses } = require('./own-processes');
 const { version } = require('../package.json');
 
 const backendPath = path.join(__dirname, '..', 'backend', 'index.js');
@@ -45,15 +47,6 @@ async function exited(child) {
   return child.exitCode;
 }
 
-function isAlive(pid) {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 async function until(condition) {
   const deadline = Date.now() + 5000;
   while (!condition()) {
@@ -65,9 +58,9 @@ async function until(condition) {
 // The backend may have been started by a process of the test, then only its backend.json tells the PID.
 async function endBackendOf(dataDir) {
   const pid = readBackendInfo(dataDir)?.pid;
-  if (!pid || pid === process.pid || started.some((child) => child.pid === pid) || !isAlive(pid)) return;
-  process.kill(pid, 'SIGKILL');
-  await until(() => !isAlive(pid));
+  if (!pid || pid === process.pid || started.some((child) => child.pid === pid)) return;
+  const seenAt = fs.statSync(path.join(dataDir, 'backend.json')).mtimeMs;
+  await endOwnProcesses(() => [{ pid, seenAt }]);
 }
 
 // The only hook of a test: hooks run in the order of their registration, but the folder has to go last.

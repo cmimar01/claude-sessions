@@ -127,7 +127,7 @@ electron.app.on('quit', () => fs.writeFileSync(path.join(process.env.GUI_REPORT_
 const { spawn } = childProcess;
 childProcess.spawn = (...args) => {
   const child = spawn(...args);
-  if (child.pid) fs.appendFileSync(path.join(process.env.GUI_REPORT_DIR, 'pids'), `${child.pid}\n`);
+  if (child.pid) fs.appendFileSync(path.join(process.env.GUI_REPORT_DIR, 'pids'), `${JSON.stringify({ pid: child.pid, at: Date.now() })}\n`);
   return child;
 };
 

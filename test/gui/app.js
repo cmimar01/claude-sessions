@@ -9,7 +9,7 @@ const path = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
 const electronPath = require('electron');
 const { readBackendInfo } = require('../../backend/address');
-const { isAlive } = require('../claude-setup');
+const { endOwnProcesses, recordedProcesses } = require('../own-processes');
 
 const WAIT_MS = 20000;
 const isWindows = process.platform === 'win32';
@@ -341,10 +341,12 @@ function guiSetup(t, claudeFile) {
   const claudePids = () => [...new Set(claudeLog().map(({ pid }) => pid))];
 
   // All backends that this test and its apps have started, the latest last.
-  function backendPids() {
+  function backends() {
     const file = path.join(dir, 'pids');
-    return fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim().split('\n').map(Number) : [];
+    return fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : [];
   }
+
+  const backendPids = () => backends().map(({ pid }) => pid);
 
   // The commands of wrapper.js show nothing more once the app has ended.
   function callsBeforeExit(name) {
@@ -352,7 +354,11 @@ function guiSetup(t, claudeFile) {
     return calls.filter(([called]) => called === name).map(([, ...args]) => args);
   }
 
-  const alivePids = () => [...backendPids(), ...claudePids()].filter(isAlive);
+  // Read anew each time: a claude can log itself late, and the last backend can have started one just before its end.
+  const ownProcesses = () => [
+    ...[...backends(), ...claudeLog()].map(({ pid, at }) => ({ pid, seenAt: at })),
+    ...recordedProcesses(dataDir),
+  ];
 
   function startProcess(extraEnv = {}) {
     const started = startElectron({ ...env, ...extraEnv });
@@ -370,9 +376,8 @@ function guiSetup(t, claudeFile) {
     try {
       apps.forEach(({ disconnect }) => disconnect());
       children.forEach((child) => child.kill('SIGKILL'));
-      await until(() => !children.some(({ pid }) => isAlive(pid)));
-      alivePids().forEach((pid) => process.kill(pid, 'SIGKILL'));
-      await until(() => alivePids().length === 0);
+      await until(() => children.every(({ exitCode, signalCode }) => exitCode !== null || signalCode !== null));
+      await endOwnProcesses(ownProcesses);
     } finally {
       await removeFolder(dir);
     }
@@ -382,7 +387,7 @@ function guiSetup(t, claudeFile) {
   // The backend as the app starts it, for a test in which another UI comes first.
   async function startBackend() {
     const child = spawn(process.execPath, [backendPath, dataDir], { env, stdio: 'ignore', windowsHide: true });
-    fs.appendFileSync(path.join(dir, 'pids'), `${child.pid}\n`);
+    fs.appendFileSync(path.join(dir, 'pids'), `${JSON.stringify({ pid: child.pid, at: Date.now() })}\n`);
     await until(() => readBackendInfo(dataDir));
   }
 
