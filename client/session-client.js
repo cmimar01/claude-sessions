@@ -133,6 +133,12 @@ function createSessionClient({ connect, confirmTakeOver, onEvent, stableMs = STA
     await open();
   }
 
+  // Waits while the connection is being opened. If this is true, `state` is that of the backend.
+  async function isConnected() {
+    if (!connection) await opening;
+    return connection !== null;
+  }
+
   // While the connection is being opened everything waits for it. With one, the calls go out in the order they are made.
   async function call(method, params, onAnswer) {
     if (!connection) await opening;
@@ -146,8 +152,7 @@ function createSessionClient({ connect, confirmTakeOver, onEvent, stableMs = STA
 
   // Ends all sessions and the backend. Afterwards this UI has nothing to do any more.
   async function shutdown() {
-    if (!connection) await opening;
-    if (!connection) throw notConnected();
+    if (!(await isConnected())) throw notConnected();
     isEnding = true;
     try {
       await call('shutdown');
@@ -164,6 +169,7 @@ function createSessionClient({ connect, confirmTakeOver, onEvent, stableMs = STA
       return state;
     },
     start,
+    isConnected,
     call,
     attach,
     shutdown,

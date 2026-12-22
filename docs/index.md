@@ -28,7 +28,7 @@ npm ci
 npm start
 ```
 
-Node.js-Version laut `.nvmrc`: 24. Das Backend läuft dabei mit dem Node.js, das `npm start` ausführt. Mit der Umgebungsvariable `CLAUDE_SESSIONS_DATA_DIR` legt die App alle ihre Daten in einen anderen Ordner und läuft so neben der installierten App, ohne deren Sessions anzufassen.
+Node.js-Version laut `.nvmrc`: 24. Das Backend läuft dabei mit dem Node.js, das `npm start` ausführt. Mit der Umgebungsvariable `CLAUDE_SESSIONS_DATA_DIR` legt die App alle ihre Daten in einen anderen Ordner und läuft so neben der installierten App, ohne deren Sessions anzufassen. Nur eingefügte Bilder liegen weiter im gemeinsamen Temp-Ordner.
 
 ## Bedienung
 
@@ -89,7 +89,7 @@ Löscht man eine Session ausserhalb der App, etwa in Claude Desktop, verschwinde
 
 ## Backend
 
-Das Backend ist ein eigener Prozess ohne Fenster. Die App startet es, wenn noch keines läuft, und verbindet sich mit ihm. Es hält die `claude`-Prozesse, ihren Status und ihre Bildschirme. Läuft keine Session mehr und ist kein Fenster offen, beendet es sich nach kurzer Zeit selbst.
+Das Backend ist ein eigener Prozess ohne Fenster. Die App startet es, wenn noch keines läuft, und verbindet sich mit ihm. Es hält die `claude`-Prozesse, ihren Status und ihre Bildschirme. Die Sessions bekommen die Umgebungsvariablen, die beim Start des Backends galten. Damit eine Änderung wirkt, etwa am `PATH`, einmal «Alles beenden» und die App neu öffnen. Läuft keine Session mehr und ist kein Fenster offen, beendet es sich nach kurzer Zeit selbst.
 
 Endet das Backend unerwartet, enden auch die Sessions. Überlebt ein `claude`-Prozess, beendet ihn das neue Backend, bevor es Sessions startet. Es beendet nur Prozesse, die sicher vom alten Backend stammen. Ist das bei einem nicht klar, startet seine Session nicht, und das Terminal nennt den Prozess. Die Seitenleiste meldet das Ende des Backends, die App startet ein neues, und Enter im Terminal setzt eine Session fort. Endet auch das neue innert einer Minute, versucht es die App nicht weiter und bietet stattdessen den Knopf «Erneut versuchen» an.
 

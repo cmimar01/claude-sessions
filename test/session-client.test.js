@@ -223,6 +223,17 @@ test('a call that waits for a connection in vain is refused', async () => {
   await assert.rejects(client.call('create', {}), { code: 'closed' });
 });
 
+test('whether there is a connection is known once the list is there or all attempts have failed', async () => {
+  const { client } = openClient([failure('unreachable'), fakeConnection()]);
+  assert.equal(await client.isConnected(), false);
+  void client.start();
+  assert.equal(await client.isConnected(), true);
+  assert.deepEqual(client.state.running, ['a']);
+  const { client: failing } = openClient([failure('protocol')]);
+  void failing.start();
+  assert.equal(await failing.isConnected(), false);
+});
+
 test('without a connection a call is refused', async () => {
   const { client } = openClient([]);
   await assert.rejects(client.call('stop', { id: 'a' }), { code: 'closed' });

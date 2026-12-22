@@ -206,7 +206,9 @@ function showContextMenu(id) {
 ipcMain.on('ready', () => {
   isWindowReady = true;
   send('connection-changed', connectionState);
-  send('state', client.state);
+  // Otherwise it follows with the connection.
+  const hasBeenConnected = connectionState.status === 'connected' || connectionState.wasLost;
+  if (hasBeenConnected) send('state', client.state);
   send('app-update-changed', appUpdate);
 });
 ipcMain.handle('request', (_e, method, params) => {
@@ -254,6 +256,8 @@ function showBadge(count, text, dataUrl) {
 }
 
 let appUpdate = { state: 'idle', installed: app.getVersion() };
+// Stays true whatever a later check says.
+let isUpdateDownloaded = false;
 
 function setAppUpdate(next) {
   appUpdate = { ...next, installed: app.getVersion() };
@@ -264,7 +268,10 @@ autoUpdater.on('checking-for-update', () => setAppUpdate({ state: 'checking' }))
 autoUpdater.on('update-not-available', () => setAppUpdate({ state: 'current' }));
 autoUpdater.on('update-available', (info) => setAppUpdate({ state: 'downloading', version: info.version, percent: 0 }));
 autoUpdater.on('download-progress', (progress) => setAppUpdate({ ...appUpdate, percent: Math.round(progress.percent) }));
-autoUpdater.on('update-downloaded', (info) => setAppUpdate({ state: 'downloaded', version: info.version }));
+autoUpdater.on('update-downloaded', (info) => {
+  isUpdateDownloaded = true;
+  setAppUpdate({ state: 'downloaded', version: info.version });
+});
 autoUpdater.on('error', (err) => setAppUpdate({ state: 'failed', message: err.message }));
 
 function checkForUpdates() {
@@ -282,9 +289,10 @@ function checkForUpdatesOnRequest() {
 // The installer cannot replace files that the backend uses. If that cannot be reached, it is no reason to do without
 // an update that may put things right.
 async function installAppUpdate() {
+  const canEndBackend = await client.isConnected();
   const workingCount = client.state.busy.length;
   if (workingCount && !(await isConfirmed('warning', messages.appUpdateQuestion(workingCount)))) return;
-  if (connectionState.status === 'connected' && !(await endBackend())) return;
+  if (canEndBackend && !(await endBackend())) return;
   isReadyToQuit = true;
   autoUpdater.quitAndInstall();
 }
@@ -295,6 +303,10 @@ async function endBackend() {
 }
 
 async function endEverything() {
+  if (!(await client.isConnected())) {
+    app.quit();
+    return;
+  }
   const { state } = client;
   if (state.running.length && !(await isConfirmed('warning', messages.endEverythingQuestion(state)))) return;
   if (await endBackend()) app.quit();
@@ -303,7 +315,8 @@ async function endEverything() {
 // The window may already be closed, so this must not take long.
 async function leave() {
   const runningCount = isBackendEnded ? 0 : client.state.running.length;
-  const canInstall = appUpdate.state === 'downloaded' && !runningCount;
+  // Without a connection sessions may be running that this process does not know of.
+  const canInstall = isUpdateDownloaded && !runningCount && (isBackendEnded || connectionState.status === 'connected');
   autoUpdater.autoInstallOnAppQuit =
     canInstall && (isBackendEnded || (await Promise.race([endBackend(), delay(END_TIMEOUT_MS, false)])));
   client.close();

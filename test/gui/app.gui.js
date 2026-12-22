@@ -268,7 +268,96 @@ describe('the app', { concurrency: 4 }, () => {
     await until(async () => (await next.textOf('#update-result')).includes('1/3 Claude Code'));
     fs.writeFileSync(gate, '');
     await until(async () => (await next.textOf('#update-result')).includes('Claude Code: 1 → 2'));
-    assert.equal(await next.evaluate(`document.querySelector('#update-tools').disabled`), false);
+    assert.equal(await next.evaluate(`document.querySelector('#update-tools').disabled || state.updatingTools`), false);
+
+    // It has not asked for the first one, but for this one.
+    await next.setFocused(false);
+    fs.writeFileSync(toolsFile, JSON.stringify({ ...tools, cli: '2', newCli: '3' }));
+    await next.click('#close-update-result');
+    await next.click('#update-tools');
+    await until(async () => (await next.textOf('#update-result')).includes('Claude Code: 2 → 3'));
+    assert.equal(await next.evaluate(`document.querySelector('#update-tools').disabled || state.updatingTools`), false);
+    assert.deepEqual(await next.callsOf('flashFrame'), [[true]]);
+  });
+
+  // The checks after the download must not make it forgotten.
+  async function downloadUpdate(app) {
+    await app.main('sendUpdaterEvent', 'update-downloaded', { version: '9.9.9' });
+    await app.main('sendUpdaterEvent', 'checking-for-update');
+    await app.main('sendUpdaterEvent', 'error', { message: 'kein Netz' });
+  }
+
+  test('an update of the app waits for the sessions when the window is closed', async (t) => {
+    const setup = guiSetup(t, claudeFile);
+    const app = await setup.start();
+    await app.createSession('Eins', setup.workDir);
+    await downloadUpdate(app);
+    await app.close();
+    assert.deepEqual(setup.callsBeforeExit('installsOnQuit'), [[false]]);
+    assert.equal(setup.claudePids().filter(isAlive).length, 1);
+
+    const next = await setup.start();
+    await next.clickMenu('Eins', 'Session beenden');
+    await next.seesInList('Eins:stopped');
+    await downloadUpdate(next);
+    await next.close();
+    assert.deepEqual(setup.callsBeforeExit('installsOnQuit'), [[true]]);
+    await until(() => !isAlive(setup.backendPids()[0]));
+  });
+
+  test('installing an update of the app at once asks first and ends the backend before', async (t) => {
+    const setup = guiSetup(t, claudeFile);
+    const app = await setup.start();
+    await app.createSession('Eins', setup.workDir);
+    await app.say(prompt);
+    await app.seesInList('Eins:busy');
+    await app.main('sendUpdaterEvent', 'update-downloaded', { version: '9.9.9' });
+    await until(async () => (await app.textOf('#app-update')) === 'Auf 9.9.9 aktualisieren und neu starten');
+    await app.click('#app-update');
+    assert.equal((await app.dialog()).options.message, '1 Session(s) arbeiten noch');
+    await app.answer('Abbrechen');
+    await app.click('#app-update');
+    assert.deepEqual(await app.callsOf('quitAndInstall'), []);
+    await app.answer('Neu starten');
+    await exitsWith(app, 0);
+    assert.equal(setup.callsBeforeExit('quitAndInstall').length, 1);
+    await until(() => ![...setup.backendPids(), ...setup.claudePids()].some(isAlive));
+  });
+
+  test('without a backend there is nothing to end, to install or to create', async (t) => {
+    const setup = guiSetup(t, claudeFile);
+    const app = await setup.start({ npm_node_execpath: path.join(setup.dir, 'fehlt.exe') });
+    await until(async () => (await app.textOf('#backend-notice')).includes('Node.js wurde nicht gefunden'));
+    assert.equal(await app.evaluate(`document.querySelector('#new-session').disabled`), true);
+    await downloadUpdate(app);
+    await app.click('#toggle-settings');
+    await app.click('#end-everything');
+    await exitsWith(app, 0);
+    assert.deepEqual(setup.callsBeforeExit('installsOnQuit'), [[false]]);
+  });
+
+  test('ending everything before the list has arrived still asks for the sessions that run', async (t) => {
+    const setup = guiSetup(t, claudeFile);
+    await setup.startBackend();
+    const tui = await connectTui(setup);
+    const id = await tui.call('create', { name: 'Eins', cwd: setup.workDir });
+    await tui.call('attach', { id, cols: 80, rows: 24 });
+    const app = await setup.start();
+    await app.dialog();
+    await app.click('#toggle-settings');
+    await app.click('#end-everything');
+    await app.answer('Wechseln');
+    assert.match((await app.dialog()).options.detail, /^1 Session\(s\) laufen/);
+    await app.answer('Abbrechen');
+    await app.seesInList('Eins:running');
+  });
+
+  test('the window may only ask for what it needs', async (t) => {
+    const app = await guiSetup(t, claudeFile).start();
+    for (const method of ['shutdown', 'remove', 'launch', 'attach']) {
+      assert.match((await app.main('requestFromWindow', method, {})).refused ?? '', /Not for the window/, method);
+    }
+    assert.deepEqual(await app.main('requestFromWindow', 'set-soft-terminal', { enabled: true }), { answer: null });
   });
 
   test('a killed backend is reported and replaced, Enter goes on with the session', async (t) => {

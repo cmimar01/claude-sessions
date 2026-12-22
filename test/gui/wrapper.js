@@ -66,6 +66,24 @@ class SilentNotification extends EventEmitter {
   }
 }
 
+// Finds nothing by itself, the test sends its events.
+const autoUpdater = Object.assign(new EventEmitter(), {
+  autoInstallOnAppQuit: true,
+  checkForUpdatesAndNotify: async () => null,
+  quitAndInstall: () => {
+    record('quitAndInstall')();
+    electron.app.quit();
+  },
+});
+
+const handlers = new Map();
+const { ipcMain } = electron;
+const handle = ipcMain.handle.bind(ipcMain);
+ipcMain.handle = (channel, handler) => {
+  handlers.set(channel, handler);
+  handle(channel, handler);
+};
+
 const stubs = {
   BrowserWindow: HiddenWindow,
   Notification: SilentNotification,
@@ -98,7 +116,9 @@ electron.app.getVersion = () => version;
 const electronForApp = new Proxy(electron, { get: (target, name) => stubs[name] ?? target[name] });
 const load = Module._load;
 Module._load = function (request, ...rest) {
-  return request === 'electron' ? electronForApp : load.call(this, request, ...rest);
+  if (request === 'electron') return electronForApp;
+  if (request === 'electron-updater') return { autoUpdater };
+  return load.call(this, request, ...rest);
 };
 
 const commands = {
@@ -117,11 +137,23 @@ const commands = {
   setClipboard: (content) => {
     clipboardContent = { text: '', hasImage: false, ...content };
   },
+  sendUpdaterEvent: (event, params) => void autoUpdater.emit(event, params),
+  // As a window could do that no longer runs our code.
+  requestFromWindow: async (method, params) => {
+    try {
+      return { answer: await handlers.get('request')({}, method, params) };
+    } catch (error) {
+      return { refused: error.message };
+    }
+  },
   closeWindow: () => void setImmediate(() => win.close()),
 };
 
 // For what happens while the app ends and can no longer be asked.
-electron.app.on('quit', () => fs.writeFileSync(path.join(process.env.GUI_REPORT_DIR, 'calls.json'), JSON.stringify(calls)));
+electron.app.on('quit', () => {
+  record('installsOnQuit')(autoUpdater.autoInstallOnAppQuit);
+  fs.writeFileSync(path.join(process.env.GUI_REPORT_DIR, 'calls.json'), JSON.stringify(calls));
+});
 
 // Whatever becomes of the app, the test can end the backends that it has started.
 const { spawn } = childProcess;
@@ -131,8 +163,8 @@ childProcess.spawn = (...args) => {
   return child;
 };
 
-process.on('message', ({ id, command, args }) => {
-  process.send({ id, result: commands[command](...args) });
+process.on('message', async ({ id, command, args }) => {
+  process.send({ id, result: await commands[command](...args) });
 });
 
 require(path.join(root, 'main.js'));

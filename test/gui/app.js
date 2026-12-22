@@ -167,7 +167,7 @@ async function startApp({ child, output }) {
     const events = JSON.stringify(['mousedown', 'mouseup', right ? 'contextmenu' : 'click']);
     return evaluate(`(() => {
       const element = ${find};
-      if (!element?.checkVisibility()) return false;
+      if (!element?.checkVisibility() || element.disabled) return false;
       ${events}.forEach((name) => element.dispatchEvent(new MouseEvent(name, ${options})));
       return true;
     })()`);
