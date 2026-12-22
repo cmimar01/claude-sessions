@@ -1,3 +1,7 @@
+// An AppImage has only one program, so this one also starts the terminal UI. Before everything else: no window, no lock.
+const tuiIndex = process.argv.indexOf('--tui');
+if (tuiIndex !== -1) process.exit(require('./tui/from-app').runTui(process.argv.slice(tuiIndex + 1)));
+
 const {
   app,
   BrowserWindow,

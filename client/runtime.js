@@ -4,6 +4,12 @@ const { envWithoutMount, findInstalledApp, nodeOptions } = require('../backend/i
 const backendPath = path.join(__dirname, '..', 'backend', 'index.js');
 const startInMount = "require(process.env.APPDIR + '/resources/app/backend/appimage-start.js')";
 
+// The Node.js of the app. From the source the one that has installed its modules.
+function ownNode({ app = findInstalledApp(), env = process.env, isElectron = Boolean(process.versions.electron) } = {}) {
+  if (app) return app.nodePath;
+  return isElectron ? env.npm_node_execpath || 'node' : process.execPath;
+}
+
 // How a UI starts the backend, as { file, args, env } for spawn.
 function backendStart({
   dataDir,
@@ -23,9 +29,7 @@ function backendStart({
     };
   }
   if (app) return { file: app.nodePath, args: [...nodeOptions, backendPath, dir], env };
-  // From the source with the Node.js that has installed its modules.
-  const sourceNode = isElectron ? env.npm_node_execpath || 'node' : process.execPath;
-  return { file: sourceNode, args: [backendPath, dir], env };
+  return { file: ownNode({ app, env, isElectron }), args: [backendPath, dir], env };
 }
 
-module.exports = { backendStart };
+module.exports = { backendStart, ownNode };

@@ -1,7 +1,7 @@
 // What `npm run dist` has built, without installing it.
 const { describe, test } = require('node:test');
 const assert = require('node:assert/strict');
-const { execFileSync, spawn } = require('node:child_process');
+const { execFileSync, spawn, spawnSync } = require('node:child_process');
 const crypto = require('node:crypto');
 const { once } = require('node:events');
 const fs = require('node:fs');
@@ -9,8 +9,11 @@ const os = require('node:os');
 const path = require('node:path');
 const { readBackendInfo } = require('../../backend/address');
 const { parseLatest } = require('../../backend/app-update');
+const { endBackend } = require('../../client/connection');
 const { version } = require('../../package.json');
-const { until } = require('../claude-setup');
+const { claudeSetup, until } = require('../claude-setup');
+const { isolatedEnv, pathWithoutClaude } = require('../isolated-env');
+const { openPty } = require('../open-pty');
 
 const root = path.join(__dirname, '..', '..');
 const distDir = path.join(root, 'dist');
@@ -52,6 +55,15 @@ function findCompiler() {
   return path.join(found.parentPath, found.name);
 }
 
+// Fails on warnings, as the build does.
+function compile(scriptName, defines) {
+  const args = Object.entries(defines).map(([name, value]) => (value === null ? `-D${name}` : `-D${name}=${value}`));
+  const script = path.join(__dirname, '..', 'fixtures', scriptName);
+  execFileSync(findCompiler(), ['-WX', '-INPUTCHARSET', 'UTF8', ...args, script], { windowsHide: true });
+}
+
+const INSTALLER_SCRIPT = path.join(root, 'build', 'installer.nsh');
+
 // An installer that does nothing but end what runs in a folder of the test, with real processes in there.
 async function installerSetup(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-sessions-test-'));
@@ -63,10 +75,7 @@ async function installerSetup(t) {
   fs.mkdirSync(path.dirname(nodePath));
   for (const file of [nodePath, windowPath]) fs.copyFileSync(path.join(resourcesDir, 'node', nodeName), file);
   const installer = path.join(dir, 'installer.exe');
-  const defines = { INSTALLER_SCRIPT: path.join(root, 'build', 'installer.nsh'), OUT_FILE: installer, APP_DIR: appDir };
-  const script = path.join(__dirname, '..', 'fixtures', 'installer-script.nsi');
-  const args = Object.entries(defines).map(([name, value]) => `-D${name}=${value}`);
-  execFileSync(findCompiler(), ['-WX', '-INPUTCHARSET', 'UTF8', ...args, script], { windowsHide: true });
+  compile('installer-script.nsi', { INSTALLER_SCRIPT, OUT_FILE: installer, APP_DIR: appDir });
 
   const env = { ...process.env, CLAUDE_SESSIONS_DATA_DIR: dataDir };
   const children = [];
@@ -128,4 +137,127 @@ describe('a silent installer', { skip: !isWindows, concurrency: 3 }, () => {
     assert.equal(await install(), 2);
     assert.equal(window.exitCode ?? window.signalCode, null);
   });
+});
+
+// With a script in place of the one that changes the PATH: it only notes what it was told.
+test('installer and uninstaller change the PATH, an update leaves it alone', { skip: !isWindows }, (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-sessions-test-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
+  const [appDir, recordFile] = ['Prögramme 名', 'record'].map((name) => path.join(dir, name));
+  const standIn = `[IO.File]::AppendAllText('${recordFile}', ($args -join '|') + "\n"); exit 0\n`;
+  // With a byte order mark, without which PowerShell reads another character set.
+  fs.writeFileSync(path.join(dir, 'user-path.ps1'), `\ufeff${standIn}`);
+  const [installer, uninstaller] = ['install.exe', 'uninstall.exe'].map((name) => path.join(dir, name));
+  const defines = { INSTALLER_SCRIPT, SCRIPT_DIR: dir, APP_DIR: appDir };
+  compile('user-path-installer.nsi', { ...defines, OUT_FILE: installer });
+  compile('user-path-installer.nsi', { ...defines, OUT_FILE: uninstaller, UNINSTALL: null });
+
+  function changes(file, { hadCommand = false, args = [] } = {}) {
+    fs.rmSync(recordFile, { force: true });
+    fs.mkdirSync(path.join(appDir, 'bin'), { recursive: true });
+    const command = path.join(appDir, 'bin', 'claude-sessions.cmd');
+    if (hadCommand) fs.writeFileSync(command, '');
+    else fs.rmSync(command, { force: true });
+    assert.equal(spawnSync(file, args, { windowsHide: true }).status, 0);
+    return fs.existsSync(recordFile) ? fs.readFileSync(recordFile, 'utf8') : '';
+  }
+  const binDir = path.join(appDir, 'bin');
+  const update = ['--updated', '/S'];
+  assert.equal(changes(installer), `add|${binDir}\n`, 'the first installation');
+  assert.equal(changes(installer, { args: update }), `add|${binDir}\n`, 'an update from a version without the command');
+  assert.equal(changes(installer, { args: update, hadCommand: true }), '', 'an update');
+  assert.equal(changes(installer, { hadCommand: true }), `add|${binDir}\n`, 'by hand over an installed version');
+  assert.equal(changes(uninstaller, { hadCommand: true }), `remove|${binDir}\n`);
+  assert.equal(changes(uninstaller, { args: update, hadCommand: true }), '', 'the old uninstaller during an update');
+});
+
+// The command as the installer puts it into the PATH, here only into that of the test.
+const binDir = path.join(distDir, unpacked, 'bin');
+const gitBash = path.join(process.env.ProgramFiles ?? '', 'Git', 'bin', 'bash.exe');
+const shells = {
+  cmd: ['cmd.exe', ['/d', '/c']],
+  PowerShell: ['powershell.exe', ['-NoProfile', '-Command']],
+  'Git Bash': [gitBash, ['-c']],
+};
+const exitCommand = { cmd: '', PowerShell: '; exit $LASTEXITCODE', 'Git Bash': '' };
+
+describe('the command claude-sessions', { skip: !isWindows }, () => {
+  function commandSetup(t) {
+    const setup = claudeSetup(t);
+    const { homeDir, dataDir, dir } = setup;
+    const tempDir = path.join(dir, 'temp');
+    fs.mkdirSync(tempDir);
+    const env = isolatedEnv({
+      homeDir,
+      tempDir,
+      dataDir,
+      PATH: [binDir, pathWithoutClaude()].join(path.delimiter),
+      // Nobody listens there. The packaged app looks for updates, but the tests do not depend on the network.
+      HTTPS_PROXY: 'http://127.0.0.1:9',
+    });
+    return { ...setup, env };
+  }
+
+  for (const [name, [file, args]] of Object.entries(shells)) {
+    const skip = name === 'Git Bash' && !fs.existsSync(gitBash);
+    const line = (command) => [...args, `${command}${exitCommand[name]}`];
+
+    test(`passes on arguments and the exit code in ${name}`, { skip }, (t) => {
+      const { env } = commandSetup(t);
+      // cmd does not know how Node.js escapes quotes.
+      const options = { env, encoding: 'utf8', windowsHide: true, windowsVerbatimArguments: name === 'cmd' };
+      const run = (command) => spawnSync(file, line(command), options);
+      const known = run('claude-sessions --version');
+      assert.deepEqual([known.status, known.stdout.trim(), known.stderr], [0, version, '']);
+      const unknown = run('claude-sessions "zwei Worte"');
+      assert.equal(unknown.status, 2);
+      assert.match(unknown.stderr, /Unbekanntes Argument: zwei Worte/);
+    });
+
+    test(`starts the terminal UI and its backend with the enclosed Node.js in ${name}`, { skip }, async (t) => {
+      const setup = commandSetup(t);
+      const { env, dataDir, cleanUp } = setup;
+      cleanUp(() => endBackend({ dataDir, takeOver: true, endSessions: true }));
+      const { proc, screen } = openPty(setup, line('claude-sessions'), { file, env });
+      const ended = new Promise((resolve) => proc.onExit(resolve));
+      await until(() => readBackendInfo(dataDir) && screen().includes('Noch keine Session'));
+      const info = readBackendInfo(dataDir);
+      assert.equal(info.version, version);
+      const readProgram = `(Get-Process -Id ${info.pid}).Path`;
+      const program = execFileSync('powershell.exe', ['-NoProfile', '-Command', readProgram], { windowsHide: true });
+      assert.equal(program.toString().trim(), path.join(resourcesDir, 'node', nodeName));
+      proc.write('x');
+      assert.equal((await ended).exitCode, 0);
+    });
+  }
+});
+
+// Electron does not even start without these libraries, which a computer without a desktop may not have.
+function canRunElectron(program) {
+  return isWindows || !execFileSync('ldd', [program], { encoding: 'utf8' }).includes('not found');
+}
+
+test('the program of the window runs the terminal UI with --tui', (t) => {
+  const program = path.join(distDir, unpacked, isWindows ? 'Claude Sessions.exe' : 'claude-sessions');
+  if (!canRunElectron(program)) {
+    t.skip('libraries for Electron are missing');
+    return;
+  }
+  // One that does not know the argument would open a window.
+  const mainOf = (dir) => fs.readFileSync(path.join(dir, 'main.js'), 'utf8');
+  assert.equal(mainOf(path.join(resourcesDir, 'app')), mainOf(root), 'dist is older than the source');
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-sessions-test-'));
+  t.after(() => fs.rmSync(dataDir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
+  const { DISPLAY, WAYLAND_DISPLAY, ...others } = process.env;
+  const env = { ...others, CLAUDE_SESSIONS_DATA_DIR: dataDir, HTTPS_PROXY: 'http://127.0.0.1:9' };
+  // The start script of an AppImage adds the first one where Chromium cannot have its sandbox.
+  const run = (...args) =>
+    spawnSync(program, ['--no-sandbox', '--tui', ...args], { env, encoding: 'utf8', windowsHide: true, timeout: 30000 });
+  const known = run('--version');
+  assert.deepEqual([known.status, known.stdout.trim()], [0, version]);
+  const unknown = run('--nein');
+  assert.equal(unknown.status, 2);
+  assert.match(unknown.stderr, /Unbekanntes Argument: --nein/);
+  assert.match(run().stderr, /läuft nur in einem Terminal/);
+  assert.deepEqual(fs.readdirSync(dataDir), [], 'neither window nor backend were started');
 });

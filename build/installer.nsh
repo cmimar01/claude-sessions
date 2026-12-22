@@ -1,3 +1,6 @@
+# Two things: how the app ends before its files are replaced, and the folder of the command `claude-sessions` in the PATH
+# of the user.
+
 # electron-builder would end every process in the folder of the app, and with it the backend and all sessions. Instead
 # the backend ends itself, and the user decides about sessions that run. Used by the installer and the uninstaller.
 # Whatever still runs afterwards the user has to close.
@@ -77,4 +80,45 @@
       ${EndIf}
     ${EndIf}
   ${LoopWhile} $R2 == 1
+!macroend
+
+# ACTION is add or remove. If it fails, for example since a policy forbids PowerShell, only the command is missing.
+!macro changeUserPath ACTION
+  InitPluginsDir
+  File "/oname=$PLUGINSDIR\user-path.ps1" "${BUILD_RESOURCES_DIR}\user-path.ps1"
+  nsExec::ExecToStack /TIMEOUT=60000 '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\user-path.ps1" ${ACTION} "$INSTDIR\bin"'
+  Pop $R0
+  Pop $R3
+  ${If} $R0 == 0
+    # Tells the open programs, so that a new terminal knows the command: WM_SETTINGCHANGE to all windows, skipping those
+    # that hang.
+    System::Call 'user32::SendMessageTimeoutW(p 0xFFFF, i 0x1A, p 0, w "Environment", i 2, i 1000, p 0)'
+  ${EndIf}
+!macroend
+
+!ifndef BUILD_UNINSTALLER
+  Var hadCommand
+
+  !macro customInit
+    StrCpy $hadCommand 0
+    ${If} ${FileExists} "$INSTDIR\bin\claude-sessions.cmd"
+      StrCpy $hadCommand 1
+    ${EndIf}
+  !macroend
+
+  # An update of the app leaves the PATH alone, so whoever has removed the entry does not get it again. Only the update
+  # from a version without the command adds it, as an installation by hand does.
+  !macro customInstall
+    ${IfNot} ${isUpdated}
+    ${OrIf} $hadCommand == 0
+      !insertmacro changeUserPath add
+    ${EndIf}
+  !macroend
+!endif
+
+# The installer runs the old uninstaller too, always with --updated.
+!macro customUnInstall
+  ${IfNot} ${isUpdated}
+    !insertmacro changeUserPath remove
+  ${EndIf}
 !macroend

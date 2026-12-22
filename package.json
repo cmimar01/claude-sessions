@@ -63,7 +63,13 @@
       }
     ],
     "win": {
-      "target": "nsis"
+      "target": "nsis",
+      "extraFiles": [
+        {
+          "from": "build/bin",
+          "to": "bin"
+        }
+      ]
     },
     "linux": {
       "target": "AppImage",

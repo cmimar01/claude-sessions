@@ -3,6 +3,8 @@ Unicode true
 RequestExecutionLevel user
 !include LogicLib.nsh
 !define APP_EXECUTABLE_FILENAME "Claude Sessions.exe"
+# Keeps the variable of the installer out, which nothing uses here.
+!define BUILD_UNINSTALLER
 !include "${INSTALLER_SCRIPT}"
 Name "claude-sessions-test"
 OutFile "${OUT_FILE}"

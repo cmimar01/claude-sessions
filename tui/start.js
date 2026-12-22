@@ -1,8 +1,9 @@
-// Runs the terminal UI and gives the terminal back if it has been killed or has crashed, which it cannot do itself.
-// The shell goes on only after this process, so nothing gets in between.
+// The command `claude-sessions`. Runs the terminal UI and gives the terminal back if it has been killed or has crashed,
+// which it cannot do itself. The shell goes on only after this process, so nothing gets in between.
 const { spawn, spawnSync } = require('child_process');
 const os = require('os');
 const path = require('path');
+const { answerTo } = require('./arguments');
 const { resetSequence } = require('./terminal');
 
 const uiPath = path.join(__dirname, 'index.js');
@@ -38,5 +39,9 @@ function start() {
   });
 }
 
-if (process.stdin.isTTY && process.stdout.isTTY) start();
+const answer = answerTo(process.argv.slice(2));
+if (answer) {
+  (answer.exitCode ? process.stderr : process.stdout).write(`${answer.text}\n`);
+  process.exitCode = answer.exitCode;
+} else if (process.stdin.isTTY && process.stdout.isTTY) start();
 else require('./index');

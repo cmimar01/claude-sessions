@@ -6,9 +6,9 @@ const isWindows = process.platform === 'win32';
 
 // A real pseudo terminal with a headless one showing it. `isOwnConsole` takes the console that comes with node-pty, as
 // Windows Terminal brings its own one too. Otherwise it is the one of Windows.
-function openPty({ cleanUp }, args, { env = process.env, isOwnConsole = true } = {}) {
+function openPty({ cleanUp }, args, { file = process.execPath, env = process.env, isOwnConsole = true } = {}) {
   const size = { cols: 100, rows: 30 };
-  const proc = pty.spawn(process.execPath, args, { ...size, name: 'xterm-256color', env, useConptyDll: isOwnConsole });
+  const proc = pty.spawn(file, args, { ...size, name: 'xterm-256color', env, useConptyDll: isOwnConsole });
   const term = openTerminal(size);
   const modes = new Set([25]);
   const titles = [];
