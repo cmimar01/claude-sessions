@@ -1,12 +1,11 @@
 const { Unicode11Addon } = require('@xterm/addon-unicode11');
 const { Terminal } = require('@xterm/headless');
-const { writeSnapshot } = require('./snapshot');
+const { writeFreshStart, writeSnapshot } = require('./snapshot');
 
 const SCROLLBACK_LINES = 10000;
 // JSON makes at most a bit more than twice as much of it, which is well below what the server lets a UI leave unread.
 const MAX_SNAPSHOT_LENGTH = 16 * 1024 * 1024;
 const MAX_TAIL_LENGTH = 1024 * 1024;
-const MAX_REPEATED_CHARACTERS = 1000000;
 const GROUND = 0;
 const colorRequest = { report: 0, set: 1, restore: 2 };
 const FOREGROUND = 256;
@@ -78,8 +77,25 @@ function createScreen({
     });
   }
 
-  limitCount('b', () => MAX_REPEATED_CHARACTERS);
+  limitCount('b', () => term.cols * term.rows);
+  ['I', 'Z'].forEach((final) => limitCount(final, () => term.cols));
   ['L', 'M', 'S', 'T'].forEach((final) => limitCount(final, () => term.rows));
+
+  // Erasing up to the last cell of the screen makes xterm look for the row below, which may not exist. Then its
+  // exception would drop the rest of the output. Erasing everything above and the whole row is the same.
+  function eraseUpToLastCell(params, isSelective) {
+    const { active } = term._core.buffers;
+    const { x, y } = active;
+    if (params.params[0] !== 1 || x < term.cols - 1 || y + 1 < active.lines.length) return false;
+    active.x = 0;
+    inputHandler.eraseInDisplay(params, isSelective);
+    active.x = x;
+    params.params[0] = 2;
+    return inputHandler.eraseInLine(params, isSelective);
+  }
+
+  inputHandler.registerCsiHandler({ final: 'J' }, (params) => eraseUpToLastCell(params, false));
+  inputHandler.registerCsiHandler({ prefix: '?', final: 'J' }, (params) => eraseUpToLastCell(params, true));
 
   function currentColor(index) {
     if (changedColors.has(index)) return changedColors.get(index);
@@ -119,6 +135,8 @@ function createScreen({
     resize: (newCols, newRows) => term.resize(newCols, newRows),
     // Contains the output up to the call.
     snapshot: async () => `${writeSnapshot(term, maxSnapshotLength)}${colorSequence()}${tail}`,
+    // Output for this screen and for a UI that shows the same, see there.
+    freshStart: () => writeFreshStart(term),
     dispose: () => term.dispose(),
   };
 }

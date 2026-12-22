@@ -11,14 +11,14 @@ const kindOfReply = (data) => data.replace(/rgb:.*/, '').replace(/\d+/g, '');
 // The screens of the sessions and what of them goes to the connected UI: output and end of a session only after the
 // answer to its `attach`, and then all of it. The UI also answers the queries in that output. For sessions that it has
 // not attached, and as long as there is no UI, the screen answers through `input`.
-function createDisplays({ emit, input, colors, log }) {
+function createDisplays({ emit, input, colors, log, openScreen = createScreen }) {
   const screens = new Map();
   // The sessions the connected UI has attached. `held` is what has to wait for the answer to `attach`.
   const viewers = new Map();
 
   function open(id, { cols, rows }) {
     if (screens.has(id)) screens.get(id).resize(cols, rows);
-    else screens.set(id, createScreen({ cols, rows, colors, onReply: (data) => reply(id, data) }));
+    else screens.set(id, openScreen({ cols, rows, colors, onReply: (data) => reply(id, data) }));
   }
 
   function resize(id, { cols, rows }) {
@@ -65,6 +65,16 @@ function createDisplays({ emit, input, colors, log }) {
     if (index !== -1) unanswered.splice(index, 1);
   }
 
+  // Without a snapshot the UI starts with an empty terminal and still gets everything that follows.
+  async function snapshotOf(id) {
+    try {
+      return await screens.get(id).snapshot();
+    } catch (error) {
+      log(`Bildschirm von Eintrag ${id} nicht lesbar: ${describeError(error)}`);
+      return RESET;
+    }
+  }
+
   // Resolves to the snapshot. What the session prints from this call on follows after the answer: that one is written
   // before the event loop goes on, `setImmediate` comes later.
   async function attach(id) {
@@ -73,7 +83,7 @@ function createDisplays({ emit, input, colors, log }) {
     if (previous?.held) answerFor(id, previous);
     const viewer = { held: [], unanswered: previous && !previous.held ? previous.unanswered : [] };
     viewers.set(id, viewer);
-    const snapshot = await screens.get(id).snapshot();
+    const snapshot = await snapshotOf(id);
     setImmediate(() => {
       if (viewers.get(id) !== viewer) return;
       const { held } = viewer;
@@ -89,25 +99,22 @@ function createDisplays({ emit, input, colors, log }) {
     left.forEach(([id, viewer]) => answerFor(id, viewer));
   }
 
-  function discard(id) {
-    screens.get(id)?.dispose();
-    screens.delete(id);
-  }
-
-  // For a new process that has nothing to do with the old one. An attached UI stays attached.
-  function reset(id) {
-    discard(id);
+  // Before a new process starts where another one has ended. What that one has shown stays in the scrollback. A UI that
+  // has attached gets the same output.
+  function startOver(id) {
+    if (!screens.has(id)) return;
+    print(id, screens.get(id).freshStart());
     const viewer = viewers.get(id);
     if (viewer) viewer.unanswered = [];
-    send(id, 'pty-data', { id, data: RESET });
   }
 
   function remove(id) {
-    discard(id);
+    screens.get(id)?.dispose();
+    screens.delete(id);
     viewers.delete(id);
   }
 
-  return { open, resize, print, reportExit, noteInput, attach, detachAll, reset, remove };
+  return { open, resize, print, reportExit, noteInput, attach, detachAll, startOver, remove };
 }
 
 module.exports = { createDisplays };

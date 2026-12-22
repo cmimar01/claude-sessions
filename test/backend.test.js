@@ -173,21 +173,25 @@ test('a UI that attaches while a program writes without pause shows the same as 
     always.write(snapshot);
   });
 
-  await ui.call('write', { id, data: 'count 100000\r' });
   let attachedWhileWriting = 0;
-  while (!output.includes('gezählt')) {
-    const before = output.length;
-    await ui.call('attach', { id, ...size }, ({ snapshot, running }) => {
-      assert.equal(running, true);
-      latest?.dispose();
-      latest = openTerminal(size);
-      latest.write(snapshot);
-    });
-    await until(() => output.length > before || output.includes('gezählt'));
-    attachedWhileWriting++;
+  // How often that fits into one count depends on the machine.
+  while (attachedWhileWriting < 2) {
+    output = '';
+    await ui.call('write', { id, data: 'count 100000\r' });
+    while (!output.includes('gezählt')) {
+      const before = output.length;
+      await ui.call('attach', { id, ...size }, ({ snapshot, running }) => {
+        assert.equal(running, true);
+        latest?.dispose();
+        latest = openTerminal(size);
+        latest.write(snapshot);
+      });
+      if (output.includes('gezählt')) break;
+      await until(() => output.length > before);
+      attachedWhileWriting++;
+    }
   }
   t.diagnostic(`attached ${attachedWhileWriting} times`);
-  assert.ok(attachedWhileWriting > 1);
   await Promise.all([always, latest].map((term) => writeTo(term, '')));
   assert.match(terminalState(always).normal.rows.join(), /Zeile 99999/);
   assert.deepEqual(terminalState(latest), terminalState(always));

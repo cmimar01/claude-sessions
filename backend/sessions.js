@@ -190,13 +190,16 @@ function createSessions({ store, status, hooks, emit, claude, env, projectsDir, 
     });
   }
 
-  // Starts the session if it is not running; what it has shown before stays above. The events with its output follow
-  // after the answer.
+  // Starts the session if it is not running; what it has shown before stays in the scrollback. The events with its
+  // output follow after the answer.
   async function attach({ id, cols, rows }) {
     const hadSize = sizes.get(id);
     if (hadSize?.cols !== cols || hadSize.rows !== rows) resize({ id, cols, rows });
+    if (!ptys.has(id)) {
+      displays.startOver(id);
+      start(id);
+    }
     displays.open(id, { cols, rows });
-    if (!ptys.has(id)) start(id);
     const running = ptys.has(id);
     return { snapshot: await displays.attach(id), cols, rows, running };
   }
@@ -234,7 +237,7 @@ function createSessions({ store, status, hooks, emit, claude, env, projectsDir, 
   function restart({ id }) {
     store.get(id);
     kill(id);
-    displays.reset(id);
+    displays.startOver(id);
     start(id);
   }
 

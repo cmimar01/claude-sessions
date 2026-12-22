@@ -401,23 +401,42 @@ test('without a UI output is recorded but not sent', async (t) => {
   assert.deepEqual(events, []);
 });
 
-test('the screen of an ended session stays and the next process writes below it', async (t) => {
-  const { id, sessions, eventsOf, claudeLog } = await openRunning(t);
-  sessions.write({ id, data: `print ${JSON.stringify('vor dem Ende\r\n')}\r` });
-  await until(() => claudeLog('input').length);
-  // As separate output, or the end could overtake it.
-  sessions.write({ id, data: 'exit 0\r' });
-  await until(() => eventsOf('pty-exit').length);
-  sessions.detachAll();
-  const answer = await sessions.attach({ id, cols: 100, rows: 30 });
-  assert.equal(answer.running, true);
-  assert.match(await shownText(answer), /vor dem Ende/);
-});
+async function scrollbackOf({ snapshot, cols, rows }) {
+  const text = await shownText({ snapshot, cols, rows });
+  return text.split('\n').slice(0, -rows).join('\n');
+}
 
-test('restart empties the screen of a UI that has attached', async (t) => {
+const waysToStartAgain = {
+  'after a restart': (sessions, id) => sessions.restart({ id }),
+  'after attaching to an ended session': async (sessions, id, eventsOf) => {
+    sessions.write({ id, data: 'exit 0\r' });
+    await until(() => eventsOf('pty-exit').length);
+    await sessions.attach({ id, cols: 100, rows: 30 });
+  },
+};
+for (const [name, startAgain] of Object.entries(waysToStartAgain)) {
+  test(`${name} what the old process has shown is in the scrollback`, async (t) => {
+    const { id, sessions, claudeLog, output, eventsOf } = await openRunning(t);
+    sessions.write({ id, data: `print ${JSON.stringify('von vorher\r\n\x1b[31m\x1b[?2004h')}\r` });
+    await until(() => output(id).includes('von vorher'));
+    await startAgain(sessions, id, eventsOf);
+    await until(() => claudeLog('start').length === 2);
+    const size = { cols: 100, rows: 30 };
+    const answer = await until(async () => {
+      const current = await sessions.attach({ id, ...size });
+      return (await shownText(current)).split('bereit').length === 3 && current;
+    });
+    assert.match(await scrollbackOf(answer), /bereit[^]*von vorher/);
+    const term = openTerminal(size);
+    await writeTo(term, answer.snapshot);
+    assert.equal(terminalState(term).modes.bracketedPasteMode, false);
+  });
+}
+
+test('a restart shows an attached UI the same as one that attaches afterwards', async (t) => {
   const { id, sessions, claudeLog, events } = await openRunning(t);
   const term = openTerminal({ cols: 100, rows: 30 });
-  await writeTo(term, 'von vorher\x1b[?1003h');
+  await writeTo(term, (await sessions.attach({ id, cols: 100, rows: 30 })).snapshot);
   events.length = 0;
   sessions.restart({ id });
   await until(() => claudeLog('start').length === 2);
@@ -427,18 +446,12 @@ test('restart empties the screen of a UI that has attached', async (t) => {
   const other = openTerminal({ cols: 100, rows: 30 });
   await writeTo(other, snapshot);
   assert.deepEqual(terminalState(term), terminalState(other));
-  assert.doesNotMatch(terminalState(term).normal.rows.join(), /vorher/);
 });
 
-for (const [name, leave] of Object.entries({
-  archive: (sessions, id) => sessions.archive({ id, archived: true }),
-  restart: (sessions, id) => sessions.restart({ id }),
-})) {
-  test(`${name} drops the old screen`, async (t) => {
-    const { id, sessions, output } = await openRunning(t);
-    sessions.write({ id, data: `print ${JSON.stringify('von vorher')}\r` });
-    await until(() => output(id).includes('von vorher'));
-    leave(sessions, id);
-    assert.doesNotMatch(await shownText(await sessions.attach({ id, cols: 100, rows: 30 })), /von vorher/);
-  });
-}
+test('archive drops the old screen', async (t) => {
+  const { id, sessions, output } = await openRunning(t);
+  sessions.write({ id, data: `print ${JSON.stringify('von vorher')}\r` });
+  await until(() => output(id).includes('von vorher'));
+  sessions.archive({ id, archived: true });
+  assert.doesNotMatch(await shownText(await sessions.attach({ id, cols: 100, rows: 30 })), /von vorher/);
+});

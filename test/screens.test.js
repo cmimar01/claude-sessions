@@ -5,7 +5,7 @@ const { openTerminal, terminalState, writeTo } = require('./terminal-state');
 
 const size = { cols: 20, rows: 6 };
 
-async function terminalWith(data, { cols, rows } = size) {
+async function terminalWith(data, { cols = size.cols, rows = size.rows } = {}) {
   const term = openTerminal({ cols, rows });
   await writeTo(term, data);
   return term;
@@ -22,11 +22,11 @@ async function attachedState(before, after, options) {
   const screen = await screenWith(before, options);
   const term = await terminalWith(await screen.snapshot(), options);
   await writeTo(term, after);
-  return terminalState(term);
+  return terminalState(term, options);
 }
 
 async function assertSameAsAlwaysAttached(before, after = '', options) {
-  const expected = terminalState(await terminalWith(before + after, options));
+  const expected = terminalState(await terminalWith(before + after, options), options);
   assert.deepEqual(await attachedState(before, after, options), expected, JSON.stringify([before, after]));
 }
 
@@ -35,8 +35,13 @@ const contents = {
   'text with the cursor in the middle': 'eins\r\nzwei\x1b[1;3H',
   'more lines than the screen has': Array.from({ length: 40 }, (_, i) => `Zeile ${i}`).join('\r\n'),
   'colours of all kinds': '\x1b[31ma\x1b[92mb\x1b[38;5;3mc\x1b[38;5;200md\x1b[38;2;1;2;3me\x1b[41mf\x1b[48;5;9mg\x1b[48;2;9;8;7mh\x1b[39;49mi',
+  'palette colours after others':
+    '\x1b[38;2;200;100;50mA\x1b[31mB\x1b[91mC\x1b[48;2;1;2;3mD\x1b[42mE\x1b[102mF\x1b[38;5;200mG\x1b[33mH\x1b[48;5;99mI\x1b[44m',
+  'a pen with a palette colour after another': '\x1b[38;2;200;100;50m\x1b[31m\x1b[48;2;1;2;3m\x1b[102m',
   'all flags': '\x1b[1ma\x1b[2mb\x1b[22;2mc\x1b[22;1md\x1b[3me\x1b[4mf\x1b[5mg\x1b[7mh\x1b[8mi\x1b[9mj\x1b[53mk\x1b[0ml',
   'kinds and colours of underlines': '\x1b[4:3ma\x1b[58;2;1;2;3mb\x1b[4:2;58;5;9mc\x1b[24md',
+  'the colour of underlines without one': '\x1b[58;2;1;2;3m',
+  'the colour of underlines without one after text': '\x1b[58;5;7mab',
   links: '\x1b]8;;https://example.com/a;b\x1b\\link\x1b]8;;\x1b\\ \x1b[4m\x1b]8;id=x;https://example.com/2\x07zwei',
   'a coloured block and rest of a line': '\x1b[44mblau\x1b[K\r\n\x1b[3X\x1b[0mab\x1b[5Cc\x1b[42m\x1b[2X',
   'scrolling with a background colour': `\x1b[45m${'\r\n'.repeat(9)}x\x1b[0m\r\ny`,
@@ -48,10 +53,18 @@ const contents = {
   'emoji and combined characters': '⏳ e\u0301 ⚠\ufe0f 👩\u200d💻 fertig',
   'a combined character without a base': 'a\x1b[5G\u0301b',
   'the cursor behind the last column': 'x'.repeat(20),
+  'a combining character behind the last column': `${'x'.repeat(20)}\x1b[0m\u0301`,
+  'two combining characters behind the last column': `${'x'.repeat(20)}\x1b[0m\u0301\u0301`,
+  'line drawing after a combining character behind the last column': `${'x'.repeat(20)}\x1b[0m\u0301\x1b(0`,
+  'a saved cursor and a combining character behind the last column': `${'x'.repeat(20)}\x1b[0m\u0301\x1b7\x1b[H`,
   'the cursor behind a wide last character': `\x1b[1m${'漢'.repeat(10)}\x1b[0m`,
   'the cursor behind an erased last column': `${'x'.repeat(20)}\x1b[1;1H\x1b[K\x1b[20Gx`,
   'the alternate screen': 'vorher\x1b[31m\x1b[?1049h\x1b[2J\x1b[3;4H\x1b[42mTUI\x1b[0m',
   'a saved cursor': '\x1b[3;5H\x1b[35m\x1b7\x1b[0m\x1b[1;1Hx',
+  'a cursor saved within a link': 'a\x1b]8;;https://example.com\x07b\x1b7c',
+  'tab stops': '\x1b[3g\x1b[1;4H\x1bH\x1b[1;11H\x1bH\r\tx',
+  'no tab stops at all': '\x1b[3g',
+  'tab stops of the alternate screen': '\x1b[?1049h\x1b[1;9H\x1b[g\x1b[?1049l',
   'a scroll region': 'a\r\nb\r\nc\r\nd\x1b[2;4r\x1b[3;1H',
   'a scroll region with cursor positions relative to it': 'a\r\nb\r\nc\x1b[2;4r\x1b[?6h\x1b[2;2Hx',
   'line drawing': '\x1b(0lqk\x1b(B x \x1b)0\x0eqq',
@@ -68,7 +81,7 @@ const contents = {
 };
 
 // Shows what is not visible in the state itself: where text, line feeds and the way back from the alternate screen lead.
-const followUp = '\x1b[4bq\u0301漢z\r\nmehr\n\n\n\n\nx\x1b8s\x1b[?1049lnormal\x1b8t';
+const followUp = '\x1b[4bq\u0301漢z\r\nmehr\n\n\n\n\nx\ty\tz\x1b8s\x1b[4mu\x1b[?1049lnormal\x1b8t\x1b[?1049h\r\ta\tb';
 
 for (const [name, data] of Object.entries(contents)) {
   test(`a snapshot restores ${name}`, async () => {
@@ -105,11 +118,23 @@ const randomPieces = [
   (n) => `\x1b[${n(8)}${'ABCDGXPLMST@'[n(12)]}`,
   (n) => `\x1b[${['0K', '1K', '2K', '0J', '2J'][n(5)]}`,
   (n) => `\x1b[${[0, 1, 2, 3, 4, 7, 9, 22, 24, 27, 53][n(11)]}m`,
-  (n) => `\x1b[${30 + n(8)};${40 + n(8)}m`,
-  (n) => `\x1b[48;5;${n(256)}m`,
+  (n) => `\x1b[${[30, 90, 40, 100][n(4)] + n(8)}m`,
+  (n) => `\x1b[${[38, 48, 58][n(3)]};5;${n(256)}m`,
+  (n) => `\x1b[${[38, 48, 58][n(3)]};2;${n(256)};${n(256)};${n(256)}m`,
+  (n) => `\x1b[${[39, 49, 59][n(3)]}m`,
+  (n) => `\x1b[4:${n(6)}m`,
   () => '\x1b[0m',
   () => '\x1b7',
   () => '\x1b8',
+  () => '\u0301',
+  (n) => `${'x'.repeat(20)}${['', '\x1b[0m'][n(2)]}\u0301`,
+  () => '\t',
+  () => '\x1bH',
+  (n) => `\x1b[${[0, 0, 3][n(3)]}g`,
+  (n) => `\x1b[${n(4)}${'IZ'[n(2)]}`,
+  (n) => `\x1b]8;;https://example.com/${n(3)}\x07link${['', '\x1b7'][n(2)]}\x1b]8;;\x07`,
+  (n) => ['\x1b(0', '\x1b(B', '\x1b)0', '\x0e', '\x0f'][n(5)],
+  () => '\x1b[!p',
   (n) => `\x1b[${1 + n(3)};${4 + n(3)}r`,
   (n) => `\x1b[?${[6, 1049, 45][n(3)]}${'hl'[n(2)]}`,
   () => '\x1bM',
@@ -120,7 +145,8 @@ test('snapshots of random output are right', async () => {
     const random = randomSource(seed + 1);
     return () => Array.from({ length: 60 }, () => randomPieces[random(randomPieces.length)](random)).join('');
   });
-  await Promise.all(outputs.map((output) => assertSameAsAlwaysAttached(output(), output())));
+  // xterm forgets the address of a link when the row scrolls away in which it began, even if the text stays.
+  await Promise.all(outputs.map((output) => assertSameAsAlwaysAttached(output(), output(), { hasLinks: false })));
 });
 
 test('a snapshot replaces whatever the terminal has shown before', async () => {
@@ -229,16 +255,28 @@ test('colours set by the program are part of the snapshot', async () => {
   assert.deepEqual([...colors], [[1, [0x10, 0x20, 0x30]], [257, [0x70, 0x80, 0x90]]]);
 });
 
+test('erasing up to the last cell of the screen works, unlike in xterm itself', async () => {
+  for (const erase of ['\x1b[1J', '\x1b[?1J']) {
+    const screen = await screenWith(`eins\r\nzwei\x1b[6;1H${'x'.repeat(20)}\x1b[6;20H\x1b[41m${erase}danach`);
+    const { normal, cursor } = terminalState(await terminalWith(await screen.snapshot()));
+    assert.match(normal.rows.at(-2), /d$/);
+    assert.equal(normal.rows.length, 7);
+    assert.match(normal.rows.join('\n').replace(/<[^>]*>/g, ''), /^\| {20}\n\| {20}\n/);
+    assert.deepEqual(cursor, [5, 5]);
+  }
+});
+
 test('an error in xterm does not stop the mirror', async () => {
   const screen = await screenWith('x');
-  // Erasing up to the last column of the last row.
-  assert.throws(() => screen.write('\x1b[6;20H\x1b[1J'), TypeError);
+  screen.write('\x1b[3');
+  const failing = { get length() { throw new TypeError('broken'); } };
+  assert.throws(() => screen.write(failing), TypeError);
   screen.write('\r\nweiter');
   const { normal } = terminalState(await terminalWith(await screen.snapshot()));
-  assert.match(normal.rows.at(-1), />weiter/);
+  assert.match(normal.rows[1], />weiter/);
 });
 
 test('huge counts do not block the backend', { timeout: 10000 }, async () => {
-  const screen = await screenWith(`x${['b', 'L', 'M', 'S', 'T'].map((final) => `\x1b[2147483647${final}`).join('')}danach`);
+  const screen = await screenWith(`x${['b', 'I', 'Z', 'L', 'M', 'S', 'T'].map((final) => `\x1b[2147483647${final}`).join('')}danach`);
   assert.match(terminalState(await terminalWith(await screen.snapshot())).normal.rows.at(-1), />danach/);
 });

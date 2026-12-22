@@ -1,7 +1,7 @@
 // Writes down the state of a terminal of @xterm/headless as output that puts another terminal into the same state.
 // The serialize addon of xterm does not do: text that turns from dim to bold loses the bold, and links, kinds of
 // underlines, scroll regions, saved cursors, the mouse encoding and the look of the cursor are missing.
-// Not kept are tab stops, the window title and protected characters.
+// Not kept are the window title and protected characters.
 
 const ESC = '\x1b';
 const underlineFlag = 0x10000000;
@@ -11,17 +11,21 @@ const mouseModes = { X10: 9, VT200: 1000, DRAG: 1002, ANY: 1003 };
 const mouseEncodings = { SGR: 1006, SGR_PIXELS: 1016 };
 const cursorStyles = { block: 1, underline: 3, bar: 5 };
 
-// The reset itself leaves changed colours, the blinking of the cursor and the line feed mode alone.
-const RESET = `${ESC}c${ESC}]104${ESC}\\${ESC}]110${ESC}\\${ESC}]111${ESC}\\${ESC}]112${ESC}\\${ESC}[?12h${ESC}[20l`;
+// No reset covers changed colours, the blinking of the cursor and the line feed mode.
+const RESET_REST = `${ESC}]104${ESC}\\${ESC}]110${ESC}\\${ESC}]111${ESC}\\${ESC}]112${ESC}\\${ESC}[?12h${ESC}[20l`;
+const RESET = `${ESC}c${RESET_REST}`;
+const SOFT_RESET = `${ESC}[!p`;
+const TAB_WIDTH = 8;
 const NO_STYLE = `${ESC}[0m`;
 
 function colorParams(value, base) {
-  const color = value & colorBits;
+  // The upper bits of a palette colour can still hold those of an RGB colour that was there before.
+  const color = value & ((value & colorSpace.rgb) === colorSpace.rgb ? colorBits : 0xff);
   switch (value & colorSpace.rgb) {
     case colorSpace.palette16:
       return color < 8 ? [base + color] : [base + 60 + color - 8];
     case colorSpace.palette256:
-      return [base + 8, 5, color & 0xff];
+      return [base + 8, 5, color];
     case colorSpace.rgb:
       return [base + 8, 2, color >>> 16, (color >>> 8) & 0xff, color & 0xff];
     default:
@@ -29,16 +33,18 @@ function colorParams(value, base) {
   }
 }
 
+function underlineColorParams({ extended }) {
+  const color = colorParams(extended._ext, 50);
+  // There is no short form for the colours of underlines.
+  return color.length === 1 ? [58, 5, extended._ext & 0xff] : color;
+}
+
 function underlineParams(attributes) {
   if (!(attributes.fg & underlineFlag)) return [];
   if (!attributes.hasExtendedAttrs()) return [4];
   // Not the getter, which returns the look of links for all of them.
-  const extended = attributes.extended._ext;
-  const kind = (extended >>> 26) & 7;
-  const color = colorParams(extended, 50);
-  // There is no short form for the colours of underlines.
-  const longColor = color.length === 1 ? [58, 5, extended & 0xff] : color;
-  return [kind > 1 ? `4:${kind}` : 4, ...longColor];
+  const kind = (attributes.extended._ext >>> 26) & 7;
+  return [kind > 1 ? `4:${kind}` : 4, ...underlineColorParams(attributes)];
 }
 
 function styleSequence(attributes) {
@@ -64,6 +70,13 @@ const linkId = (attributes) => (attributes.hasExtendedAttrs() ? attributes.exten
 function linkSequence(core, urlId) {
   const link = urlId && core._oscLinkService.getLinkData(urlId);
   return `${ESC}]8;${link?.id ? `id=${link.id}` : ''};${link ? link.uri : ''}${ESC}\\`;
+}
+
+// The pen can have a colour for underlines without underlining.
+function penSequence(core, pen) {
+  const isWithoutColor = pen.fg & underlineFlag && !pen.hasExtendedAttrs();
+  const color = isWithoutColor ? [] : underlineColorParams(pen);
+  return `${styleSequence(pen)}${color.length ? `${ESC}[${color.join(';')}m` : ''}${linkSequence(core, linkId(pen))}`;
 }
 
 const hasOnlyBackground = ({ fg, bg }) => fg === 0 && (bg & ~(colorBits | colorSpace.rgb)) === 0;
@@ -148,6 +161,9 @@ function writeRows(core, buffer, { cols, rows }, maxLength) {
     if (length > maxLength && written.length >= rows) break;
     written.push(output);
   }
+  // The first row can continue one that is gone. Where nothing more fits, one more row before it is dropped again.
+  const isFull = internalBuffer(core, buffer).lines.isFull && written.length === buffer.length;
+  if (isFull && buffer.getLine(0).isWrapped) written.push(`${ESC}[${cols - 1}C漢\r${ESC}[${cols}X`);
   return written.reverse().join('');
 }
 
@@ -160,15 +176,15 @@ function regionSequence({ scrollTop, scrollBottom }, rows) {
 }
 
 // Prints the character before the cursor once more, which is the only way to a cursor behind the last column. It also
-// lets a combining character or a repetition that follows find its base. The style is that of the character.
-// `isInserting` tells whether that shifts the rest of the row, which then has to move the other way first.
-function printUpTo(core, line, x, row, isInserting = false) {
+// lets a combining character or a repetition that follows find its base. The style is that of the character if none is
+// given. `isInserting` tells whether that shifts the rest of the row, which then has to move the other way first.
+function printUpTo(core, line, x, row, { isInserting = false, style } = {}) {
   const cell = line.getCell(x - 1);
   let col = x - 1;
-  while (col > 0 && cell.getWidth() === 0) line.getCell(--col, cell);
-  const style = `${styleSequence(cell)}${linkSequence(core, linkId(cell))}`;
+  while (col > 0 && cell.getWidth() === 0 && !cell.getChars()) line.getCell(--col, cell);
+  const usedStyle = style ?? `${styleSequence(cell)}${linkSequence(core, linkId(cell))}`;
   const makeRoom = isInserting ? `${ESC}[${x - col}P` : '';
-  return { style, output: `${position(col, row)}${makeRoom}${style}${cell.getChars() || ' '}` };
+  return `${position(col, row)}${makeRoom}${usedStyle}${cell.getChars() || ' '}`;
 }
 
 function savedCursorSequence(core, publicBuffer, { cols, rows }) {
@@ -176,15 +192,31 @@ function savedCursorSequence(core, publicBuffer, { cols, rows }) {
   const y = Math.min(Math.max(savedY - ybase, 0), rows - 1);
   const line = publicBuffer.getLine(ybase + y);
   const place =
-    savedX < cols ? position(savedX, y) : line ? printUpTo(core, line, cols, y).output : `${position(cols - 1, y)} `;
+    savedX < cols ? position(savedX, y) : line ? printUpTo(core, line, cols, y) : `${position(cols - 1, y)} `;
   const save = isLineDrawing(savedCharset) ? `${ESC}(0${ESC}7${ESC}(B` : `${ESC}7`;
-  return `${place}${linkSequence(core, 0)}${styleSequence(savedCurAttrData)}${save}${NO_STYLE}`;
+  // Of an open link only the mark is saved that there is one. Which one it is stays with the pen.
+  const link = savedCurAttrData.hasExtendedAttrs() ? `${ESC}]8;;link:${ESC}\\` : linkSequence(core, 0);
+  return `${place}${styleSequence(savedCurAttrData)}${link}${save}${linkSequence(core, 0)}${NO_STYLE}`;
 }
 
-// The scroll region moves the cursor, so it comes before the cursors.
+function setTabStops(cols, isStop) {
+  const stops = Array.from({ length: cols }, (_, col) => col).filter(isStop);
+  return `${ESC}[3g${stops.map((col) => `${position(col, 0)}${ESC}H`).join('')}`;
+}
+
+const defaultTabStops = (cols) => setTabStops(cols, (col) => col % TAB_WIDTH === 0);
+
+// Empty if a new terminal has the same ones.
+function tabStopsSequence({ tabs }, cols) {
+  const tabStops = setTabStops(cols, (col) => tabs[col]);
+  return tabStops === defaultTabStops(cols) ? '' : tabStops;
+}
+
+// Tab stops and scroll region move the cursor, so they come before the cursors.
 function bufferSequence(core, publicBuffer, size, maxLength) {
   return [
     writeRows(core, publicBuffer, size, maxLength),
+    tabStopsSequence(internalBuffer(core, publicBuffer), size.cols),
     regionSequence(internalBuffer(core, publicBuffer), size.rows),
     savedCursorSequence(core, publicBuffer, size),
   ].join('');
@@ -226,20 +258,24 @@ function charsetSequence(charsetService) {
 }
 
 function cursorSequence(core, publicBuffer, { cols }) {
-  const { x, y, ybase, scrollTop } = core.buffers.active;
+  const { y, ybase, scrollTop } = core.buffers.active;
+  const x = Math.min(core.buffers.active.x, cols);
   const { decPrivateModes, modes } = core.coreService;
   const row = decPrivateModes.origin ? Math.max(y - scrollTop, 0) : y;
-  const attributes = core._inputHandler._curAttrData;
-  const style = `${styleSequence(attributes)}${linkSequence(core, linkId(attributes))}`;
+  const style = penSequence(core, core._inputHandler._curAttrData);
   const charset = charsetSequence(core._charsetService);
   // Any sequence after the last character ends this state, so its style and character set are still the current ones.
   const canBeJoined = x > 0 && core._inputHandler._parser.precedingJoinState !== 0;
   if (x < cols && !canBeJoined) return `${charset}${position(x, row)}${style}`;
-  const printed = printUpTo(core, publicBuffer.getLine(ybase + y), x, row, modes.insertMode);
-  if (canBeJoined) return `${charset}${printed.output}${printed.style === style ? '' : style}`;
-  return hasSavedCharset(core._charsetService)
-    ? `${charset}${printed.output}${style}`
-    : `${printed.output}${style}${charset}`;
+
+  const line = publicBuffer.getLine(ybase + y);
+  // Only a combining character without a base, lost behind the last column, moves the cursor that far.
+  const lost = core.buffers.active.x > cols ? `${style}\u0301` : '';
+  const isStyleCurrent = canBeJoined && !lost;
+  const options = { isInserting: modes.insertMode, ...(isStyleCurrent && { style }) };
+  const printed = `${printUpTo(core, line, x, row, options)}${lost}`;
+  if (canBeJoined) return `${charset}${printed}`;
+  return hasSavedCharset(core._charsetService) ? `${charset}${printed}${style}` : `${printed}${style}${charset}`;
 }
 
 // The cursor saved in the alternate screen outlives leaving it.
@@ -267,4 +303,22 @@ function writeSnapshot(term, maxLength) {
   ].join('');
 }
 
-module.exports = { RESET, writeSnapshot };
+// Output that gives a new process an empty screen with everything at its default, in this terminal and in one that shows
+// the same. What was visible moves up into the scrollback.
+function writeFreshStart(term) {
+  const { normal } = term.buffer;
+  let usedRows = term.rows;
+  while (usedRows > 0 && !normal.getLine(normal.baseY + usedRows - 1).translateToString(true)) usedRows--;
+  return [
+    // Ends a sequence that the old process has not finished.
+    '\x18',
+    // Each screen has a saved cursor of its own.
+    `${ESC}[?47h${SOFT_RESET}${ESC}[?47l${SOFT_RESET}`,
+    `${ESC}[?1000l${ESC}[?1006l${ESC}[?2026l${RESET_REST}`,
+    `${position(0, term.rows - 1)}${'\n'.repeat(usedRows)}${position(0, 0)}${ESC}[J`,
+    defaultTabStops(term.cols),
+    position(0, 0),
+  ].join('');
+}
+
+module.exports = { RESET, writeFreshStart, writeSnapshot };
