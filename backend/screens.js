@@ -1,5 +1,6 @@
 const { Unicode11Addon } = require('@xterm/addon-unicode11');
 const { Terminal } = require('@xterm/headless');
+const { fixErasing } = require('./erase-fix');
 const { writeFreshStart, writeSnapshot } = require('./snapshot');
 
 const SCROLLBACK_LINES = 10000;
@@ -81,21 +82,7 @@ function createScreen({
   ['I', 'Z'].forEach((final) => limitCount(final, () => term.cols));
   ['L', 'M', 'S', 'T'].forEach((final) => limitCount(final, () => term.rows));
 
-  // Erasing up to the last cell of the screen makes xterm look for the row below, which may not exist. Then its
-  // exception would drop the rest of the output. Erasing everything above and the whole row is the same.
-  function eraseUpToLastCell(params, isSelective) {
-    const { active } = term._core.buffers;
-    const { x, y } = active;
-    if (params.params[0] !== 1 || x < term.cols - 1 || y + 1 < active.lines.length) return false;
-    active.x = 0;
-    inputHandler.eraseInDisplay(params, isSelective);
-    active.x = x;
-    params.params[0] = 2;
-    return inputHandler.eraseInLine(params, isSelective);
-  }
-
-  inputHandler.registerCsiHandler({ final: 'J' }, (params) => eraseUpToLastCell(params, false));
-  inputHandler.registerCsiHandler({ prefix: '?', final: 'J' }, (params) => eraseUpToLastCell(params, true));
+  fixErasing(term);
 
   function currentColor(index) {
     if (changedColors.has(index)) return changedColors.get(index);

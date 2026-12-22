@@ -1,0 +1,96 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const messages = require('../client/messages');
+const { allowedActions, emptyState } = require('../client/session-list');
+
+test('the result of an update names changes, outdated sessions and failures', () => {
+  const { title, lines, outdatedCount } = messages.updateResult({
+    changes: ['Claude Code: 1 → 2'],
+    failures: ['a@m: geht nicht'],
+    outdatedCount: 2,
+  });
+  assert.equal(title, 'Claude Code und Plugins aktualisiert');
+  assert.equal(outdatedCount, 2);
+  assert.deepEqual(lines, [
+    'Aktualisiert:',
+    'Claude Code: 1 → 2',
+    '',
+    '2 laufende Sessions haben den alten Stand.',
+    'Wartende starten sofort neu, arbeitende und solche mit offener Freigabe, sobald Claude die Antwort beendet hat.',
+    '',
+    'Fehlgeschlagen:',
+    'a@m: geht nicht',
+  ]);
+});
+
+test('an update without changes and one that failed say so', () => {
+  assert.deepEqual(messages.updateResult({ changes: [], failures: [], outdatedCount: 0 }).lines, [
+    'Alles war schon aktuell.',
+  ]);
+  assert.deepEqual(messages.updateResult({ error: 'Versionen nicht lesbar' }), {
+    title: 'Aktualisierung fehlgeschlagen',
+    lines: ['Versionen nicht lesbar'],
+    outdatedCount: 0,
+  });
+});
+
+test('the question before removing names the session and the way back', () => {
+  const question = messages.removeQuestion({ name: 'Eins', claudeSessionId: 'abc' });
+  assert.equal(question.message, 'Session "Eins" endgültig aus der Liste entfernen?');
+  assert.match(question.detail, /claude --resume abc/);
+  assert.deepEqual([question.confirm, question.cancel], ['Entfernen', 'Abbrechen']);
+});
+
+test('the question before launching shows what the backend has read', () => {
+  assert.equal(messages.launchQuestion({ detail: 'Arbeitsverzeichnis: C:\\' }).detail, 'Arbeitsverzeichnis: C:\\');
+});
+
+test('the question before ending everything counts running and working sessions', () => {
+  const { detail } = messages.endEverythingQuestion({ ...emptyState, running: ['a', 'b', 'c'], busy: ['b'] });
+  assert.match(detail, /^3 Session\(s\) laufen, 1 davon arbeiten\./);
+});
+
+test('the question about the other UI names it', () => {
+  const question = messages.otherUiQuestion('tui');
+  assert.equal(question.message, 'Die Terminal-Oberfläche ist offen. Hierher wechseln?');
+  assert.deepEqual([question.confirm, question.cancel], ['Wechseln', 'Abbrechen']);
+  assert.match(messages.otherUiQuestion('gui').message, /^Das Fenster von Claude Sessions ist offen\./);
+});
+
+test('a permission is notified with tool and summary, if there is one', () => {
+  const notice = (summary) => messages.permissionNotice('Eins', { tool: 'Bash', summary });
+  assert.deepEqual(notice('ls'), { title: 'Freigabe: Eins', body: 'Bash: ls' });
+  assert.equal(notice('').body, 'Bash');
+});
+
+test('every action has a label, the one for outdated sessions with their number', () => {
+  const session = { id: 'a', link: 'https://a.b' };
+  const all = [false, true].flatMap((archived) => [
+    ...allowedActions(
+      { ...emptyState, store: { sessions: [{ ...session, archived }] }, running: ['a'], outdated: ['a'] },
+      'a',
+    ),
+  ]);
+  all.forEach((action) => assert.ok(messages.actionLabel(action, 1), action));
+  assert.equal(messages.actionLabel('restart-outdated', 3), 'Veraltete Sessions neu starten (3)');
+});
+
+test('the state of the backend is only mentioned if there is something to say', () => {
+  const notice = (connection, running = 0) => messages.backendNotice(connection, running);
+  assert.equal(notice({ status: 'connected', wasLost: false }), null);
+  assert.equal(notice({ status: 'restarting' }).button, null);
+  assert.match(notice({ status: 'connected', wasLost: true }).detail, /Enter/);
+  assert.match(notice({ status: 'connected', wasLost: true }, 2).detail, /laufen weiter/);
+  const failed = notice({ status: 'failed', error: { message: 'Es antwortet nicht.' } });
+  assert.deepEqual([failed.detail, failed.button], ['Es antwortet nicht.', 'Erneut versuchen']);
+});
+
+test('a missing Node.js is named instead of the failed start', () => {
+  const error = Object.assign(new Error('spawn node ENOENT'), { code: 'ENOENT' });
+  assert.match(messages.backendNotice({ status: 'failed', error }, 0).detail, /Node\.js/);
+});
+
+test('only a call for a session that is gone fails without a word', () => {
+  assert.equal(messages.failureNotice({ code: 'unknown-session', message: 'x' }), null);
+  assert.equal(messages.failureNotice({ code: 'update-running', message: 'Bitte warte.' }).detail, 'Bitte warte.');
+});

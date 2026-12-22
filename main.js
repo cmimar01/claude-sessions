@@ -23,6 +23,8 @@ const { autoUpdater } = require('electron-updater');
 const { defaultDataDir } = require('./backend/address');
 const { launchPlan, setupShell } = require('./backend/launch-plan');
 const { isWebUrl, linkLabels } = require('./backend/link');
+const { allowedActions, countText } = require('./client/session-list');
+const messages = require('./client/messages');
 
 app.setPath('userData', path.resolve(defaultDataDir()));
 const storePath = path.join(app.getPath('userData'), 'sessions.json');
@@ -193,10 +195,7 @@ function permissionSummary(input = {}) {
 function notifyPermission(id, tool, summary) {
   if (win.isFocused() || !Notification.isSupported()) return;
   win.flashFrame(true);
-  const notification = new Notification({
-    title: `Freigabe: ${findSession(id)?.name ?? 'Session'}`,
-    body: summary ? `${tool}: ${summary}` : tool,
-  });
+  const notification = new Notification(messages.permissionNotice(findSession(id)?.name ?? 'Session', { tool, summary }));
   notification.on('click', () => {
     if (win.isMinimized()) win.restore();
     win.focus();
@@ -617,25 +616,14 @@ async function launchFromSelection(sourceId, text) {
   const source = findSession(sourceId);
   const plan = launchPlan(text, source.cwd);
   if (!plan) {
-    await dialog.showMessageBox(win, {
-      type: 'info',
-      message: 'Keine claude-Zeile in der Markierung',
-      detail: 'Markiere die Befehle bis und mit der Zeile, die mit "claude" beginnt.',
-    });
+    await dialog.showMessageBox(win, { type: 'info', ...messages.noClaudeLine });
     return;
   }
   const setupDetail = plan.setup.length
     ? [`Vorbereitung, einmalig in ${source.cwd}:`, ...plan.setup.map((command) => `  ${command}`), '']
     : [];
-  const { response } = await dialog.showMessageBox(win, {
-    type: 'question',
-    buttons: ['Starten', 'Abbrechen'],
-    defaultId: 1,
-    cancelId: 1,
-    message: 'Befehle als neue Session starten?',
-    detail: [`Arbeitsverzeichnis: ${plan.cwd}`, '', ...setupDetail, plan.claudeLine].join('\n'),
-  });
-  if (response !== 0) return;
+  const detail = [`Arbeitsverzeichnis: ${plan.cwd}`, '', ...setupDetail, plan.claudeLine].join('\n');
+  if (!(await isConfirmed('question', messages.launchQuestion({ detail })))) return;
   const id = createSession({
     name: plan.name ?? (path.basename(plan.cwd) || plan.cwd),
     cwd: plan.cwd,
@@ -654,15 +642,9 @@ function kill(id) {
   sendOutdated();
 }
 
-async function confirmRemove(session) {
-  const { response } = await dialog.showMessageBox(win, {
-    type: 'warning',
-    buttons: ['Entfernen', 'Abbrechen'],
-    defaultId: 1,
-    cancelId: 1,
-    message: `Session "${session.name}" endgültig aus der Liste entfernen?`,
-    detail: `Das Claude-Transcript bleibt erhalten und ist über "claude --resume ${session.claudeSessionId}" erreichbar.`,
-  });
+async function isConfirmed(type, { message, detail, confirm, cancel }) {
+  const options = { type, message, detail, buttons: [confirm, cancel], defaultId: 1, cancelId: 1 };
+  const { response } = await dialog.showMessageBox(win, options);
   return response === 0;
 }
 
@@ -798,35 +780,33 @@ function fork(session) {
 
 function showContextMenu(id) {
   const session = findSession(id);
-  const isActive = !session.archived;
+  const outdated = outdatedIds();
+  const allowed = allowedActions({ store, running: [...ptys.keys()], outdated }, id);
+  const item = (action, click) => ({
+    label: messages.actionLabel(action, outdated.length),
+    enabled: allowed.has(action),
+    click,
+  });
+  const separator = { type: 'separator' };
   Menu.buildFromTemplate([
-    { label: 'Umbenennen', click: () => send('rename-requested', id) },
-    { label: 'Notiz bearbeiten…', click: () => send('edit-note-requested', id) },
-    { label: 'Tags bearbeiten…', click: () => send('edit-tags-requested', id) },
-    { label: 'Resume-Befehl kopieren', click: () => clipboard.writeText(resumeCommand(session)) },
-    { label: 'Ordner öffnen', click: () => shell.openPath(session.cwd) },
-    { label: 'Link öffnen', visible: Boolean(session.link), click: () => shell.openExternal(session.link) },
-    { type: 'separator' },
-    { label: 'Neu starten', enabled: isActive, click: () => restart(id) },
-    { label: 'Session beenden', enabled: ptys.has(id), click: () => stop(id) },
-    { label: 'Arbeitsverzeichnis ändern…', click: () => changeWorkingDirectory(session) },
-    { label: 'Als neue Session forken', enabled: isActive, click: () => fork(session) },
-    {
-      label: `Veraltete Sessions neu starten (${outdatedIds().length})`,
-      enabled: outdatedIds().length > 0,
-      click: restartOutdated,
-    },
-    { type: 'separator' },
-    session.archived
-      ? { label: 'Wiederherstellen', click: () => setArchived(id, false) }
-      : { label: 'Archivieren', click: () => setArchived(id, true) },
-    { type: 'separator' },
-    {
-      label: 'Endgültig entfernen…',
-      click: async () => {
-        if (await confirmRemove(session)) remove(id);
-      },
-    },
+    item('rename', () => send('rename-requested', id)),
+    item('note', () => send('edit-note-requested', id)),
+    item('tags', () => send('edit-tags-requested', id)),
+    item('copy-resume', () => clipboard.writeText(resumeCommand(session))),
+    item('open-folder', () => shell.openPath(session.cwd)),
+    { ...item('open-link', () => shell.openExternal(session.link)), visible: allowed.has('open-link') },
+    separator,
+    item('restart', () => restart(id)),
+    item('stop', () => stop(id)),
+    item('set-cwd', () => changeWorkingDirectory(session)),
+    item('fork', () => fork(session)),
+    item('restart-outdated', restartOutdated),
+    separator,
+    session.archived ? item('restore', () => setArchived(id, false)) : item('archive', () => setArchived(id, true)),
+    separator,
+    item('remove', async () => {
+      if (await isConfirmed('warning', messages.removeQuestion(session))) remove(id);
+    }),
   ]).popup({ window: win });
 }
 
@@ -922,13 +902,6 @@ function openFileFromTerminal(cwd, candidates) {
 
 const baseTitle = () => `Claude Sessions ${app.getVersion()}`;
 let attentionCount = 0;
-
-function countText({ permissions, attention }) {
-  const parts = [];
-  if (permissions) parts.push(`${permissions} ${permissions === 1 ? 'Freigabe' : 'Freigaben'}`);
-  if (attention) parts.push(`${attention} neu`);
-  return parts.join(' · ');
-}
 
 function showAttentionCount(counts, dataUrl) {
   if (counts.attention > attentionCount && !win.isFocused()) win.flashFrame(true);

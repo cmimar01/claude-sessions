@@ -1,38 +1,18 @@
+const { applyEvent, findSession, isRunning, sessionState, waitingCounts, waitingTime } = sessionList;
+const { imageNumberAt, launchableText, linkAt, pathCandidatesAt } = terminalText;
+
 const terminals = new Map();
-const running = new Set();
-let busyIds = new Set();
-let outdatedIds = new Set();
-const attentionIds = new Set();
-let permissions = new Map();
-let store;
+let state = sessionList.emptyState;
 let selectedId = null;
 let editingId = null;
 
 const $ = (id) => document.getElementById(id);
 
-const lastActivity = (session) => session.lastPromptAt ?? session.createdAt;
-const archivedSince = (session) => session.archivedAt ?? lastActivity(session);
-
-function matchesFilter(session, terms) {
-  const tags = (session.tags ?? []).map((tag) => tag.toLowerCase());
-  const text = [session.name, session.note ?? '', session.cwd, ...tags].join('\n').toLowerCase();
-  return terms.every((term) =>
-    term.startsWith('#') ? tags.some((tag) => tag.startsWith(term.slice(1))) : text.includes(term),
-  );
-}
-
 function renderList() {
   // Rebuilding the list during an in-place edit would destroy the edited element and discard the input.
   if (editingId) return;
-  const query = $('list-filter').value.trim().toLowerCase();
-  const terms = query.split(/\s+/).filter(Boolean);
-  const matching = store.sessions.filter((s) => matchesFilter(s, terms));
-  const active = matching
-    .filter((s) => !s.archived)
-    .sort((a, b) => lastActivity(b).localeCompare(lastActivity(a)));
-  const archived = matching
-    .filter((s) => s.archived)
-    .sort((a, b) => archivedSince(b).localeCompare(archivedSince(a)));
+  const query = $('list-filter').value.trim();
+  const { active, archived } = sessionList.visibleSessions(state, query);
   $('sessions').replaceChildren(...active.map(listItem));
   $('archived-sessions').replaceChildren(...archived.map(listItem));
   $('archive').hidden = archived.length === 0;
@@ -43,16 +23,14 @@ function renderList() {
 }
 
 function renderPermissions() {
-  const entries = [...permissions.values()]
-    .filter((entry) => store.sessions.some((s) => s.id === entry.id))
-    .sort((a, b) => a.since - b.since);
+  const entries = sessionList.openPermissions(state);
   $('permissions').hidden = entries.length === 0;
   $('permissions-title').textContent = `Freigaben (${entries.length})`;
   $('permission-list').replaceChildren(...entries.map(permissionItem));
 }
 
 function permissionItem({ id, tool, summary, since }) {
-  const session = store.sessions.find((s) => s.id === id);
+  const session = findSession(state, id);
   const li = document.createElement('li');
   li.classList.toggle('selected', id === selectedId);
   li.title = [session.name, tool, summary].filter(Boolean).join('\n');
@@ -66,25 +44,15 @@ function permissionItem({ id, tool, summary, since }) {
   return li;
 }
 
-function waitingTime(since) {
-  const minutes = Math.floor((Date.now() - since) / 60000);
-  if (minutes < 1) return 'gerade eben';
-  if (minutes < 60) return `${minutes} min`;
-  return `${Math.floor(minutes / 60)} h`;
-}
-
-function onPermissionsChanged(entries) {
-  permissions = new Map(entries.map((entry) => [entry.id, entry]));
-  if (store) renderList();
+function change(event, params) {
+  state = applyEvent(state, event, params);
+  renderList();
 }
 
 let shownCounts = '';
 
 function showAttentionCount() {
-  const counts = {
-    permissions: permissions.size,
-    attention: [...attentionIds].filter((id) => !permissions.has(id)).length,
-  };
+  const counts = waitingCounts(state);
   const key = JSON.stringify(counts);
   if (key === shownCounts) return;
   shownCounts = key;
@@ -92,31 +60,14 @@ function showAttentionCount() {
   window.api.setAttentionCount(counts, total ? badgeImage(total) : null);
 }
 
-const STATE_LABELS = {
-  permission: 'Braucht Freigabe',
-  busy: 'Claude arbeitet',
-  attention: 'Wartet auf dich',
-  running: 'Läuft',
-  stopped: 'Nicht gestartet',
-};
-
-function sessionState(id) {
-  if (!running.has(id)) return null;
-  if (permissions.has(id)) return 'permission';
-  if (busyIds.has(id)) return 'busy';
-  if (attentionIds.has(id)) return 'attention';
-  return 'running';
-}
-
 const isInView = (id) => id === selectedId && document.hasFocus();
 
 function onBusyChanged(ids) {
-  const nowBusy = new Set(ids);
-  const finished = [...busyIds].filter((id) => !nowBusy.has(id) && running.has(id) && !isInView(id));
-  finished.forEach((id) => attentionIds.add(id));
-  nowBusy.forEach((id) => attentionIds.delete(id));
-  busyIds = nowBusy;
-  renderList();
+  const finished = state.busy.filter((id) => !ids.includes(id) && isRunning(state, id) && !isInView(id));
+  const attention = new Set([...state.attention, ...finished]);
+  ids.forEach((id) => attention.delete(id));
+  state = applyEvent(state, 'attention-changed', { ids: [...attention] });
+  change('busy-changed', { ids });
 }
 
 function badgeImage(count) {
@@ -137,20 +88,25 @@ function badgeImage(count) {
   return canvas.toDataURL();
 }
 
+function setRunning(id, runs) {
+  const others = state.running.filter((other) => other !== id);
+  state = applyEvent(state, 'running-changed', { ids: runs ? [...others, id] : others });
+}
+
 function clearAttention(id) {
-  if (attentionIds.delete(id)) renderList();
+  state = applyEvent(state, 'attention-changed', { ids: state.attention.filter((other) => other !== id) });
 }
 
 function listItem(session) {
   const li = document.createElement('li');
   li.dataset.id = session.id;
   li.classList.toggle('selected', session.id === selectedId);
-  const state = sessionState(session.id);
-  if (state) li.classList.add(state);
-  const isOutdated = outdatedIds.has(session.id);
+  const currentState = sessionState(state, session.id);
+  if (currentState) li.classList.add(currentState);
+  const isOutdated = state.outdated.includes(session.id);
   li.classList.toggle('outdated', isOutdated);
-  const outdatedNote = isOutdated ? '\nAlter Stand von Claude Code, Plugins, Rules oder Memories, "Neu starten" lädt den neuen' : '';
-  const status = session.archived ? '' : `\n${STATE_LABELS[state ?? 'stopped']}${outdatedNote}`;
+  const outdatedNote = isOutdated ? `\n${messages.outdatedHint}` : '';
+  const status = session.archived ? '' : `\n${messages.stateLabels[currentState ?? 'stopped']}${outdatedNote}`;
   const noteLine = session.note ? `\n${session.note}` : '';
   li.title = `${session.name}${noteLine}${status}\n${session.cwd}`;
   const name = document.createElement('span');
@@ -224,7 +180,7 @@ function editInPlace(id, element, onSubmit) {
 function startRename(id) {
   const name = document.querySelector(`li[data-id="${id}"] .name`);
   editInPlace(id, name, (newName) => {
-    const session = store.sessions.find((s) => s.id === id);
+    const session = findSession(state, id);
     if (newName && session && newName !== session.name) window.api.rename(id, newName);
   });
 }
@@ -245,7 +201,7 @@ const softTerminalStyle = {
   lineHeight: 1.2,
   theme: { background: '#1e1e1e', foreground: '#d4d4d4', cursor: '#d4d4d4', cursorAccent: '#1e1e1e' },
 };
-const terminalStyle = () => (store.softTerminal ? softTerminalStyle : standardTerminalStyle);
+const terminalStyle = () => (state.store.softTerminal ? softTerminalStyle : standardTerminalStyle);
 
 let appliedTerminalStyle = standardTerminalStyle;
 
@@ -278,6 +234,7 @@ function createTerminal(id) {
   host.className = 'terminal-host';
   $('terminals').append(host);
   term.open(host);
+  eraseFix.fixErasing(term);
   host.addEventListener('contextmenu', (e) => e.preventDefault());
   host.addEventListener(
     'mousedown',
@@ -296,16 +253,16 @@ function createTerminal(id) {
       const cell = clickedCell(term, e);
       const isDoubleClick = e.detail === 2 && !e.ctrlKey;
       if (!cell || !(e.ctrlKey || isDoubleClick)) return;
-      const { text, indexByCol } = rowText(term, cell.row);
-      const imageNumber = e.ctrlKey && imageNumberAt(text, indexByCol[cell.col]);
+      const { rows, position } = textAround(term, cell);
+      const imageNumber = e.ctrlKey && imageNumberAt(rows, position);
       if (imageNumber) {
         e.preventDefault();
         e.stopPropagation();
         window.api.openImage(id, imageNumber);
         return;
       }
-      const candidates = filePathCandidatesAt(term, cell);
-      const hitsUrl = isDoubleClick && urlAt(text, indexByCol[cell.col]);
+      const candidates = pathCandidatesAt(rows, position);
+      const hitsUrl = isDoubleClick && linkAt(rows, position);
       if (candidates.length === 0 && !hitsUrl) return;
       e.preventDefault();
       e.stopPropagation();
@@ -336,8 +293,8 @@ function createTerminal(id) {
   term.onData((data) => {
     Object.assign(terminals.get(id), { history: null, historyIndex: -1 });
     const isInterruptKey = data === '\x1b' || data === '\x03';
-    if (running.has(id) && isInterruptKey) window.api.markWaiting(id);
-    if (running.has(id)) window.api.write(id, data);
+    if (isRunning(state, id) && isInterruptKey) window.api.markWaiting(id);
+    if (isRunning(state, id)) window.api.write(id, data);
     else if (data === '\r') start(id);
   });
   term.onResize(({ cols, rows }) => window.api.resize(id, cols, rows));
@@ -355,7 +312,7 @@ function queueRecall(id, step) {
 }
 
 async function recallPrompt(id, step) {
-  const canRecall = running.has(id) && !busyIds.has(id);
+  const canRecall = isRunning(state, id) && !state.busy.includes(id);
   if (!canRecall) return;
   const entry = terminals.get(id);
   entry.history ??= await window.api.promptHistory(id);
@@ -382,7 +339,7 @@ const transcriptModeKey = '\x0f';
 const transcriptModeDelayMs = 100;
 
 async function openTranscriptSearch(id) {
-  if (!running.has(id)) return;
+  if (!isRunning(state, id)) return;
   window.api.write(id, transcriptModeKey);
   await pause(transcriptModeDelayMs);
   window.api.write(id, '/');
@@ -390,13 +347,11 @@ async function openTranscriptSearch(id) {
 
 // xterm.js sends a plain CR for Ctrl+Enter, which Claude Code treats as submit; LF (Ctrl+J) inserts a line break.
 function insertNewline(id) {
-  if (running.has(id)) window.api.write(id, '\n');
+  if (isRunning(state, id)) window.api.write(id, '\n');
 }
 
-const absolutePathStart = /[A-Za-z]:[\\/]|~[\\/]|%[^%\s\\/]+%[\\/]/g;
-const tokenBoundary = /[\s"'`<>|()\[\]]/;
-const trailingPunctuation = /[.,;:!?'"`)\]>]+$/;
-const maxPathEndsPerStart = 8;
+// More than any path or link needs.
+const maxRowsAround = 50;
 
 function rowText(term, row) {
   const line = term.buffer.active.getLine(row);
@@ -419,55 +374,17 @@ function clickedCell(term, event) {
   return isInsideScreen ? { col, row: row + term.buffer.active.viewportY } : null;
 }
 
-function pathCandidatesIn(text, clickIndex, rowOffset = 0) {
-  if (!text[clickIndex] || /\s/.test(text[clickIndex])) return [];
-  let tokenStart = clickIndex;
-  while (tokenStart > 0 && !tokenBoundary.test(text[tokenStart - 1])) tokenStart--;
-  const starts = [...text.matchAll(absolutePathStart)].map((match) => match.index).filter((index) => index <= clickIndex);
-  const ends = [];
-  for (let index = clickIndex + 1; index <= text.length && ends.length < maxPathEndsPerStart; index++) {
-    if (index === text.length || /\s/.test(text[index])) ends.push(index);
-  }
-  return [tokenStart, ...starts].flatMap((start) =>
-    ends.map((end) => ({ start: start - rowOffset, text: text.slice(start, end).replace(trailingPunctuation, '') })),
-  );
-}
-
-// Claude Code breaks long paths at the terminal width itself, so a path can continue on the neighbouring rows.
-function filePathCandidatesAt(term, cell) {
-  const previous = rowText(term, cell.row - 1).text.trimEnd();
-  const { text, indexByCol } = rowText(term, cell.row);
-  const next = rowText(term, cell.row + 1).text.trimStart();
-  const clickIndex = indexByCol[cell.col];
-  const indent = text.length - text.trimStart().length;
-  const candidates = [
-    ...pathCandidatesIn(text, clickIndex),
-    ...['', ' '].flatMap((joint) => [
-      ...pathCandidatesIn(text.trimEnd() + joint + next, clickIndex),
-      ...pathCandidatesIn(
-        previous + joint + text.trimStart(),
-        clickIndex - indent + previous.length + joint.length,
-        previous.length + joint.length - indent,
-      ),
-    ]),
-  ];
-  const looksLikePath = (candidate) => /[\\/.]/.test(candidate.text) && !candidate.text.includes('://');
-  const unique = [...new Map(candidates.filter(looksLikePath).map((c) => [c.text, c])).values()];
-  return unique.sort((a, b) => b.text.length - a.text.length);
-}
-
-function imageNumberAt(text, clickIndex) {
-  const match = [...text.matchAll(/\[Image #(\d+)\]/g)].find(
-    (m) => m.index <= clickIndex && clickIndex < m.index + m[0].length,
-  );
-  return match && Number(match[1]);
-}
-
-function urlAt(text, clickIndex) {
-  const match = [...text.matchAll(/https?:\/\/[^\s"'<>`]+/g)].find(
-    (m) => m.index <= clickIndex && clickIndex < m.index + m[0].length,
-  );
-  return match && { start: match.index, text: match[0].replace(trailingPunctuation, '') };
+// The rows around a cell with everything the terminal has wrapped, in the form that terminal-text.js reads.
+function textAround(term, { col, row }) {
+  const buffer = term.buffer.active;
+  const isWrapped = (y) => Boolean(buffer.getLine(y)?.isWrapped);
+  let first = row - 1;
+  while (isWrapped(first) && first > row - maxRowsAround) first--;
+  let last = row + 1;
+  while (isWrapped(last + 1) && last < row + maxRowsAround) last++;
+  const rows = [];
+  for (let y = first; y <= last; y++) rows.push({ text: rowText(term, y).text, isWrapped: isWrapped(y) });
+  return { rows, position: { row: row - first, index: rowText(term, row).indexByCol[col] } };
 }
 
 function selectAndCopy(term, row, found) {
@@ -483,13 +400,13 @@ function selectAndCopy(term, row, found) {
 async function selectPathOrUrl(id, term, event) {
   const cell = clickedCell(term, event);
   if (!cell) return false;
-  const { text, indexByCol } = rowText(term, cell.row);
-  const url = urlAt(text, indexByCol[cell.col]);
+  const { rows, position } = textAround(term, cell);
+  const url = linkAt(rows, position);
   if (url) {
     selectAndCopy(term, cell.row, url);
     return true;
   }
-  const candidates = filePathCandidatesAt(term, cell);
+  const candidates = pathCandidatesAt(rows, position);
   if (candidates.length === 0) return false;
   const existing = await window.api.findFile(id, candidates.map((c) => c.text));
   const token = candidates.reduce((shortest, c) => (c.text.length < shortest.text.length ? c : shortest));
@@ -503,12 +420,10 @@ function openLinkOnCtrlClick(term, event, url) {
   if (event.ctrlKey && !claudeReceivesClicks) window.api.openExternal(url);
 }
 
-const claudeCommandLine = /^\s*claude(\.exe)?(\s|$)/im;
-
 let launchText = null;
 
 function showLaunchButton(text) {
-  launchText = text && claudeCommandLine.test(text) ? text : null;
+  launchText = launchableText(text);
   $('launch-selection').hidden = !launchText;
 }
 
@@ -557,7 +472,7 @@ async function paste(id, term) {
 
 function start(id) {
   const { term } = terminals.get(id);
-  running.add(id);
+  setRunning(id, true);
   window.api.attach(id, term.cols, term.rows);
   renderList();
 }
@@ -568,8 +483,8 @@ function disposeTerminal(id) {
   entry.term.dispose();
   entry.host.remove();
   terminals.delete(id);
-  running.delete(id);
-  attentionIds.delete(id);
+  setRunning(id, false);
+  clearAttention(id);
 }
 
 function select(id) {
@@ -579,8 +494,8 @@ function select(id) {
   terminals.forEach((other) => (other.host.hidden = other !== entry));
   entry.fit.fit();
   entry.term.focus();
-  attentionIds.delete(id);
-  if (!running.has(id)) start(id);
+  clearAttention(id);
+  if (!isRunning(state, id)) start(id);
   updateLaunchButton();
   renderList();
 }
@@ -591,8 +506,8 @@ function deselect() {
   updateLaunchButton();
 }
 
-function onStoreChanged(newStore) {
-  store = newStore;
+function onStoreChanged(store) {
+  state = applyEvent(state, 'list-changed', { store });
   const visibleIds = new Set(store.sessions.filter((s) => !s.archived).map((s) => s.id));
   [...terminals.keys()].filter((id) => !visibleIds.has(id)).forEach(disposeTerminal);
   if (selectedId && !visibleIds.has(selectedId)) deselect();
@@ -611,9 +526,9 @@ async function pickInto(input) {
 
 window.api.onData((id, data) => terminals.get(id)?.term.write(data));
 window.api.onExit((id) => {
-  running.delete(id);
-  attentionIds.delete(id);
-  terminals.get(id)?.term.write('\r\n\x1b[33m[Session beendet, Enter startet neu]\x1b[0m\r\n');
+  setRunning(id, false);
+  clearAttention(id);
+  terminals.get(id)?.term.write(`\r\n\x1b[33m${messages.sessionEnded}\x1b[0m\r\n`);
   renderList();
 });
 window.api.onListChanged(onStoreChanged);
@@ -622,24 +537,23 @@ window.api.onEditNoteRequested(startEditNote);
 window.api.onEditTagsRequested(startEditTags);
 window.api.onSelectRequested(select);
 window.api.onRestartRequested((id) => {
-  running.delete(id);
+  setRunning(id, false);
   select(id);
 });
 window.api.onBusyChanged(onBusyChanged);
-window.api.onPermissionsChanged(onPermissionsChanged);
+window.api.onPermissionsChanged((entries) => change('permissions-changed', { entries }));
 setInterval(() => {
-  if (permissions.size && store) renderPermissions();
+  if (state.permissions.length) renderPermissions();
 }, 30000);
 window.api.onBackgroundRestartRequested((id) => {
-  running.delete(id);
+  setRunning(id, false);
   start(id);
 });
-window.api.onOutdatedChanged((ids) => {
-  outdatedIds = new Set(ids);
-  renderList();
-});
+window.api.onOutdatedChanged((ids) => change('outdated-changed', { ids }));
 window.addEventListener('focus', () => {
-  if (selectedId) clearAttention(selectedId);
+  if (!state.attention.includes(selectedId)) return;
+  clearAttention(selectedId);
+  renderList();
 });
 
 $('list-filter').addEventListener('input', renderList);
@@ -651,27 +565,13 @@ $('pick-default').addEventListener('click', async () => {
 
 $('launch-selection').addEventListener('click', launchSelection);
 
-function showUpdateResult(title, lines, outdatedCount = 0) {
+function showUpdateResult({ title, lines, outdatedCount }) {
   $('update-result-title').textContent = title;
   $('update-result-detail').textContent = lines.join('\n');
   $('update-result-buttons').hidden = false;
   $('restart-outdated').hidden = !outdatedCount;
   $('close-update-result').textContent = outdatedCount ? 'Später' : 'Schliessen';
   $('update-result').hidden = false;
-}
-
-function updateResultLines({ changes, failures, outdatedCount }) {
-  return [
-    ...(changes.length ? ['Aktualisiert:', ...changes] : ['Alles war schon aktuell.']),
-    ...(outdatedCount
-      ? [
-          '',
-          `${outdatedCount} laufende Sessions haben den alten Stand.`,
-          'Wartende starten sofort neu, arbeitende und solche mit offener Freigabe, sobald Claude die Antwort beendet hat.',
-        ]
-      : []),
-    ...(failures.length ? ['', 'Fehlgeschlagen:', ...failures] : []),
-  ];
 }
 
 window.api.onUpdateToolsProgress((text) => {
@@ -681,14 +581,10 @@ window.api.onUpdateToolsProgress((text) => {
 $('update-tools').addEventListener('click', async (e) => {
   const button = e.currentTarget;
   button.disabled = true;
-  $('update-result-title').textContent = 'Aktualisiere…';
-  $('update-result-detail').textContent = 'Versionen lesen';
+  showUpdateResult({ ...messages.updateStarted, outdatedCount: 0 });
   $('update-result-buttons').hidden = true;
-  $('update-result').hidden = false;
   try {
-    const result = await window.api.updateTools();
-    if (result.error) showUpdateResult('Aktualisierung fehlgeschlagen', [result.error]);
-    else showUpdateResult('Claude Code und Plugins aktualisiert', updateResultLines(result), result.outdatedCount);
+    showUpdateResult(messages.updateResult(await window.api.updateTools()));
   } finally {
     button.disabled = false;
   }
@@ -740,7 +636,7 @@ $('new-session').addEventListener('click', () => {
   $('new-form').hidden = false;
   $('new-name').value = '';
   $('new-note').value = '';
-  $('new-cwd').value = store.defaultCwd;
+  $('new-cwd').value = state.store.defaultCwd;
   $('new-cwd').setCustomValidity('');
   $('new-name').focus();
 });
@@ -757,7 +653,7 @@ $('new-form').addEventListener('submit', async (e) => {
   const cwd = $('new-cwd').value.trim();
   const id = await window.api.create({ name: $('new-name').value.trim(), cwd, note: $('new-note').value.trim() });
   if (!id) {
-    $('new-cwd').setCustomValidity(`Ordner nicht gefunden: ${cwd}`);
+    $('new-cwd').setCustomValidity(messages.folderMissing(cwd));
     $('new-cwd').reportValidity();
     return;
   }
@@ -770,6 +666,6 @@ new ResizeObserver(fitSelected).observe($('terminals'));
 document.fonts.addEventListener('loadingdone', fitSelected);
 
 window.api.list().then(async (initialStore) => {
-  permissions = new Map((await window.api.permissions()).map((entry) => [entry.id, entry]));
+  state = applyEvent(state, 'permissions-changed', { entries: await window.api.permissions() });
   onStoreChanged(initialStore);
 });
