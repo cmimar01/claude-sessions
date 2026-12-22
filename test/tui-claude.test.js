@@ -475,6 +475,8 @@ test('claude is told about the focus if it wants to know', async (t) => {
   ui.key('f2', '\x1bOQ');
   ui.print('a', '\x1b[?1004h');
   await ui.settled();
+  ui.print('a', 'Ausgabe');
+  await ui.settled();
   ui.input({ type: 'focus', focused: false });
   ui.input({ type: 'focus', focused: true });
   ui.key('f2', '\x1bOQ');

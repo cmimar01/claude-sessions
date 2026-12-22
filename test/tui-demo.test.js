@@ -46,6 +46,27 @@ describe('the demo', { concurrency: true }, () => {
     assert.doesNotMatch(demo.screen(), /laufen weiter/);
   });
 
+  test('has a claude to talk to, which says that it is none', async (t) => {
+    const demo = await openDemo(t);
+    await demo.sees('Freigaben (1)');
+    demo.proc.write('\r');
+    await demo.sees('Darf dieser Befehl laufen?');
+    await demo.sees('DEMO-CLAUDE');
+    demo.proc.write('3');
+    await demo.sees('Was soll ich stattdessen tun?');
+    demo.proc.write('Grüsse @#{}^\nzwei\x1b[200~\ndrei\x1b[201~');
+    await demo.sees('> Grüsse @#{}^');
+    await demo.sees('  drei');
+    demo.proc.write('\r');
+    await demo.sees('Angekommen ist: «Grüsse @#{}^ zwei drei»');
+    demo.proc.write('\x1b[<64;60;5M');
+    await demo.sees('Zeilen zurück');
+    demo.proc.write('\x1bOQ');
+    await demo.sees('F2 zurück zu Claude');
+    demo.proc.write('x');
+    await demo.sees('es ist nichts zurückgeblieben');
+  });
+
   test('leaves nothing behind if it is killed, and never starts the real backend', async (t) => {
     const demo = await openDemo(t);
     const env = {

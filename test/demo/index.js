@@ -11,6 +11,7 @@ const { pipeAddress } = require('../../backend/address');
 const { isAlive, until } = require('../claude-setup');
 const { isolatedEnv } = require('../isolated-env');
 const { endOwnProcesses, recordedProcesses } = require('../own-processes');
+const { conversationOf } = require('./conversations');
 const { foldersIn } = require('./folders');
 const { samples } = require('./samples');
 
@@ -22,7 +23,18 @@ const guardPath = path.join(__dirname, 'guard.js').replaceAll('\\', '/');
 
 const removeFolder = (dir) => fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 
-function writeSessions({ dataDir, sourceDir }) {
+// As Claude Code keeps it, for going back to older prompts.
+function writeHistory(homeDir, sessions) {
+  const prompts = sessions.flatMap(({ id, name }) =>
+    conversationOf(name)
+      .filter(([kind]) => kind === 'user')
+      .map(([, display]) => JSON.stringify({ display, sessionId: id, pastedContents: {} })),
+  );
+  fs.mkdirSync(path.join(homeDir, '.claude'));
+  fs.writeFileSync(path.join(homeDir, '.claude', 'history.jsonl'), `${prompts.join('\n')}\n`);
+}
+
+function writeSessions({ dataDir, sourceDir, homeDir }) {
   const sessions = samples.map(({ name, folder, tags, note, archived = false }, index) => {
     const id = crypto.randomUUID();
     const at = new Date(Date.now() - (index + 1) * 47 * MINUTE_MS).toISOString();
@@ -30,15 +42,17 @@ function writeSessions({ dataDir, sourceDir }) {
     fs.mkdirSync(cwd, { recursive: true });
     return { id, claudeSessionId: id, name, cwd, tags, note, archived, createdAt: at, lastPromptAt: at };
   });
+  writeHistory(homeDir, sessions);
   fs.writeFileSync(path.join(sourceDir, 'infra', 'CLAUDE.md'), 'Vorsicht mit Staging.\n');
   fs.writeFileSync(path.join(dataDir, 'sessions.json'), JSON.stringify({ defaultCwd: sourceDir, sessions }));
 }
 
 function createFolder() {
   const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), PREFIX)));
-  const { dataDir, homeDir, tempDir, sourceDir } = foldersIn(dir);
-  [dataDir, homeDir, tempDir, sourceDir].forEach((folder) => fs.mkdirSync(folder));
-  writeSessions({ dataDir, sourceDir });
+  const folders = foldersIn(dir);
+  const { dataDir, homeDir, tempDir, sourceDir, playDir } = folders;
+  [dataDir, homeDir, tempDir, sourceDir, playDir].forEach((folder) => fs.mkdirSync(folder));
+  writeSessions(folders);
   return dir;
 }
 
