@@ -28,15 +28,25 @@ function linkContext(session) {
   });
 }
 
-// What it returns is the answer to the hook, Claude Code reads it.
-function handleHookEvent({ session, event, status, store, onStop }) {
+// The earlier transcripts of a session still belong to it, for example after /clear. A fork has none: until its first
+// start it only has an id that claude does not know, and from then on it is on its own.
+function changedClaudeSession({ id, claudeSessionId, earlierClaudeSessionIds = [], forkOf }, newId) {
+  const isFirstOfFork = Boolean(forkOf) && claudeSessionId === id;
+  if (isFirstOfFork) return { claudeSessionId: newId, forkedAt: new Date().toISOString() };
+  const earlier = new Set([...earlierClaudeSessionIds, claudeSessionId]);
+  earlier.delete(newId);
+  return { claudeSessionId: newId, earlierClaudeSessionIds: [...earlier] };
+}
+
+// What it returns is the answer to the hook, Claude Code reads it. `onProgress` follows the end of a tool call or a turn.
+function handleHookEvent({ session, event, status, store, onStop, onProgress }) {
   const { id } = session;
   switch (event.hook_event_name) {
     case 'SessionStart': {
       status.setBusy(id, false);
       status.clearPermission(id);
       const isNewClaudeSession = event.session_id && event.session_id !== session.claudeSessionId;
-      if (isNewClaudeSession) store.update(id, { claudeSessionId: event.session_id });
+      if (isNewClaudeSession) store.update(id, changedClaudeSession(session, event.session_id));
       return linkContext(session);
     }
     case 'UserPromptSubmit':
@@ -48,6 +58,7 @@ function handleHookEvent({ session, event, status, store, onStop }) {
     case 'PostToolUseFailure':
       status.clearPermission(id);
       status.setBusy(id, true);
+      onProgress(id);
       return;
     case 'PermissionRequest':
       status.setBusy(id, false);
@@ -60,6 +71,7 @@ function handleHookEvent({ session, event, status, store, onStop }) {
     case 'Stop':
       status.clearPermission(id);
       status.setBusy(id, false);
+      onProgress(id);
       onStop(id);
       return;
   }

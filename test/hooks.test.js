@@ -27,6 +27,7 @@ function handle(event, fields = {}) {
     },
     store: { update: record('update') },
     onStop: record('onStop'),
+    onProgress: record('onProgress'),
   });
   return { answer, calls };
 }
@@ -44,9 +45,24 @@ test('SessionStart ends work and permission', () => {
   assert.deepEqual(calls, [['setBusy', 'a', false], ['clearPermission', 'a']]);
 });
 
-test('SessionStart with a new session id, as after /clear, saves that id', () => {
-  const { calls } = handle({ hook_event_name: 'SessionStart', session_id: 'c2', source: 'clear' });
-  assert.deepEqual(calls.at(-1), ['update', 'a', { claudeSessionId: 'c2' }]);
+test('SessionStart with a new session id, as after /clear, saves that id and remembers the earlier ones', () => {
+  const event = { hook_event_name: 'SessionStart', session_id: 'c3', source: 'clear' };
+  const changesOf = (fields) => handle(event, fields).calls.at(-1);
+  assert.deepEqual(changesOf(), ['update', 'a', { claudeSessionId: 'c3', earlierClaudeSessionIds: ['c1'] }]);
+  const later = { claudeSessionId: 'c2', earlierClaudeSessionIds: ['c1'] };
+  assert.deepEqual(changesOf(later), ['update', 'a', { claudeSessionId: 'c3', earlierClaudeSessionIds: ['c1', 'c2'] }]);
+  const back = { claudeSessionId: 'c2', earlierClaudeSessionIds: ['c3', 'c2', 'c1'] };
+  assert.deepEqual(changesOf(back), ['update', 'a', { claudeSessionId: 'c3', earlierClaudeSessionIds: ['c2', 'c1'] }]);
+});
+
+test('a fork gets its first id and the time from which on it is on its own', () => {
+  const event = { hook_event_name: 'SessionStart', session_id: 'c2', source: 'resume' };
+  const { calls } = handle(event, { forkOf: 'c0', claudeSessionId: 'a' });
+  const { forkedAt, ...changes } = calls.at(-1)[2];
+  assert.deepEqual(changes, { claudeSessionId: 'c2' });
+  assert.ok(Date.now() - Date.parse(forkedAt) < 60000);
+  const later = handle({ ...event, session_id: 'c3' }, { forkOf: 'c0', claudeSessionId: 'c2', forkedAt });
+  assert.deepEqual(later.calls.at(-1)[2], { claudeSessionId: 'c3', earlierClaudeSessionIds: ['c2'] });
 });
 
 test('SessionStart answers with the link of the session as context', () => {
@@ -86,7 +102,7 @@ test('slash commands, empty prompts and named sessions keep the name', () => {
 for (const name of ['PostToolUse', 'PostToolUseFailure']) {
   test(`${name} means the permission was answered and work goes on`, () => {
     const { calls } = handle({ hook_event_name: name, tool_name: 'Bash' });
-    assert.deepEqual(calls, [['clearPermission', 'a'], ['setBusy', 'a', true]]);
+    assert.deepEqual(calls, [['clearPermission', 'a'], ['setBusy', 'a', true], ['onProgress', 'a']]);
   });
 }
 
@@ -121,7 +137,7 @@ test('Notification about a permission only ends work, an elicitation asks', () =
 
 test('Stop clears the permission, ends work and is passed on afterwards', () => {
   const { calls } = handle({ hook_event_name: 'Stop' });
-  assert.deepEqual(calls, [['clearPermission', 'a'], ['setBusy', 'a', false], ['onStop', 'a']]);
+  assert.deepEqual(calls, [['clearPermission', 'a'], ['setBusy', 'a', false], ['onProgress', 'a'], ['onStop', 'a']]);
 });
 
 test('an unknown event does nothing', () => {

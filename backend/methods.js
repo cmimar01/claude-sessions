@@ -38,6 +38,7 @@ const maxCols = 2000;
 const maxRows = 1000;
 const isLengthUpTo = (max) => (value) => Number.isInteger(value) && value >= 1 && value <= max;
 const isImageNumber = (value) => Number.isInteger(value) && value >= 1;
+const isUi = (value) => value === 'gui' || value === 'tui';
 const isIdOrNull = (value) => value === null || isText(value);
 
 const session = { id: isText };
@@ -56,6 +57,7 @@ function createMethods({
   outdatedRestart,
   toolsUpdate,
   transcripts,
+  skillHistory,
   launches,
   shutdown,
 }) {
@@ -104,6 +106,11 @@ function createMethods({
     'prompt-history': [session, transcripts.promptHistory],
     'pasted-image': [{ ...session, number: isImageNumber }, transcripts.pastedImage],
     'find-file': [{ ...session, candidates: isTextList }, transcripts.findFile],
+    'skill-history': [session, skillHistory.list],
+    'set-skill-history-shown': [
+      { ui: isUi, shown: isFlag },
+      ({ ui, shown }) => store.setOptions({ skillHistoryShown: { ...store.state.skillHistoryShown, [ui]: shown } }),
+    ],
     'launch-plan': [{ ...session, text: isText }, launches.plan],
     launch: [{ ...session, plan: isObject }, launches.launch],
     'list-dir': [{ path: isText }, (params) => folderNames(params.path)],

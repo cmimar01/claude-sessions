@@ -21,6 +21,7 @@ const { createNotify } = require('./notify');
 const { createOutdatedRestart } = require('./outdated-restart');
 const { createServer } = require('./server');
 const { createSessions } = require('./sessions');
+const { createSkillHistory } = require('./skill-history');
 const { createStandby } = require('./standby');
 const { createStartupContext } = require('./startup-context');
 const { createStatus } = require('./status');
@@ -200,6 +201,7 @@ function createServices({
     onClaudeStart: (session) => void startupContext.noteStart(session),
     onRunningChange: startupContext.noteRunning,
   });
+  const transcripts = createTranscripts({ store, sessions, homeDir, imageDir, env, log });
   return {
     store,
     status,
@@ -207,7 +209,8 @@ function createServices({
     startupContext,
     outdatedRestart: createOutdatedRestart({ startupContext, sessions, status, log }),
     toolsUpdate: createToolsUpdate({ claude, env, homeDir, emit, startupContext, log }),
-    transcripts: createTranscripts({ store, sessions, homeDir, imageDir, env, log }),
+    transcripts,
+    skillHistory: createSkillHistory({ store, transcripts, emit }),
     launches: createLaunches({ store, homeDir, env, create: sessions.launch }),
     shutdown,
   };
@@ -242,10 +245,10 @@ async function startSessionBackend({
   let stopCleanups = () => {};
   const hooks = createHooks({
     onEvent: (id, event) => {
-      const { store, status, outdatedRestart } = services;
+      const { store, status, outdatedRestart, skillHistory } = services;
       const session = store.find(id);
       const onStop = (sessionId) => void outdatedRestart.onReplyEnd(sessionId);
-      return session && handleHookEvent({ session, event, status, store, onStop });
+      return session && handleHookEvent({ session, event, status, store, onStop, onProgress: skillHistory.noteProgress });
     },
     log,
   });
@@ -279,6 +282,7 @@ async function startSessionBackend({
       services.status.setView({ id: null, focused: false });
       services.sessions.detachAll();
       services.launches.forget();
+      services.skillHistory.forget();
       services.toolsUpdate.sendProgress();
     },
     onStop: () => {

@@ -8,11 +8,12 @@ const { startSessionBackend } = require('../backend/index');
 const { readBackendInfo } = require('../backend/address');
 const { connect } = require('../client/connection');
 const { claudeSetup, until } = require('./claude-setup');
+const { called, typed } = require('./skill-entries');
 const { openTerminal, terminalState, writeTo } = require('./terminal-state');
 
 const eventNames = [
   'pty-data', 'pty-exit', 'running-changed', 'list-changed', 'busy-changed', 'permissions-changed', 'attention-changed',
-  'outdated-changed', 'update-tools-progress', 'update-tools-ended',
+  'outdated-changed', 'update-tools-progress', 'update-tools-ended', 'skill-history-changed',
 ];
 
 // The environment in which the fake claude answers the commands of an update. That waits for the file UPDATE_GATE.
@@ -125,6 +126,36 @@ test('claude gets the link of the session as the answer to its hook', async (t) 
   await hook({ hook_event_name: 'SessionStart', session_id: 'neu' });
   assert.match(claudeLog('hook')[0].answer, /Diese Session gehört zu https:\/\/example\.com\/ABC-1/);
   assert.equal(backend.store.find(id).claudeSessionId, 'neu');
+});
+
+test('a UI learns which skills run in a session, also over /clear and a restart', async (t) => {
+  const { backend, openUi, openSession, projectsDir } = await openBackend(t);
+  const ui = await openUi();
+  const { id, hook } = await openSession(ui);
+  const { claudeSessionId } = backend.store.find(id);
+  fs.mkdirSync(path.join(projectsDir, 'work'), { recursive: true });
+  const write = (name, entry) =>
+    fs.appendFileSync(path.join(projectsDir, 'work', `${name}.jsonl`), `${JSON.stringify(entry)}\n`);
+  const skills = async () => (await ui.call('skill-history', { id })).map(({ skill, by }) => `${by} ${skill}`);
+  const reports = () => ui.events.filter(({ event }) => event === 'skill-history-changed').length;
+
+  write(claudeSessionId, typed('2026-12-22T09:00:00.000Z', 'review'));
+  await hook({ hook_event_name: 'PostToolUse', tool_name: 'Read' });
+  assert.equal(reports(), 0, 'nobody has asked yet');
+  assert.deepEqual(await skills(), ['user review']);
+  write(claudeSessionId, called('2026-12-22T09:01:00.000Z', 'plan'));
+  await hook({ hook_event_name: 'PostToolUse', tool_name: 'Skill' });
+  await until(() => reports() === 1);
+  assert.deepEqual(ui.last('skill-history-changed'), { event: 'skill-history-changed', id });
+  assert.deepEqual(await skills(), ['user review', 'claude plan']);
+
+  await hook({ hook_event_name: 'SessionStart', session_id: 'neu', source: 'clear' });
+  write('neu', called('2026-12-22T09:02:00.000Z', 'test'));
+  await hook({ hook_event_name: 'Stop' });
+  await until(() => reports() === 2);
+  assert.deepEqual(await skills(), ['user review', 'claude plan', 'claude test']);
+  await ui.call('restart', { id });
+  assert.deepEqual(await skills(), ['user review', 'claude plan', 'claude test']);
 });
 
 test('wrong params right after attach are refused and end nothing', async (t) => {

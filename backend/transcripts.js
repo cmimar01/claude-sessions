@@ -148,7 +148,7 @@ function createTranscripts({ store, sessions, homeDir, imageDir, env, log }) {
     sessions.removeAll(orphans);
   }
 
-  return { promptHistory, pastedImage, removeOldImages, findFile, removeOrphans };
+  return { promptHistory, pastedImage, removeOldImages, findFile, removeOrphans, transcriptPath, parseJsonLine };
 }
 
 module.exports = { createTranscripts };

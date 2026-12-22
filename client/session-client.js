@@ -7,7 +7,7 @@ const STABLE_MS = 60000;
 const finalErrorCodes = new Set(['protocol', 'proof', 'ENOENT']);
 const backendEvents = [
   'list-changed', 'running-changed', 'busy-changed', 'attention-changed', 'permissions-changed', 'outdated-changed',
-  'update-tools-progress', 'update-tools-ended', 'app-update-changed', 'pty-data', 'pty-exit',
+  'update-tools-progress', 'update-tools-ended', 'app-update-changed', 'skill-history-changed', 'pty-data', 'pty-exit',
 ];
 
 function notConnected() {
