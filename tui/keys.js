@@ -31,6 +31,9 @@ function overlap(value, searched) {
   return 0;
 }
 
+// The console makes records of pasted characters too, but a control character has no key there and so no scan code.
+const isPressedCtrlC = ([vk, scan, code, isDown]) => vk === 67 && scan !== 0 && code === 3 && isDown === 1;
+
 // Null for the mouse events nobody has asked for: other buttons and movement without a button.
 function describeMouse(raw) {
   const [, code, column, row, final] = raw.match(/^\x1b\[<(\d+);(\d+);(\d+)([Mm])$/) ?? [];
@@ -59,13 +62,16 @@ function describeMouse(raw) {
 // - `mouse` { action, button, x, y, ctrl, alt, shift }: button 0 left, 1 middle, 2 right, null for the wheel
 // `raw` is what a terminal without extensions would have sent. `hasWin32Input` says that the terminal was asked for the
 // key mode of Windows. Then also pasted text can come as records.
-function createKeyReader({ onInput, escapeMs = 50, hasWin32Input = false }) {
+// A paste whose end is lost would swallow every key from then on. In that key mode Ctrl+C ends and drops it, as there it
+// is told apart from pasted text. Elsewhere it ends after `pasteMs` without input and counts as complete.
+function createKeyReader({ onInput, escapeMs = 50, pasteMs = 3000, hasWin32Input = false }) {
   const decoder = new StringDecoder('utf8');
   // Input that may still become a record, and characters that may still become a sequence.
   let undecoded = '';
   let characters = '';
   let paste = null;
   let timer = null;
+  let pasteTimer = null;
 
   const emitKey = (key) => key && onInput({ type: 'key', ...key });
 
@@ -146,10 +152,11 @@ function createKeyReader({ onInput, escapeMs = 50, hasWin32Input = false }) {
     const numbers = fields.map(Number);
     // The number of times is empty or 1, except for a key that is held down.
     const times = numbers[5] || 1;
-    if (paste) {
+    if (paste && !isPressedCtrlC(numbers)) {
       readPaste(typedCharacter(numbers).repeat(times));
       return;
     }
+    paste = null;
     const pressed = describeWindowsKey(numbers);
     if (!pressed) return;
     if (pressed.chars) {
@@ -179,8 +186,17 @@ function createKeyReader({ onInput, escapeMs = 50, hasWin32Input = false }) {
     readTypeable();
   }
 
+  // What is left over can only be a part of the lost end.
+  function endPaste() {
+    const pasted = paste.parts.join('');
+    paste = null;
+    undecoded = '';
+    onInput({ type: 'paste', text: pasted });
+  }
+
   function write(chunk) {
     clearTimeout(timer);
+    clearTimeout(pasteTimer);
     const all = undecoded + (typeof chunk === 'string' ? chunk : decoder.write(chunk));
     const rest = all.match(incompleteWindowsRecord)?.index ?? all.length;
     const complete = all.slice(0, rest);
@@ -193,11 +209,13 @@ function createKeyReader({ onInput, escapeMs = 50, hasWin32Input = false }) {
     }
     if (at < complete.length) readCharacters(complete.slice(at));
     timer = undecoded || characters ? setTimeout(flush, escapeMs) : null;
+    if (paste && !hasWin32Input) pasteTimer = setTimeout(endPaste, pasteMs);
   }
 
   // The input has ended. A paste that is not complete is dropped.
   function end() {
     clearTimeout(timer);
+    clearTimeout(pasteTimer);
     flush();
   }
 

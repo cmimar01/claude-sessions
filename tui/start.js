@@ -23,9 +23,12 @@ function endInputMode() {
 function start() {
   const reset = resetSequence();
   const ui = spawn(process.execPath, [uiPath], { stdio: 'inherit' });
-  // These reach the UI too, and it needs time to give the terminal back.
+  // The terminal sends these to the UI too, and it needs time to give the terminal back.
   ['SIGINT', 'SIGHUP', 'SIGBREAK'].forEach((signal) => process.on(signal, () => {}));
-  process.on('SIGTERM', () => ui.kill('SIGTERM'));
+  // Others send them to this process alone. On Windows nobody can, and there passing on SIGHUP would throw.
+  if (process.platform !== 'win32') {
+    ['SIGTERM', 'SIGHUP'].forEach((signal) => process.on(signal, () => ui.kill(signal)));
+  }
   ui.on('exit', (code, signal) => {
     if (signal || killedCodes.has(code) || code >= NATIVE_CRASH) {
       process.stdout.write(reset);

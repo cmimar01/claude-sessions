@@ -82,6 +82,21 @@ test('the key mode depends on the terminal', () => {
   assert.equal(defaultKeyMode('win32', { WT_SESSION: 'x', TERM_PROGRAM: 'vscode' }), 'none');
 });
 
+test('closing switches off the key mode, that of Kitty while its screen is still shown', () => {
+  const modes = [
+    ['win32', '\x1b[?9001h', '\x1b[?9001l'],
+    ['kitty', '\x1b[>5u', '\x1b[<u'],
+  ];
+  for (const [keyMode, on, off] of modes) {
+    const { input, output, written } = fakeStreams();
+    const terminal = createTerminal({ input, output, onInput: () => {}, onResize: () => {}, keyMode });
+    assert.ok(written[0].indexOf(on) > written[0].indexOf('\x1b[?1049h'), keyMode);
+    terminal.close();
+    const offAt = written.at(-1).indexOf(off);
+    assert.ok(offAt !== -1 && offAt < written.at(-1).indexOf('\x1b[?1049l'), keyMode);
+  }
+});
+
 test('without a terminal it says so and starts nothing', (t) => {
   const { dataDir } = claudeSetup(t);
   const env = { ...process.env, CLAUDE_SESSIONS_DATA_DIR: dataDir };
@@ -199,13 +214,29 @@ async function openShell(t) {
   let round = 0;
   const processFile = path.join(dir, 'process.json');
 
-  // Starts the UI and gives the state of the terminal before. Resolves once the UI shows `text`.
-  async function startTui(text = '─ Eins ─') {
+  // Starts a program in the shell and gives the state of the terminal before.
+  async function run(args) {
     round++;
     await until(() => shell.screen().includes(`bereit ${round}> `));
-    fs.rmSync(processFile, { force: true });
     const before = await shell.state();
-    shell.proc.write(`${JSON.stringify([tuiPath])}\r`);
+    shell.proc.write(`${JSON.stringify(args)}\r`);
+    return before;
+  }
+
+  // What another program gets for the key A as Windows Terminal sends it, or as other terminals do.
+  async function nextInput() {
+    await run([fixture('raw-input.js')]);
+    const [heard, received] = ['lauscht', 'empfangen'].map((text) => () => shell.screen().split(text).length);
+    await until(() => heard() === received() + 1);
+    shell.proc.write(isWindows ? press(65, 30, 'a', 0) : 'a');
+    await until(() => heard() === received());
+    return JSON.parse(shell.screen().replaceAll('\n', '').match(/.*empfangen (".*?")/)[1]);
+  }
+
+  // Starts the UI and gives the state of the terminal before. Resolves once the UI shows `text`.
+  async function startTui(text = '─ Eins ─') {
+    fs.rmSync(processFile, { force: true });
+    const before = await run([tuiPath]);
     await until(() => {
       // The backend may not have noticed yet that the UI before has gone.
       if (text !== question && shell.screen().includes(question)) shell.proc.write('j');
@@ -231,6 +262,7 @@ async function openShell(t) {
     ...shell,
     dataDir,
     startTui,
+    nextInput,
     untilEnded,
     sessionsRunning,
     fault: (name) => fs.writeFileSync(path.join(dir, 'fault'), name),
@@ -249,22 +281,31 @@ test('the terminal is as before after every way out, and the sessions go on, als
     ['SIGINT', signal('SIGINT'), '130'],
     ['SIGTERM', signal('SIGTERM'), '143'],
     ['SIGHUP', signal('SIGHUP'), '129'],
+    // Sent to the starter alone.
+    ...(isWindows
+      ? []
+      : [
+          ['SIGTERM to the starter', (_pid, ppid) => process.kill(ppid, 'SIGTERM'), '143'],
+          ['SIGHUP to the starter', (_pid, ppid) => process.kill(ppid, 'SIGHUP'), '129'],
+        ]),
     ['the end of the input', () => shell.fault('end of input'), '129'],
     ['being killed', (pid) => process.kill(pid, 'SIGKILL'), isWindows ? '1' : '137'],
     ['another UI', () => shell.sessionsRunning(), '0', 'Eine andere Oberfläche von Claude Sessions hat übernommen.'],
   ];
   for (const [name, leave, exitCode, text] of ways) {
-    const { before, pid } = await shell.startTui();
+    const { before, pid, ppid } = await shell.startTui();
     const during = await shell.state();
     assert.equal(during.type, 'alternate', name);
     assert.deepEqual(during.mouse, ['DRAG', 'SGR'], name);
     assert.equal(shell.title(), 'Claude Sessions', name);
-    await leave(pid);
+    await leave(pid, ppid);
     assert.equal(await shell.untilEnded(), exitCode, name);
     assert.deepEqual(await shell.state(), before, name);
     if (isWindows) assert.notEqual(shell.title(), 'Claude Sessions', name);
     else assert.equal(shell.output().split('\x1b[23;0t').length, shell.output().split('\x1b[22;0t').length, name);
     if (text) assert.ok(shell.screen().replaceAll('\n', '').includes(text), name);
+    // Once for the UI itself and once for the starter in its place.
+    if (['the key X', 'being killed'].includes(name)) assert.equal(await shell.nextInput(), 'a', name);
   }
 
   const { pid } = await shell.startTui();

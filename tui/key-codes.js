@@ -132,6 +132,7 @@ const windowsKeypad = { 106: '*', 107: '+', 109: '-', 110: '.', 111: '/' };
 const windowsPunctuation = { 187: '+', 188: ',', 189: '-', 190: '.' };
 const ALT_KEY = 18;
 const PAUSE_KEY = 19;
+const MINUS_KEY = 189;
 
 function windowsSequence(vk) {
   return vk >= 112 && vk < 112 + functionKeys.length ? functionKeys[vk - 112] : windowsSequences[vk];
@@ -146,6 +147,7 @@ function certainCharacter(vk, shift) {
   }
   if (vk === 32) return ' ';
   if (vk in windowsKeypad) return windowsKeypad[vk];
+  if (vk === MINUS_KEY && shift) return '_';
   if (shift) return null;
   return vk >= 96 && vk <= 105 ? String(vk - 96) : (windowsPunctuation[vk] ?? null);
 }

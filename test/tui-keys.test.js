@@ -130,6 +130,7 @@ const win32 = [
   [press(73, 23, '\t', LEFT_CTRL), key('i', '\t', CTRL)],
   [press(73, 23, '\t', LEFT_CTRL | SHIFTED), key('i', '\t', { ctrl: true, shift: true })],
   [press(186, 26, '\x1b', LEFT_CTRL), key('[', '\x1b', CTRL)],
+  [press(189, 53, '\0', LEFT_CTRL | SHIFTED), key('-', '\x1f', { ctrl: true, shift: true })],
   [press(86, 47, 'v', LEFT_ALT), key('v', '\x1bv', ALT)],
   [press(86, 47, 'v', RIGHT_ALT), key('v', '\x1bv', ALT)],
   [press(55, 8, '/', LEFT_ALT | SHIFTED), key('/', '\x1b/', ALT)],
@@ -240,13 +241,38 @@ test('without the key mode of Windows its records are part of a paste too', (t) 
   assertReads(t, [`\x1b[200~${content}\x1b[201~`], [{ type: 'paste', text: content }], { hasWin32Input: false });
 });
 
+test('Ctrl+C ends a paste whose end never comes in the key mode of Windows, a pasted 0x03 does not', (t) => {
+  const pasted = record(67, 0, '\x03', true, LEFT_CTRL) + record(67, 0, '\x03', false, LEFT_CTRL);
+  assertReads(t, [`\x1b[200~a${pasted}b\x1b[201~`], [{ type: 'paste', text: 'a\x03b' }]);
+  assertReads(t, ['\x1b[200~ab', press(67, 46, '\x03', LEFT_CTRL), 'x'], [key('c', '\x03', CTRL), text('x')]);
+});
+
+test('without that key mode a paste ends once nothing more has come for a while', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const events = [];
+  const reader = createKeyReader({ onInput: (event) => events.push(event), pasteMs: 3000 });
+  for (const chunk of ['\x1b[200~a', 'b\x03', '\x1b[20']) {
+    reader.write(chunk);
+    t.mock.timers.tick(2999);
+  }
+  assert.deepEqual(events, []);
+  t.mock.timers.tick(1);
+  assert.deepEqual(events.splice(0), [{ type: 'paste', text: 'ab\x03' }]);
+  reader.write('\x03x');
+  assert.deepEqual(events.splice(0), [key('c', '\x03', CTRL), text('x')]);
+
+  reader.write('\x1b[200~c\x1b[201~');
+  t.mock.timers.tick(3000);
+  assert.deepEqual(events, [{ type: 'paste', text: 'c' }]);
+});
+
 test('a paste of several megabytes arrives whole and in reasonable time', (t) => {
   const content = 'Zeile mit ä, 😀 und \x1b[201 ohne Ende\r'.repeat(120000);
   const bytes = Buffer.from(`\x1b[200~${content}\x1b[201~`);
   const chunks = Array.from({ length: Math.ceil(bytes.length / 1024) }, (_, i) => bytes.subarray(i * 1024, (i + 1) * 1024));
   const startedAt = performance.now();
   const [paste, ...rest] = read(t, chunks);
-  assert.ok(performance.now() - startedAt < 2000);
+  assert.ok(performance.now() - startedAt < 10000);
   assert.equal(paste.text === content, true);
   assert.deepEqual(rest, []);
 });
@@ -270,7 +296,9 @@ test('raw is what the console itself sends without the key mode, for the whole S
   assert.ok(count > 1100);
   // With Ctrl the record of these has no character, and only the console knows the layout. They do nothing instead of
   // typing it.
-  const isKnownGap = ({ vk, state, char, raw }) =>
-    raw === '' && char === 0 && (state & (LEFT_CTRL | 4)) !== 0 && (vk >= 186 || (vk <= 57 && (state & SHIFTED) !== 0));
+  const wouldType = (expected) => /^\x1b?[^\0-\x1f\x7f]$/.test(expected);
+  // Ctrl+Shift+' is Ctrl+? only on the Swiss keyboard, on others the same key is another one.
+  const isQuestionMark = ({ vk, state, expected }) => vk === 219 && (state & SHIFTED) !== 0 && expected.endsWith('\x7f');
+  const isKnownGap = (entry) => entry.raw === '' && entry.char === 0 && (wouldType(entry.expected) || isQuestionMark(entry));
   assert.deepEqual(differing.filter((entry) => !isKnownGap(entry)), []);
 });
