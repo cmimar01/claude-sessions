@@ -11,8 +11,8 @@ const { pipeAddress } = require('../../backend/address');
 const { isolatedEnv } = require('../isolated-env');
 const { endOwnProcesses, recordedProcesses, untilGone } = require('../own-processes');
 const { conversationOf } = require('./conversations');
-const { foldersIn } = require('./folders');
-const { otherFolders, samples } = require('./samples');
+const { foldersIn, writeTranscript } = require('./folders');
+const { files, otherFolders, samples } = require('./samples');
 
 const PREFIX = 'claude-sessions-demo-';
 const MINUTE_MS = 60000;
@@ -33,7 +33,8 @@ function writeHistory(homeDir, sessions) {
   fs.writeFileSync(path.join(homeDir, '.claude', 'history.jsonl'), `${prompts.join('\n')}\n`);
 }
 
-function writeSessions({ dataDir, sourceDir, homeDir }) {
+function writeSessions(folders) {
+  const { dataDir, sourceDir, homeDir } = folders;
   const sessions = samples.map(({ name, folder, tags, note, link, archived = false }, index) => {
     const id = crypto.randomUUID();
     const at = new Date(Date.now() - (index + 1) * 47 * MINUTE_MS).toISOString();
@@ -42,7 +43,13 @@ function writeSessions({ dataDir, sourceDir, homeDir }) {
     return { id, claudeSessionId: id, name, cwd, link, tags, note, archived, createdAt: at, lastPromptAt: at };
   });
   otherFolders.forEach((folder) => fs.mkdirSync(path.join(sourceDir, folder), { recursive: true }));
+  files.forEach((name) => {
+    const file = path.join(sourceDir, name);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, 'Erfunden, nur für die Demo.\n');
+  });
   writeHistory(homeDir, sessions);
+  sessions.forEach(({ id }) => writeTranscript(folders, id));
   fs.writeFileSync(path.join(sourceDir, 'infra', 'CLAUDE.md'), 'Vorsicht mit Staging.\n');
   fs.writeFileSync(path.join(dataDir, 'sessions.json'), JSON.stringify({ defaultCwd: sourceDir, sessions }));
 }

@@ -16,6 +16,15 @@ const { spawn } = childProcess;
 childProcess.spawn = (file, args, ...rest) => spawn(file, args?.[0] === realBackend ? [demoBackend] : args, ...rest);
 
 if (isRunning(path.join(root, 'tui', 'index.js'))) {
+  // Nothing of the user's computer is opened from here.
+  const desktopShell = require('../../tui/desktop-shell');
+  desktopShell.createDesktopShell = ({ say }) => {
+    const tell = (what = '') => async (target) => {
+      say(`Demo, nicht geöffnet: ${what}${target}`);
+      return '';
+    };
+    return { openPath: tell(), showItemInFolder: tell('Ordner mit '), openExternal: tell() };
+  };
   const demo = net.connect(pipeAddress(process.env.CLAUDE_SESSIONS_DEMO_DIR));
   demo.on('error', () => {});
   demo.on('close', () => process.emit('SIGTERM'));

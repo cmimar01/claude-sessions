@@ -7,8 +7,8 @@ const path = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
 const { clustersOf, cut, widthOf, wrap } = require('../../tui/cells');
 const { createKeyReader } = require('../../tui/keys');
-const { conversationOf } = require('./conversations');
-const { foldersIn, playFile } = require('./folders');
+const { conversationOf, takesMouse } = require('./conversations');
+const { foldersIn, playFile, storedName, writeTranscript } = require('./folders');
 
 const args = process.argv.slice(2);
 const argument = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
@@ -22,12 +22,13 @@ const POLL_MS = 100;
 const WORD_MS = 25;
 const LEAVE_MS = 2000;
 const LOG_LINES = 5000;
+const HISTORY_LINES = 200;
 const MAX_INPUT_ROWS = 6;
 const LABEL = ' DEMO-CLAUDE ';
 const spinner = ['·', '✢', '✳', '✶', '✻', '✽', '✻', '✶', '✳', '✢'];
 const colors = {
   orange: '38;2;215;119;87', dim: '90', green: '32', red: '31', cyan: '36', bold: '1', code: '38;5;153',
-  added: '48;5;22', removed: '48;5;52', found: '30;43', notice: '30;48;2;215;119;87',
+  added: '48;5;22', removed: '48;5;52', found: '30;43', selected: '7', notice: '30;48;2;215;119;87',
 };
 const answers = ['Ja', 'Ja, für diese Session', 'Nein, etwas anderes tun'];
 
@@ -36,7 +37,9 @@ const help =
   'neue Zeile, Einfügen, Mausrad zum Zurückblättern, Alt+↑ für frühere Eingaben, Strg+F zum Suchen. ' +
   '«log» schreibt ein langes Protokoll, «freigabe» stellt eine Frage, zweimal Strg+C beendet mich.';
 
-const entries = conversationOf(argument('-n') ?? '').map(([kind, text, result]) => ({ kind, text, result }));
+const name = argument('-n') ?? storedName(folders, claudeSessionId);
+const hasMouse = takesMouse(name);
+const entries = conversationOf(name).map(([kind, text, result]) => ({ kind, text, result }));
 let input = '';
 // Counted in characters as a reader sees them.
 let cursor = 0;
@@ -49,6 +52,10 @@ let search = null;
 let leaveUntil = 0;
 let allows = false;
 let frameTimer = null;
+// What the user has marked with the mouse, as { from, to } with the cells of both ends.
+let marked = null;
+let shownLines = [];
+let copiedUntil = 0;
 
 function log(type, fields) {
   const entry = { type, pid: process.pid, at: Date.now(), id: claudeSessionId, ...fields };
@@ -75,6 +82,12 @@ function add(kind, text, result) {
   return entry;
 }
 
+function brokenAt(text, width) {
+  const characters = clustersOf(text).map((cluster) => cluster.text);
+  const count = Math.ceil(characters.length / width);
+  return Array.from({ length: count }, (_, i) => characters.slice(i * width, (i + 1) * width).join(''));
+}
+
 // Lines are lists of [text, colour].
 function entryLines({ kind, text, result }, width) {
   const styled = (first, rest, style, content) =>
@@ -82,6 +95,10 @@ function entryLines({ kind, text, result }, width) {
   if (kind === 'log') return [text];
   if (kind === 'add') return [[['    ', ''], [cut(text, width - 4), colors.added]]];
   if (kind === 'remove') return [[['    ', ''], [cut(text, width - 4), colors.removed]]];
+  if (kind === 'plain') return [[['    ', ''], [cut(text, width - 4), colors.code]]];
+  if (kind === 'path') {
+    return brokenAt(path.join(process.cwd(), text), width - 4).map((part) => [['    ', ''], [part, colors.code]]);
+  }
   if (kind === 'user') {
     const lines = text.split('\n').flatMap((line) => (line.trim() ? wrap(line, width - 2) : ['']));
     return [[], ...lines.map((line, index) => [[index ? '  ' : '> ', colors.dim], [line, colors.bold]])];
@@ -158,6 +175,7 @@ const charactersOf = (text) => text.split('\n').flatMap((line, index) => [
 ]);
 
 function footerText() {
+  if (Date.now() < copiedUntil) return 'Demo-Claude hat die Markierung kopiert';
   if (Date.now() < leaveUntil) return 'Nochmals Strg+C beendet Demo-Claude';
   if (search) return search.query === null ? 'Verlauf · / sucht · Esc zurück' : `Suche: ${search.query}▏ · Esc zurück`;
   if (scrolledBy) return `↑ ${scrolledBy} Zeilen zurück · Tippen führt ans Ende`;
@@ -198,6 +216,38 @@ function conversationLines(width) {
   return isLastOpen && entries.length ? [...wrapped.lines, ...entryLines(entries.at(-1), width)] : wrapped.lines;
 }
 
+// The parts of a row before, within and behind what is marked.
+function markedParts(text, y) {
+  const [first, last] = [marked.from, marked.to].sort((a, b) => a.y - b.y || a.x - b.x);
+  const from = y > first.y ? 0 : y < first.y ? Infinity : first.x;
+  const to = y < last.y ? Infinity : y > last.y ? -1 : last.x;
+  const parts = ['', '', ''];
+  let x = 0;
+  for (const cluster of clustersOf(text)) {
+    parts[x + cluster.width <= from ? 0 : x <= to ? 1 : 2] += cluster.text;
+    x += cluster.width;
+  }
+  return parts;
+}
+
+function copyMarked() {
+  const text = shownLines.map((line, y) => markedParts(line, y)[1].trimEnd()).join('\n').trim();
+  if (!text) return;
+  process.stdout.write(`\x1b]52;c;${Buffer.from(text).toString('base64')}\x07`);
+  copiedUntil = Date.now() + LEAVE_MS;
+  setTimeout(draw, LEAVE_MS);
+}
+
+function handleMouse({ action, button, x, y }) {
+  if (action.startsWith('wheel')) {
+    marked = null;
+    scrolledBy += action === 'wheel-up' ? 3 : -3;
+  } else if (button !== 0) return;
+  else if (action === 'down') marked = { from: { x, y }, to: { x, y }, isMoved: false };
+  else if (action === 'drag' && marked) marked = { ...marked, to: { x, y }, isMoved: true };
+  else if (action === 'up' && marked?.isMoved) copyMarked();
+}
+
 const plainText = (line) => line.map(([text]) => text).join('');
 const isFound = (line) => Boolean(search?.query) && plainText(line).toLowerCase().includes(search.query.toLowerCase());
 
@@ -219,7 +269,13 @@ function render() {
   const end = lines.length - scrolledBy;
   const upper = lines.slice(Math.max(0, end - upperRows), end);
   const all = [...upper, ...lower.lines, ...Array(Math.max(0, upperRows - upper.length)).fill([]), footerLine(width)];
+  shownLines = all.slice(0, rows).map((line) => ` ${plainText(line)}`);
   const drawn = all.slice(0, rows).map((line, y) => {
+    const isMarked = marked?.isMoved && markedParts(shownLines[y], y)[1];
+    if (isMarked) {
+      const [before, part, after] = markedParts(shownLines[y], y);
+      return `\x1b[${y + 1};1H\x1b[K${before}\x1b[${colors.selected}m${part}\x1b[0m${after}`;
+    }
     const runs = isFound(line) && y < upper.length ? [[plainText(line), colors.found]] : line;
     const text = runs.map(([part, color]) => (color ? `\x1b[${color}m${part}\x1b[0m` : part)).join('');
     return `\x1b[${y + 1};1H\x1b[K ${text}`;
@@ -363,7 +419,7 @@ function cutOut(from, to) {
 
 function leave() {
   // The terminal belongs to the UI. It has to be as before for the next claude.
-  process.stdout.write('\x1b[?2004l\x1b[?1006l\x1b[?1000l\x1b[?25h\x1b[?1049l', () => process.exit(0));
+  process.stdout.write('\x1b[?2004l\x1b[?1006l\x1b[?1002l\x1b[?25h\x1b[?1049l', () => process.exit(0));
 }
 
 function interrupt() {
@@ -446,7 +502,7 @@ function handleInput(event) {
   if (event.type === 'text') typeText(event.text);
   else if (event.type === 'paste') typeText(event.text);
   else if (event.type === 'key') handleKey(event);
-  else if (event.type === 'mouse' && event.action.startsWith('wheel')) scrolledBy += event.action === 'wheel-up' ? 3 : -3;
+  else if (event.type === 'mouse') handleMouse(event);
   else return;
   draw();
 }
@@ -480,7 +536,12 @@ process.stdin.setRawMode(true);
 process.stdin.on('data', createKeyReader({ onInput: handleInput }).write);
 process.stdin.on('end', () => process.exit(0));
 process.stdout.on('resize', draw);
-process.stdout.write('\x1b[?1049h\x1b[?1000h\x1b[?1006h\x1b[?2004h');
+writeTranscript(folders, claudeSessionId);
+if (hasMouse) process.stdout.write('\x1b[?1049h\x1b[?1002h\x1b[?1006h\x1b[?2004h');
+else {
+  const history = Array.from({ length: HISTORY_LINES }, (_, i) => ` Früherer Verlauf, Zeile ${i + 1} von ${HISTORY_LINES}\r\n`);
+  process.stdout.write(`${history.join('')}${'\r\n'.repeat(process.stdout.rows)}\x1b[?2004h`);
+}
 setInterval(() => workingSince && draw(), SPINNER_MS);
 draw();
 void followPlay();

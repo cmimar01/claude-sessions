@@ -35,4 +35,13 @@ const otherFolders = [
   'vorlagen/Briefe und Berichte 2026/Entwürfe mit einem sehr langen Namen, der in kein Feld passt',
 ];
 
-module.exports = { otherFolders, samples };
+// Those that the conversations name and that a click with Ctrl can find.
+const files = [
+  'webclient/src/app/haushalt.ts',
+  'doku/docs/kapitel-3.md',
+  'doku/docs/Entwürfe zum dritten Kapitel/Installation unter Linux.md',
+  'infra/main.tf',
+  'infra/module/Warteschlange und Alarm für Staging/variables.tf',
+];
+
+module.exports = { files, otherFolders, samples };

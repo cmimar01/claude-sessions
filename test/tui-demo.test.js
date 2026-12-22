@@ -74,6 +74,20 @@ describe('the demo', { concurrency: true }, () => {
     await demo.sees('Angekommen ist: «Grüsse @#{}^ zwei drei»');
     demo.proc.write('\x1b[<64;60;5M');
     await demo.sees('Zeilen zurück');
+    // Counted from 1, on the only screen that there is.
+    const click = (text, modifiers = 0) => {
+      const rows = demo.screen().split('\n');
+      const y = rows.findIndex((row) => row.includes(text));
+      const place = `${modifiers};${rows[y].indexOf(text) + 1};${y + 1}`;
+      demo.proc.write(`\x1b[<${place}M\x1b[<${place}m`);
+    };
+    click('Doku überarbeiten');
+    await demo.sees('F2 zurück zu Claude');
+    await demo.sees('https://example.com/anleitung');
+    click('https://example.com', 16);
+    await demo.sees('Demo, nicht geöffnet: https://example.com/anleitung?kapitel=3');
+    click('[Image #1]', 16);
+    await until(() => /nicht geöffnet: (?!https)/.test(demo.screen()));
     demo.proc.write('\x1bOQ');
     await demo.sees('F2 zurück zu Claude');
     demo.proc.write('x');
