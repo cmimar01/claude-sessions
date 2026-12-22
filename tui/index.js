@@ -3,6 +3,7 @@ const { connect } = require('../client/connection');
 const { createSessionClient } = require('../client/session-client');
 const { drawCockpit } = require('./cockpit');
 const { createController } = require('./controller');
+const { createDesktopShell } = require('./desktop-shell');
 const { createGrid, diff } = require('./grid');
 const { createTerminal, defaultKeyMode } = require('./terminal');
 
@@ -47,6 +48,8 @@ function start() {
     onChange: requestDraw,
     onBell: () => terminal.write(BELL),
     leave,
+    shell: createDesktopShell(),
+    copy: terminal.copy,
     ...(defaultKeyMode() === 'win32' && { repeatMs: KNOWN_REPEAT_MS }),
   });
 

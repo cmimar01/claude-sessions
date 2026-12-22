@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { clustersOf, cut, cutPath, cutStart, widthOf, wrap } = require('../tui/cells');
+const { clustersOf, cut, cutPath, cutStart, widthOf, wrap, wrapExactly } = require('../tui/cells');
 const { createGrid, diff } = require('../tui/grid');
 const { openTerminal, writeTo } = require('./terminal-state');
 
@@ -36,6 +36,18 @@ test('a text of any length is cut at the right place', () => {
   assert.equal(cutStart('ab👩\u200d💻'.repeat(1000), 6), '…ab👩\u200d💻');
   assert.equal(cutPath(`C:\\${'日本\\'.repeat(1000)}shop`, 11), '…\\日本\\shop');
   assert.deepEqual(wrap('ab cd '.repeat(1000), 5, 2), ['ab cd', 'ab cd']);
+});
+
+test('a text that has to be read exactly keeps every character', () => {
+  const command = '  git commit  -m "zwei  Leerzeichen und ein langes Wort"\n\nC:\\Projekte\\日本語\\sehr-lang';
+  for (const width of [2, 5, 9, 20, 200]) {
+    const lines = wrapExactly(command, width);
+    assert.equal(lines.join(''), command.replaceAll('\n', ''), width);
+    assert.ok(lines.every((line) => widthOf(line) <= width));
+  }
+  assert.deepEqual(wrapExactly('npm test -- haushalt', 12), ['npm test -- ', 'haushalt']);
+  assert.deepEqual(wrapExactly('a\u202eb\x1b[2J\u200bc', 80), ['a<U+202E>b<U+001B>[2J<U+200B>c']);
+  assert.deepEqual(wrapExactly('', 5), ['']);
 });
 
 test('text is wrapped at words, and within one only if it is too long', () => {

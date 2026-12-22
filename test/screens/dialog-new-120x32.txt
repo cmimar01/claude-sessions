@@ -1,0 +1,32 @@
+╭─ Freigaben (1) ──────────────────╮╭─ Terraform Staging ──────────────────────────────────────────────────────────────╮
+│ ■ ABC-821 Haushalt lädt · Bash   ││                                                                                  │
+│   npm test -- haushalt · 2 min   ││                                                                                  │
+╰──────────────────────────────────╯│                                                                                  │
+╭─ Sessions ───────────────────────╮│                                                                                  │
+│ / filtern, #tag                  ││                                                                                  │
+│                                  ││                                                                                  │
+│   ■ ABC-821 Haushalt lädt        ││                                                                                  │
+│     #abc Review bis Freitag      ││         ╭─ Neue Session ───────────────────────────────────────────────╮         │
+│   ● shop#38 Suche                ││         │                                                              │         │
+│     #shop C:\src\shop            ││         │  Name oder Link                                              │         │
+│   ◆ Doku überarbeiten            ││         │  https://tickets.example/ABC-901                             │         │
+│     #doku Kapitel 3 fehlt        ││         │                                                              │         │
+│ ▸ ● Terraform Staging ↻          ││         │  Notiz (optional)                                            │         │
+│     #infra C:\src\infra          ││         │                                                              │         │
+│   ● ABC-905 Migration der Adres… ││         │                                                              │         │
+│     #abc #migration Zuerst die…  ││         │  Arbeitsverzeichnis                                          │         │
+╰──────────────────────────── ↓ 3 ─╯│         │  C:\src\webclient                                            │         │
+╭─ Aktionen ───────────────────────╮│         │  Tab vervollständigt den Pfad                                │         │
+│  Neue Session               [N]  ││         │                                                              │         │
+│  Umbenennen                 [U]  ││         │   Starten    Abbrechen                                       │         │
+│  Notiz und Tags             [O]  ││         ╰──────────────────────────────────────────────────────────────╯         │
+│  Neu starten                [R]  ││                                                                                  │
+│  Forken                     [F]  ││                                                                                  │
+│  Archivieren                [A]  ││                                                                                  │
+│  Mehr zur Session…          [M]  ││                                                                                  │
+│  Tools aktualisieren        [P]  ││                                                                                  │
+│  Einstellungen              [E]  ││                                                                                  │
+│  TUI schliessen             [X]  ││                                                                                  │
+│  Alles beenden              [Q]  ││                                                                                  │
+╰──────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────────╯
+ Tab nächstes Feld   Enter starten   Esc abbrechen

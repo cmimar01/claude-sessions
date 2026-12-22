@@ -1,0 +1,32 @@
+╭─ Freigaben (1) ──────────────────╮╭─ Terraform Staging ──────────────────────────────────────────────────────────────╮
+│ ■ ABC-821 Haushalt lädt · Bash   ││                                                                                  │
+│   npm test -- haushalt · 2 min   ││                                                                                  │
+╰──────────────────────────────────╯│                                                                                  │
+╭─ Sessions ───────────────────────╮│                                                                                  │
+│ / filtern, #tag                  ││                                                                                  │
+│                                  ││                                                                                  │
+│   ■ ABC-821 Haushalt lädt        ││         ╭─ Claude Sessions ────────────────────────────────────────────╮         │
+│     #abc Review bis Freitag      ││         │                                                              │         │
+│   ● shop#38 Suche                ││         │  Claude Code und Plugins aktualisiert                        │         │
+│     #shop C:\src\shop            ││         │                                                              │         │
+│   ◆ Doku überarbeiten            ││         │  Aktualisiert:                                               │         │
+│     #doku Kapitel 3 fehlt        ││         │  Claude Code: 2.1.0 → 2.2.0                                  │         │
+│ ▸ ● Terraform Staging ↻          ││         │  review@beispiel: 1.4 → 1.5                                  │         │
+│     #infra C:\src\infra          ││         │                                                              │         │
+│   ● ABC-905 Migration der Adres… ││         │  3 laufende Sessions haben den alten Stand.                  │         │
+│     #abc #migration Zuerst die…  ││         │  Wartende starten sofort neu, arbeitende und solche mit      │         │
+╰──────────────────────────── ↓ 3 ─╯│         │  offener Freigabe, sobald Claude die Antwort beendet hat.    │         │
+╭─ Aktionen ───────────────────────╮│         │                                                              │         │
+│  Neue Session               [N]  ││         │  Fehlgeschlagen:                                             │         │
+│  Umbenennen                 [U]  ││         │  doku@beispiel: Netzwerk nicht erreichbar                    │         │
+│  Notiz und Tags             [O]  ││         │                                                              │         │
+│  Neu starten                [R]  ││         │   J Alle neu starten  ▸ N Später                             │         │
+│  Forken                     [F]  ││         ╰──────────────────────────────────────────────────────────────╯         │
+│  Archivieren                [A]  ││                                                                                  │
+│  Mehr zur Session…          [M]  ││                                                                                  │
+│  Tools aktualisieren        [P]  ││                                                                                  │
+│  Einstellungen              [E]  ││                                                                                  │
+│  TUI schliessen             [X]  ││                                                                                  │
+│  Alles beenden              [Q]  ││                                                                                  │
+╰──────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────────╯
+ ←→ wählen   Enter bestätigen   Esc abbrechen

@@ -10,13 +10,13 @@
 │                                  ││                                                                                  │
 │                                  ││                                                                                  │
 │                                  ││                                                                                  │
-│                                  ││     ╭─ Claude Sessions ────────────────────────────────────────────────────╮     │
-│                                  ││     │                                                                      │     │
-│                                  ││     │  Das Fenster von Claude Sessions ist offen. Hierher wechseln?        │     │
-│                                  ││     │                                                                      │     │
-│                                  ││     │  J Wechseln   N Abbrechen                                            │     │
-╰──────────────────────────────────╯│     │                                                                      │     │
-╭─ Aktionen ───────────────────────╮│     ╰──────────────────────────────────────────────────────────────────────╯     │
+│                                  ││         ╭─ Claude Sessions ────────────────────────────────────────────╮         │
+│                                  ││         │                                                              │         │
+│                                  ││         │  Das Fenster von Claude Sessions ist offen. Hierher          │         │
+│                                  ││         │  wechseln?                                                   │         │
+│                                  ││         │                                                              │         │
+╰──────────────────────────────────╯│         │   J Wechseln  ▸ N Abbrechen                                  │         │
+╭─ Aktionen ───────────────────────╮│         ╰──────────────────────────────────────────────────────────────╯         │
 │  Neue Session               [N]  ││                                                                                  │
 │  Umbenennen                 [U]  ││                                                                                  │
 │  Notiz und Tags             [O]  ││                                                                                  │
@@ -29,4 +29,4 @@
 │  TUI schliessen             [X]  ││                                                                                  │
 │  Alles beenden              [Q]  ││                                                                                  │
 ╰──────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────────╯
- J Wechseln   N Abbrechen
+ ←→ wählen   Enter bestätigen   Esc abbrechen

@@ -11,5 +11,5 @@
 │     #shop C:\src\shop                                    │
 │                                                          │
 ╰──────────────────────────────────────────────────── ↓ 6 ─╯
- R Neustart  F Forken  A Archiv  X Schliessen  Q Beenden
+ N Neu  O Notiz  R Neustart  M Mehr  X Schliessen  Q Beenden
  ↑↓ wählen   Enter öffnen   / filtern   F2 zurück zu Claude

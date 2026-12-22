@@ -1,0 +1,24 @@
+
+
+
+
+        ╭─ Einstellungen ──────────────────────────────────────────────╮
+        │                                                              │
+        │  Standardpfad                                                │
+        │  C:\src                                                      │
+        │  Tab vervollständigt den Pfad                                │
+        │                                                              │
+        │ ▸ [x] Berechtigungen überspringen                            │
+        │       Startet Sessions mit --dangerously-skip-permissions.   │
+        │       Gilt ab dem nächsten Start einer Session.              │
+        │                                                              │
+        │   v0.6.44 · Nach Updates suchen                              │
+        │                                                              │
+        │   Speichern    Abbrechen                                     │
+        ╰──────────────────────────────────────────────────────────────╯
+
+
+
+
+
+ Tab nächstes Feld   Enter speichern   Esc abbrechen

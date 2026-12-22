@@ -1,0 +1,24 @@
+
+
+
+
+
+
+        ╭─ Claude Sessions ────────────────────────────────────────────╮
+        │                                                              │
+        │  Session "Terraform Staging" endgültig aus der Liste         │
+        │  entfernen?                                                  │
+        │                                                              │
+        │  Das Claude-Transcript bleibt erhalten und ist über          │
+        │  "claude --resume 0f8fad5b-d9cb-469f-a165-70867728950e"      │
+        │  erreichbar.                                                 │
+        │                                                              │
+        │   J Entfernen  ▸ N Abbrechen                                 │
+        ╰──────────────────────────────────────────────────────────────╯
+
+
+
+
+
+
+ ←→ wählen   Enter bestätigen   Esc abbrechen

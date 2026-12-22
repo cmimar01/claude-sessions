@@ -57,6 +57,16 @@ test('a title cannot bring control characters into the terminal', (t) => {
   assert.equal(written.at(-1), '\x1b]0;(1 neu) a[2Jbc\x07');
 });
 
+test('a text gets into the clipboard whatever it contains, and nothing asks for what is in there', (t) => {
+  const { input, output, written } = fakeStreams();
+  const terminal = createTerminal({ input, output, onInput: () => {}, onResize: () => {} });
+  t.after(terminal.close);
+  const text = 'cd "C:\\Größe"; claude\x07\x1b[2J';
+  terminal.copy(text);
+  const [, base64] = written.at(-1).match(/^\x1b\]52;c;([A-Za-z0-9+/=]+)\x07$/);
+  assert.equal(Buffer.from(base64, 'base64').toString(), text);
+});
+
 test('the mouse can be given back to the terminal for a while', async (t) => {
   const { input, output, written } = fakeStreams();
   const terminal = createTerminal({ input, output, onInput: () => {}, onResize: () => {} });

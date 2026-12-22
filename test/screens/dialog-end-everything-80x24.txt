@@ -1,0 +1,24 @@
+
+
+
+
+
+
+        ╭─ Claude Sessions ────────────────────────────────────────────╮
+        │                                                              │
+        │  Alle Sessions und das Backend beenden?                      │
+        │                                                              │
+        │  6 Session(s) laufen, 2 davon arbeiten. Das Beenden bricht   │
+        │  laufende Antworten ab. Alle Sessions lassen sich später     │
+        │  fortsetzen.                                                 │
+        │                                                              │
+        │   J Alles beenden  ▸ N Abbrechen                             │
+        ╰──────────────────────────────────────────────────────────────╯
+
+
+
+
+
+
+
+ ←→ wählen   Enter bestätigen   Esc abbrechen

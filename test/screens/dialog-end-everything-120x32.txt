@@ -1,0 +1,32 @@
+╭─ Freigaben (1) ──────────────────╮╭─ Terraform Staging ──────────────────────────────────────────────────────────────╮
+│ ■ ABC-821 Haushalt lädt · Bash   ││                                                                                  │
+│   npm test -- haushalt · 2 min   ││                                                                                  │
+╰──────────────────────────────────╯│                                                                                  │
+╭─ Sessions ───────────────────────╮│                                                                                  │
+│ / filtern, #tag                  ││                                                                                  │
+│                                  ││                                                                                  │
+│   ■ ABC-821 Haushalt lädt        ││                                                                                  │
+│     #abc Review bis Freitag      ││                                                                                  │
+│   ● shop#38 Suche                ││                                                                                  │
+│     #shop C:\src\shop            ││         ╭─ Claude Sessions ────────────────────────────────────────────╮         │
+│   ◆ Doku überarbeiten            ││         │                                                              │         │
+│     #doku Kapitel 3 fehlt        ││         │  Alle Sessions und das Backend beenden?                      │         │
+│ ▸ ● Terraform Staging ↻          ││         │                                                              │         │
+│     #infra C:\src\infra          ││         │  6 Session(s) laufen, 2 davon arbeiten. Das Beenden bricht   │         │
+│   ● ABC-905 Migration der Adres… ││         │  laufende Antworten ab. Alle Sessions lassen sich später     │         │
+│     #abc #migration Zuerst die…  ││         │  fortsetzen.                                                 │         │
+╰──────────────────────────── ↓ 3 ─╯│         │                                                              │         │
+╭─ Aktionen ───────────────────────╮│         │   J Alles beenden  ▸ N Abbrechen                             │         │
+│  Neue Session               [N]  ││         ╰──────────────────────────────────────────────────────────────╯         │
+│  Umbenennen                 [U]  ││                                                                                  │
+│  Notiz und Tags             [O]  ││                                                                                  │
+│  Neu starten                [R]  ││                                                                                  │
+│  Forken                     [F]  ││                                                                                  │
+│  Archivieren                [A]  ││                                                                                  │
+│  Mehr zur Session…          [M]  ││                                                                                  │
+│  Tools aktualisieren        [P]  ││                                                                                  │
+│  Einstellungen              [E]  ││                                                                                  │
+│  TUI schliessen             [X]  ││                                                                                  │
+│  Alles beenden              [Q]  ││                                                                                  │
+╰──────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────────╯
+ ←→ wählen   Enter bestätigen   Esc abbrechen

@@ -1,0 +1,24 @@
+
+
+
+
+
+
+        ╭─ Terraform Staging ──────────────────────────────────────────╮
+        │                                                              │
+        │ ▸ Resume-Befehl kopieren                                [K]  │
+        │   Ordner öffnen                                         [O]  │
+        │   Session beenden                                       [B]  │
+        │   Arbeitsverzeichnis ändern…                            [V]  │
+        │   Veraltete Sessions neu starten (1)                    [N]  │
+        │   Endgültig entfernen…                                  [E]  │
+        │                                                              │
+        ╰──────────────────────────────────────────────────────────────╯
+
+
+
+
+
+
+
+ ↑↓ wählen   Enter ausführen   Esc schliessen

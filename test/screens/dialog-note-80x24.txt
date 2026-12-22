@@ -1,0 +1,24 @@
+
+
+
+
+
+
+        ╭─ Notiz und Tags ─────────────────────────────────────────────╮
+        │                                                              │
+        │  Notiz                                                       │
+        │  Review bis Freitag                                          │
+        │                                                              │
+        │  Tags                                                        │
+        │  #abc                                                        │
+        │                                                              │
+        │   Speichern    Abbrechen                                     │
+        ╰──────────────────────────────────────────────────────────────╯
+
+
+
+
+
+
+
+ Tab nächstes Feld   Enter speichern   Esc abbrechen

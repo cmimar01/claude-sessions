@@ -1,72 +1,8 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { setImmediate: tick } = require('node:timers/promises');
-const { applyEvent, emptyState } = require('../client/session-list');
-const { createController } = require('../tui/controller');
 const { ARCHIVE_ID } = require('../tui/list');
-
-const session = (id, fields) => ({ id, name: `Name ${id}`, cwd: 'C:\\src', archived: false, ...fields });
-const running = { running: ['a', 'b', 'c'] };
-const sessions = [
-  session('a', { createdAt: '2026-01-05', note: 'Haus' }),
-  session('b', { createdAt: '2026-01-04' }),
-  session('c', { createdAt: '2026-01-03', note: 'Haus' }),
-  session('old', { createdAt: '2026-01-02', archived: true }),
-];
-
-// The controller with a client that notes the calls. `answers` are the results by method, an error is thrown.
-function setup({ state = {}, answers = {}, size = { cols: 120, rows: 32 }, repeatMs } = {}) {
-  const calls = [];
-  const left = [];
-  let bells = 0;
-  let clock = 1000000;
-  const answer = async (method, params) => {
-    calls.push([method, params]);
-    if (answers[method] instanceof Error) throw answers[method];
-    return answers[method] ?? null;
-  };
-  const client = {
-    state: { ...emptyState, store: { defaultCwd: '', sessions }, ...state },
-    isConnected: async () => true,
-    call: answer,
-    attach: (params) => answer('attach', params),
-    shutdown: () => answer('shutdown'),
-    start: () => answer('start'),
-  };
-  const controller = createController({
-    client,
-    size: () => size,
-    onChange: () => {},
-    onBell: () => bells++,
-    leave: (code, text) => left.push([code, text]),
-    now: () => clock,
-    ...(repeatMs && { repeatMs }),
-  });
-  function event(name, params) {
-    const before = client.state;
-    client.state = applyEvent(client.state, name, params);
-    controller.handleEvent(name, params, before);
-  }
-  const key = (name, modifiers) => controller.handleInput({ type: 'key', name, ...modifiers });
-  const type = (text) => controller.handleInput({ type: 'text', text });
-  event('connection-changed', { status: 'connected', wasLost: false });
-  event('state', client.state);
-  calls.length = 0;
-  return {
-    calls,
-    left,
-    client,
-    controller,
-    event,
-    key,
-    type,
-    bells: () => bells,
-    view: () => controller.model().view,
-    model: () => controller.model(),
-    later: (ms) => (clock += ms),
-    ctrlC: () => key('c', { ctrl: true }),
-  };
-}
+const { asked, running, sessions, setup } = require('./controller-setup');
 
 test('the arrows, Home, End and the page keys move the selection', () => {
   const { key, view } = setup();
@@ -147,15 +83,6 @@ test('after archiving the next session is selected', async () => {
   assert.equal(view().selectedId, 'b');
 });
 
-test('letters whose dialog is still missing say so for a moment', () => {
-  const { type, model, calls } = setup();
-  for (const letter of 'nuompe') {
-    type(letter);
-    assert.match(model().message, /kommt noch$/, letter);
-  }
-  assert.deepEqual(calls, []);
-});
-
 test('the filter works while typing, Enter keeps it and Esc clears it', () => {
   const { controller, key, type, view, calls } = setup();
   key('down');
@@ -229,11 +156,11 @@ test('Ctrl+C asks for a second one, X leaves at once and says what goes on', () 
 test('Q asks if sessions run, and ends everything only after J', async () => {
   const { type, key, model, calls, left, later } = setup({ state: running });
   type('q');
-  assert.match(model().question.message, /Alle Sessions und das Backend beenden/);
+  assert.match(asked(model()), /Alle Sessions und das Backend beenden/);
   type('r');
   type('n');
   await tick();
-  assert.equal(model().question, null);
+  assert.equal(model().dialog, null);
   later(1000);
   type('q');
   key('escape');
@@ -314,9 +241,8 @@ test('the question before taking over is answered with J or N', async () => {
   const { controller, type, model, event, later } = setup();
   event('connection-changed', { status: 'connecting', wasLost: false });
   const yes = controller.confirmTakeOver('gui');
-  assert.equal(model().question.isDialog, true);
   later(5000);
-  assert.equal(model().question.isDialog, true);
+  assert.match(asked(model()), /Hierher wechseln/);
   assert.equal(model().notice, null);
   type('J');
   assert.equal(await yes, true);
@@ -446,15 +372,20 @@ test('in a window that is too small only leaving works', () => {
   for (const letter of 'arfq/') type(letter);
   for (const name of ['down', 'enter', 'f2', 'f3', 'end']) key(name);
   controller.handleInput({ type: 'paste', text: 'x' });
-  assert.deepEqual([view(), calls, left, model().question], [before, [], [], null]);
+  assert.deepEqual([view(), calls, left, model().dialog], [before, [], [], null]);
   void controller.confirmTakeOver('gui');
   later(1000);
-  type('j');
-  key('escape');
-  assert.notEqual(model().question, null);
+  for (const letter of 'jx') type(letter);
+  key('enter');
+  controller.handleInput({ type: 'paste', text: 'j' });
+  assert.notEqual(model().dialog, null);
+  assert.deepEqual(left, []);
+  ctrlC();
+  assert.equal(model().dialog, null);
   ctrlC();
   assert.match(model().message, /Nochmals Strg\+C/);
   ctrlC();
+  later(1000);
   type('x');
   assert.equal(left.length, 2);
 });
@@ -492,20 +423,20 @@ test('what was meant for claude does not answer a question that has just appeare
     later(300);
   }
   key('escape');
-  assert.notEqual(model().question, null);
+  key('enter');
+  assert.notEqual(model().dialog, null);
   later(700);
   type('n');
   assert.equal(await answer, false);
 });
 
-test('Ctrl+C says what it does during a question too, other messages do not hide it', async () => {
-  const { type, ctrlC, model, later } = setup({ state: running, answers: { fork: 'c' } });
+test('Ctrl+C closes a question like Esc, and nothing hides its keys', async () => {
+  const { type, ctrlC, model, left, calls } = setup({ state: running, answers: { fork: 'c' } });
   type('fq');
   await tick();
   assert.equal(model().message, null);
+  calls.length = 0;
   ctrlC();
-  assert.match(model().message, /Nochmals Strg\+C/);
-  later(4000);
-  assert.equal(model().message, null);
-  assert.notEqual(model().question, null);
+  await tick();
+  assert.deepEqual([model().dialog, calls, left], [null, [], []]);
 });
