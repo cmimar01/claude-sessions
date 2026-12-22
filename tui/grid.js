@@ -15,15 +15,19 @@ const at = (x, y) => `\x1b[${y + 1};${x + 1}H`;
 
 const rgb = (hex) => [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16)).join(';');
 
-function sgr({ fg, bg, bold }) {
+function sgr({ sequence, fg, bg, bold }) {
+  if (sequence) return sequence;
   return `\x1b[0${bold ? ';1' : ''}${fg ? `;38;2;${rgb(fg)}` : ''}${bg ? `;48;2;${rgb(bg)}` : ''}m`;
 }
 
-const isSameStyle = (a, b) => a === b || (a.fg === b.fg && a.bg === b.bg && Boolean(a.bold) === Boolean(b.bold));
+const isSameStyle = (a, b) =>
+  a === b ||
+  (a.sequence === b.sequence && a.fg === b.fg && a.bg === b.bg && Boolean(a.bold) === Boolean(b.bold));
 const isSameCell = (a, b) => a === b || (a.text === b.text && a.width === b.width && isSameStyle(a.style, b.style));
 
 // The cells of a screen. A cell is { text, width, style }; behind a character of two cells follows one without text and
-// with the width 0. A style is { fg, bg, bold } with colours as `#rrggbb`. `cursor` is { x, y }, or null to hide it.
+// with the width 0. A style is { fg, bg, bold } with colours as `#rrggbb`, or { sequence } for one that a program has
+// chosen. `cursor` is { x, y, shape }, or null to hide it. The shape is the number for DECSCUSR, 0 is that of the user.
 function createGrid(cols, rows) {
   const cells = Array.from({ length: rows }, () => Array(cols).fill(blank));
 
@@ -65,10 +69,22 @@ function createGrid(cols, rows) {
     if (shown) put(x + 2, y, ` ${shown} `, titleStyle);
   }
 
-  return { cols, rows, cells, cursor: null, put, box };
+  // Draws ready rows of cells without measuring them again. What lies outside of the area is left out.
+  function place({ x, y, width, height }, picture) {
+    picture.slice(0, height).forEach((from, index) => {
+      const to = cells[y + index];
+      const count = Math.min(width, from.length);
+      for (let i = 0; i < count; i++) to[x + i] = from[i];
+      // Half of it would be visible.
+      if (count && from[count - 1].width === 2) to[x + count - 1] = { ...blank, style: from[count - 1].style };
+    });
+  }
+
+  return { cols, rows, cells, cursor: null, put, place, box };
 }
 
-const isSameCursor = (a, b) => a?.x === b?.x && a?.y === b?.y;
+const shapeOf = (cursor) => cursor?.shape ?? 0;
+const isSameCursor = (a, b) => a?.x === b?.x && a?.y === b?.y && shapeOf(a) === shapeOf(b);
 
 // What to write to a terminal that shows `before` so that it shows `after`, empty if that is the same. Without a
 // `before`, or if the size has changed, everything is drawn anew.
@@ -102,9 +118,11 @@ function diff(before, after) {
     if (x + cell.width < cols) moveTo(x + cell.width, y);
   }
 
+  // Up to here a character may have been drawn wider than it is here. At the end of a row the terminal may have put it
+  // into the next one.
+  let damagedUntil = 0;
   for (let y = 0; y < rows; y++) {
-    // Up to here a character may have been drawn wider than it is here.
-    let damagedUntil = 0;
+    damagedUntil = Math.max(0, damagedUntil - cols);
     for (let x = 0; x < cols; x++) {
       const cell = after.cells[y][x];
       const oldCell = old.cells[y][x];
@@ -123,7 +141,10 @@ function diff(before, after) {
   const { cursor } = after;
   const clear = isKnown ? '' : '\x1b[0m\x1b[2J';
   const hide = !isKnown || before.cursor ? HIDE_CURSOR : '';
-  const show = cursor ? `${at(cursor.x, cursor.y)}${SHOW_CURSOR}` : '';
+  // As long as it is hidden, it is not known.
+  const isShapeKnown = isKnown && before.cursor && shapeOf(before.cursor) === shapeOf(cursor);
+  const shape = isShapeKnown ? '' : `\x1b[${shapeOf(cursor)} q`;
+  const show = cursor ? `${at(cursor.x, cursor.y)}${shape}${SHOW_CURSOR}` : '';
   return `${UPDATE_START}${hide}${clear}${drawn}${drawn ? '\x1b[0m' : ''}${show}${UPDATE_END}`;
 }
 

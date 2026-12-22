@@ -103,7 +103,11 @@ test('Enter opens a session and starts it if it is not running, F2 goes back', a
   key('down');
   key('q', { ctrl: true });
   assert.equal(view().focus, 'claude');
-  assert.deepEqual(calls, [['view', { id: 'b', focused: true }]]);
+  await tick();
+  assert.deepEqual(calls, [
+    ['view', { id: 'b', focused: true }],
+    ['attach', { id: 'b', cols: 82, rows: 29 }],
+  ]);
 });
 
 test('an archived session is not opened, only restored', async () => {

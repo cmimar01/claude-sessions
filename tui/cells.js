@@ -1,7 +1,7 @@
 const { Unicode11Addon } = require('@xterm/addon-unicode11');
 
 // How many cells a text takes. The widths are those that the screens of the sessions are counted with, see
-// backend/screens.js, and the emoji that are newer than their table.
+// backend/terminal-model.js, and the emoji that are newer than their table.
 let table;
 new Unicode11Addon().activate({ unicode: { register: (provider) => (table = provider) } });
 
@@ -106,4 +106,4 @@ function wrap(text, width, maxLines = Infinity) {
   return lines.slice(0, maxLines);
 }
 
-module.exports = { clustersOf, cut, cutPath, cutStart, widthOf, wrap };
+module.exports = { clustersOf, printable, cut, cutPath, cutStart, widthOf, wrap };

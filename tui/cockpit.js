@@ -262,8 +262,8 @@ function drawActionLine(grid, { x, y, width }, { state, view }) {
     });
 }
 
-// Lines as { text, style, label, mark }, until Claude itself is shown here.
-function detailLines(state, id, now, width, maxLines) {
+// Lines as { text, style, label, mark }, as long as there is no screen of Claude.
+function detailLines({ state, now, isStarting }, id, width, maxLines) {
   const session = findSession(state, id);
   const current = sessionState(state, id);
   const permission = state.permissions.find((entry) => entry.id === id);
@@ -288,18 +288,37 @@ function detailLines(state, id, now, width, maxLines) {
     ...field('Tags', tagText(session)),
     ...field('Notiz', session.note ?? ''),
     { text: '' },
-    ...(wantsStart ? [{ text: 'Enter startet die Session.', style: styles.secondary }] : []),
+    ...(isStarting ? [{ text: 'Die Session startet…', style: styles.secondary }] : []),
+    ...(wantsStart && !isStarting ? [{ text: 'Enter startet die Session.', style: styles.secondary }] : []),
   ];
 }
 
-function drawClaude(grid, area, { state, view, now }) {
+// While the pane changes its size, the picture still has the one from before.
+function drawPicture(grid, area, { picture, question }, isFocused) {
+  const inner = rect(area.x + 1, area.y + 1, area.width - 2, area.height - 2);
+  grid.place(inner, picture.rows);
+  const { cursor, hiddenBelow } = picture;
+  if (hiddenBelow) {
+    const text = ` ↓ ${hiddenBelow} ${hiddenBelow === 1 ? 'Zeile' : 'Zeilen'} `;
+    grid.put(area.x + area.width - 2 - widthOf(text), area.y + area.height - 1, text, styles.hint);
+  }
+  const isInside = cursor && cursor.x < inner.width && cursor.y < inner.height;
+  if (isFocused && isInside && !question) grid.cursor = { ...cursor, x: inner.x + cursor.x, y: inner.y + cursor.y };
+}
+
+function drawClaude(grid, area, model) {
+  const { state, view, picture } = model;
   const session = findSession(state, view.selectedId);
   const isFocused = view.focus === 'claude';
   if (!view.isFullScreen) drawBox(grid, area, session?.name ?? '', { isFocused });
   if (!session) return;
+  if (picture) {
+    drawPicture(grid, area, model, isFocused && isRunning(state, session.id));
+    return;
+  }
   const width = area.width - 4;
   const maxLines = Math.max(0, area.height - BORDER_ROWS);
-  detailLines(state, session.id, now, width, maxLines)
+  detailLines(model, session.id, width, maxLines)
     .slice(0, maxLines)
     .forEach(({ text, style, label, mark }, index) => {
       const x = area.x + 2;
@@ -393,11 +412,13 @@ function drawDialog(grid, area, { message, detail, confirm, cancel }) {
   drawHints(grid, rect(x + 2, y + height - 3, width - 4, 1), [['J', confirm], ['N', cancel]]);
 }
 
-// `model` is { state, view, isLoaded, notice, question, message, now }:
+// `model` is { state, view, isLoaded, notice, question, message, now, picture, isStarting }:
 // - `state` as in session-list.js, `isLoaded` says that it comes from the backend
 // - `view` { focus: 'list' or 'claude', selectedId, filter, isFiltering, scroll, isArchiveOpen, isFullScreen }
 // - `notice` { title, detail, hint } at the top, null if there is none
 // - `message` a line in the footer, also over a question there, null if there is none
+// - `picture` what the screen of the selected session shows, as in claude-picture.js, null if it is not known.
+//   `isStarting` says that it will come soon
 // - `question` as in messages.js, in the footer or with `isDialog` in the middle of the screen
 function drawCockpit(grid, model) {
   const areas = areasOf(model, grid);
