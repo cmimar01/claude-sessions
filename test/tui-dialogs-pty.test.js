@@ -58,7 +58,7 @@ test('a session is created, renamed, tagged and removed through the dialogs', as
   await until(() => !stored('Zwei neu'));
   await sees('entfernt');
   const [{ pid }] = shell.claudeLog('start').filter(({ args }) => args.includes('Zwei'));
-  await until(() => !shell.alivePids().includes(pid));
+  await shell.claudesGone(pid);
   await delay(PAUSE_MS);
   await press('x');
   assert.equal(await shell.untilEnded(), '0');

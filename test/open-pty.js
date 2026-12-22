@@ -1,5 +1,6 @@
 const pty = require('node-pty');
-const { isAlive, until } = require('./claude-setup');
+const { isAlive } = require('../backend/processes');
+const { untilGone } = require('./own-processes');
 const { openTerminal, terminalState, writeTo } = require('./terminal-state');
 
 const isWindows = process.platform === 'win32';
@@ -27,13 +28,17 @@ function openPty({ cleanUp }, args, { env = process.env, isOwnConsole = true } =
     output += data;
     written = writeTo(term, data);
   });
+  const seenAt = Date.now();
+  let hasExited = false;
+  proc.onExit(() => (hasExited = true));
   let hasEnded = false;
   // Its helper would write an error to the output of the test, see backend/terminal.js.
   if (isWindows) proc._agent._getConsoleProcessList = async () => [];
   async function end() {
     if (hasEnded) return;
-    if (isAlive(proc.pid)) process.kill(proc.pid, 'SIGKILL');
-    await until(() => !isAlive(proc.pid));
+    // After its end the number can already belong to another program.
+    if (!hasExited && isAlive(proc.pid)) process.kill(proc.pid, 'SIGKILL');
+    await untilGone([{ pid: proc.pid, seenAt }]);
     if (isWindows) closeWindow();
   }
   cleanUp(end);

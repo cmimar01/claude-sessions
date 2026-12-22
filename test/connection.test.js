@@ -31,7 +31,7 @@ const { lockAddress, pipeAddress, readBackendInfo, writeBackendInfo } = require(
 const { backendProof, readMessages, writeMessage } = require('../backend/protocol');
 const { isAlive } = require('../backend/processes');
 const { linkedPair } = require('./linked-pair');
-const { endOwnProcesses } = require('./own-processes');
+const { endOwnProcesses, untilGone } = require('./own-processes');
 const { version } = require('../package.json');
 
 const backendPath = path.join(__dirname, '..', 'backend', 'index.js');
@@ -389,8 +389,9 @@ test('the backend outlives the process that started it and holds none of its han
   const { pid } = readBackendInfo(dataDir);
   assert.equal(isAlive(pid), true);
   const connection = await connect({ kind: 'tui', dataDir });
+  const seenAt = Date.now();
   await connection.call('shutdown');
-  await until(() => !isAlive(pid));
+  await untilGone([{ pid, seenAt }]);
   assert.equal(started.length, 1, 'only the starter was started from here');
 });
 

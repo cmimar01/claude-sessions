@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { setTimeout: delay } = require('node:timers/promises');
 const { endProcesses, isAlive, readProcesses } = require('../backend/processes');
 
 const TIMEOUT_MS = 30000;
@@ -15,6 +16,22 @@ async function runningOwnProcesses(known) {
   const isOwn = (found) => alive.some(({ pid, seenAt }) => pid === found.pid && found.startedAt <= seenAt + ROUNDING_MS);
   const pids = alive.map(({ pid }) => pid);
   return (await readProcesses(pids, TIMEOUT_MS)).filter((found) => found.startedAt !== null && isOwn(found));
+}
+
+// Asking when a process was started takes long, so only for those that do not go at once. `describe` adds to the failure
+// what may help to understand it.
+async function untilGone(known, { sureAfterMs = 2000, timeoutMs = 10000, describe = () => '' } = {}) {
+  const startedAt = Date.now();
+  while (known.some(({ pid }) => isAlive(pid))) {
+    const waited = Date.now() - startedAt;
+    if (waited >= sureAfterMs) {
+      const own = await runningOwnProcesses(known);
+      if (own.length === 0) return;
+      const lines = own.map(({ pid, commandLine }) => `${pid} ${commandLine}`);
+      assert.ok(waited < timeoutMs, `Still running: ${lines.join('\n')}\n${describe()}`);
+    }
+    await delay(20);
+  }
 }
 
 // Until none is left. The list that `known` returns may still grow.
@@ -38,4 +55,4 @@ function recordedProcesses(dataDir) {
   }
 }
 
-module.exports = { endOwnProcesses, recordedProcesses, runningOwnProcesses };
+module.exports = { endOwnProcesses, recordedProcesses, runningOwnProcesses, untilGone };

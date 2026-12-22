@@ -4,7 +4,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
 const { isAlive } = require('../backend/processes');
-const { endOwnProcesses, recordedProcesses } = require('./own-processes');
+const { endOwnProcesses, recordedProcesses, runningOwnProcesses, untilGone } = require('./own-processes');
 
 const fakeClaudePath = path.join(__dirname, 'fixtures', 'fake-claude.js');
 
@@ -34,16 +34,22 @@ function claudeSetup(t, env = {}) {
     return type ? entries.filter((entry) => entry.type === type) : entries;
   }
 
+  // Only to see that they run: whether one has gone, a number that is given away again cannot tell.
   function alivePids() {
     return [...new Set(claudeLog().map(({ pid }) => pid))].filter(isAlive);
   }
+
+  const loggedClaudes = (pids) =>
+    claudeLog()
+      .filter(({ pid }) => !pids || pids.includes(pid))
+      .map(({ pid, at }) => ({ pid, seenAt: at }));
 
   t.after(async () => {
     try {
       for (const cleanup of cleanups) await cleanup();
     } finally {
       await endOwnProcesses(() => [
-        ...claudeLog().map(({ pid, at }) => ({ pid, seenAt: at })),
+        ...loggedClaudes(),
         ...recordedProcesses(dataDir),
       ]);
       fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
@@ -61,6 +67,9 @@ function claudeSetup(t, env = {}) {
     env: { ...process.env, CLAUDE_CODE_CHILD_SESSION: '1', FAKE_CLAUDE_TITLE: '', FAKE_CLAUDE_LOG: logFile, ...env },
     claudeLog,
     alivePids,
+    runningClaudes: () => runningOwnProcesses(loggedClaudes()),
+    // All, or those with these numbers.
+    claudesGone: (...pids) => untilGone(loggedClaudes(pids.length ? pids : null)),
     cleanUp: (cleanup) => cleanups.push(cleanup),
   };
 }

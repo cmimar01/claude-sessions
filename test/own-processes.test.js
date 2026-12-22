@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const { once } = require('node:events');
 const { isAlive } = require('../backend/processes');
-const { endOwnProcesses } = require('./own-processes');
+const { endOwnProcesses, untilGone } = require('./own-processes');
 
 async function startProcess(t) {
   const child = spawn(process.execPath, ['-e', `console.log('up'); setInterval(() => {}, 1000)`], {
@@ -20,4 +20,16 @@ test('the cleanup of the tests ends its own process, but not one that has got th
   const longAgo = Date.now() - 60000;
   await endOwnProcesses(() => [{ pid: own, seenAt: Date.now() }, { pid: foreign, seenAt: longAgo }]);
   assert.deepEqual([own, foreign].map(isAlive), [false, true]);
+});
+
+test('a process counts as gone although its number belongs to another one by now', async (t) => {
+  const [own, foreign] = await Promise.all([startProcess(t), startProcess(t)]);
+  const reused = { pid: foreign, seenAt: Date.now() - 60000 };
+  await untilGone([reused], { sureAfterMs: 0 });
+  const ours = { pid: own, seenAt: Date.now() };
+  const waiting = untilGone([ours, reused], { sureAfterMs: 0, timeoutMs: 100, describe: () => 'der Bildschirm' });
+  await assert.rejects(waiting, (error) => {
+    assert.match(error.message, new RegExp(`Still running: ${own} .*der Bildschirm`, 's'));
+    return true;
+  });
 });

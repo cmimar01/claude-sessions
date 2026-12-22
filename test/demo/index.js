@@ -8,9 +8,8 @@ const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
 const { pipeAddress } = require('../../backend/address');
-const { isAlive, until } = require('../claude-setup');
 const { isolatedEnv } = require('../isolated-env');
-const { endOwnProcesses, recordedProcesses } = require('../own-processes');
+const { endOwnProcesses, recordedProcesses, untilGone } = require('../own-processes');
 const { conversationOf } = require('./conversations');
 const { foldersIn } = require('./folders');
 const { otherFolders, samples } = require('./samples');
@@ -83,7 +82,7 @@ async function removeOldDemos() {
 // The backends of a demo connect to it and tell their PIDs. They end once the connection has gone.
 async function listen(dir) {
   const connections = new Set();
-  const pids = [];
+  const backends = [];
   let received = '';
   const server = net.createServer((stream) => {
     connections.add(stream);
@@ -92,7 +91,7 @@ async function listen(dir) {
       received += data;
       const lines = received.split('\n');
       received = lines.pop();
-      pids.push(...lines.map(Number).filter(Boolean));
+      backends.push(...lines.map(Number).filter(Boolean).map((pid) => ({ pid, seenAt: Date.now() })));
       if (lines.includes('ready')) server.emit('ready');
     });
   });
@@ -103,7 +102,7 @@ async function listen(dir) {
     async end() {
       connections.forEach((stream) => stream.destroy());
       server.close();
-      await until(() => !pids.some(isAlive));
+      await untilGone(backends);
     },
   };
 }

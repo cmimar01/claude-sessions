@@ -7,6 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { connect } = require('../../client/connection');
 const { isAlive } = require('../claude-setup');
+const { untilGone } = require('../own-processes');
 const { buildFakeClaude, guiSetup, removeFolder, until } = require('./app');
 
 const ended = '[Session beendet, Enter startet neu]';
@@ -234,6 +235,7 @@ describe('the app', { concurrency: 4 }, () => {
     await app.say(prompt);
     await app.seesInList('Zwei:busy', 'Eins:running');
     const pids = [...setup.backendPids(), ...setup.claudePids()];
+    const processes = pids.map((pid) => ({ pid, seenAt: Date.now() }));
     assert.equal(pids.filter(isAlive).length, 3);
     await app.click('#toggle-settings');
     await app.click('#end-everything');
@@ -243,7 +245,7 @@ describe('the app', { concurrency: 4 }, () => {
     assert.equal(pids.filter(isAlive).length, 3);
     await app.answer('Alles beenden');
     await exitsWith(app, 0);
-    await until(() => pids.filter(isAlive).length === 0);
+    await untilGone(processes);
     assert.deepEqual(setup.callsBeforeExit('notification'), []);
   });
 

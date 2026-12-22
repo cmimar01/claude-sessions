@@ -4,9 +4,10 @@ const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const { readBackendInfo } = require('../backend/address');
-const { claudeSetup, isAlive, until } = require('./claude-setup');
+const { claudeSetup, until } = require('./claude-setup');
 const { foldersIn } = require('./demo/folders');
 const { openPty } = require('./open-pty');
+const { runningOwnProcesses, untilGone } = require('./own-processes');
 
 const demoPath = path.join(__dirname, 'demo', 'index.js');
 const guardPath = path.join(__dirname, 'demo', 'guard.js').replaceAll('\\', '/');
@@ -19,15 +20,27 @@ async function openDemo(t) {
   fs.mkdirSync(tempDir);
   const env = { ...process.env, TEMP: tempDir, TMP: tempDir, TMPDIR: tempDir, WT_SESSION: 'test', TERM_PROGRAM: '' };
   const terminal = openPty(setup, [demoPath], { env });
-  const sees = (text) => until(() => terminal.screen().includes(text));
+  const sees = async (text) => {
+    try {
+      await until(() => terminal.screen().includes(text));
+    } catch {
+      assert.fail(`Did not see "${text}" on\n${terminal.screen()}`);
+    }
+  };
   await sees('↑↓ wählen');
   const [name] = fs.readdirSync(tempDir).filter((entry) => entry.startsWith('claude-sessions-demo-'));
   const dir = path.join(tempDir, name);
   const { dataDir, logFile } = foldersIn(dir);
   const logLines = () => fs.readFileSync(logFile, 'utf8').split('\n').slice(0, -1);
   const claudes = () => logLines().map((line) => JSON.parse(line));
-  const pids = () => [...new Set([readBackendInfo(dataDir)?.pid, ...claudes().map(({ pid }) => pid)])].filter(Boolean);
-  return { ...terminal, dir, dataDir, sees, claudes, pids };
+  // The backend and each claude, all of them still running.
+  function processes() {
+    const seen = new Map(claudes().map(({ pid, at }) => [pid, at]));
+    const backendPid = readBackendInfo(dataDir)?.pid;
+    if (backendPid) seen.set(backendPid, Date.now());
+    return [...seen].map(([pid, seenAt]) => ({ pid, seenAt }));
+  }
+  return { ...terminal, dir, dataDir, sees, claudes, processes };
 }
 
 describe('the demo', { concurrency: true }, () => {
@@ -37,11 +50,11 @@ describe('the demo', { concurrency: true }, () => {
     const states = ['■ ABC-821 Haushalt lädt', '● shop#38 Suche', '◆ Doku überarbeiten', '● Terraform Staging ↻'];
     for (const text of states) await demo.sees(text);
     assert.equal(demo.title(), '(1 Freigabe · 1 neu) Claude Sessions');
-    const pids = demo.pids();
-    assert.equal(pids.length, 7);
+    const processes = demo.processes();
+    assert.equal(processes.length, 7);
     demo.proc.write('x');
     await demo.sees('es ist nichts zurückgeblieben');
-    assert.deepEqual(pids.filter(isAlive), []);
+    assert.deepEqual(await runningOwnProcesses(processes), [], demo.screen());
     assert.equal(fs.existsSync(demo.dir), false);
     assert.doesNotMatch(demo.screen(), /laufen weiter/);
   });
@@ -86,9 +99,9 @@ describe('the demo', { concurrency: true }, () => {
     demo.proc.write('\r');
     await until(() => demo.claudes().slice(before).some(({ type }) => type === 'start'));
 
-    const pids = demo.pids();
+    const processes = demo.processes();
     process.kill(demo.proc.pid, 'SIGKILL');
     await until(() => !fs.existsSync(demo.dir));
-    await until(() => !pids.some(isAlive));
+    await untilGone(processes, { describe: demo.screen });
   });
 });

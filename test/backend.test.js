@@ -278,13 +278,13 @@ test('the backend lives without a UI as long as a session runs', async (t) => {
 });
 
 test('shutdown leaves no process of a session and ends the backend', async (t) => {
-  const { backend, openUi, openSession, alivePids, dataDir } = await openBackend(t);
+  const { backend, openUi, openSession, alivePids, runningClaudes, dataDir } = await openBackend(t);
   const ui = await openUi();
   await openSession(ui);
   await openSession(ui);
   await until(() => alivePids().length === 2);
   assert.equal(await ui.call('shutdown'), null);
-  assert.deepEqual(alivePids(), []);
+  assert.deepEqual(await runningClaudes(), []);
   await backend.ended;
   assert.equal(readBackendInfo(dataDir), null);
 });
@@ -459,7 +459,7 @@ test('a backend process refuses to end during an update and ends after it', asyn
   assert.ok(claudeLog('command-end').some(({ command }) => command === 'update'));
   await ui.call('shutdown');
   assert.deepEqual(await exited, [0, null]);
-  assert.deepEqual(setup.alivePids(), []);
+  assert.deepEqual(await setup.runningClaudes(), []);
 });
 
 test('once a shutdown has begun no update starts', async (t) => {

@@ -138,31 +138,32 @@ test('a process that ended by itself leaves no thread behind', { skip: !isWindow
 });
 
 test('stop ends the process and reports the exit once', async (t) => {
-  const { id, sessions, alivePids, eventsOf } = await openRunning(t);
+  const { id, sessions, claudesGone, eventsOf } = await openRunning(t);
   sessions.stop({ id });
   sessions.stop({ id });
   assert.deepEqual(sessions.runningIds(), []);
-  await until(() => alivePids().length === 0 && !sessions.hasProcesses());
+  await claudesGone();
+  await until(() => !sessions.hasProcesses());
   assert.deepEqual(eventsOf('pty-exit'), [{ event: 'pty-exit', id }]);
 });
 
 test('restart starts a new process in the size of the last resize without reporting an exit', async (t) => {
-  const { id, sessions, claudeLog, alivePids, eventsOf } = await openRunning(t);
+  const { id, sessions, claudeLog, claudesGone, eventsOf } = await openRunning(t);
   sessions.resize({ id, cols: 91, rows: 27 });
   await until(() => claudeLog('resize').some(({ cols, rows }) => cols === 91 && rows === 27));
   sessions.restart({ id });
   const [first, second] = await until(() => claudeLog('start').length === 2 && claudeLog('start'));
   assert.deepEqual([second.cols, second.rows], [91, 27]);
-  await until(() => !alivePids().includes(first.pid));
+  await claudesGone(first.pid);
   assert.deepEqual(sessions.runningIds(), [id]);
   assert.deepEqual(eventsOf('pty-exit'), []);
 });
 
 // Only Windows reports the end that much later that something can happen in between.
 test('a resize between the end of the process and its report does no harm', { skip: !isWindows }, async (t) => {
-  const { id, sessions, alivePids, eventsOf } = await openRunning(t);
+  const { id, sessions, claudesGone, eventsOf } = await openRunning(t);
   sessions.write({ id, data: 'exit 0\r' });
-  await until(() => alivePids().length === 0);
+  await claudesGone();
   assert.deepEqual(eventsOf('pty-exit'), []);
   sessions.resize({ id, cols: 91, rows: 27 });
   await until(() => eventsOf('pty-exit').length);
@@ -172,7 +173,7 @@ for (const end of ['stop', 'restart']) {
   test(`${end} while a large input is pending leaves the other session alone`, async (t) => {
     // node-pty writes there when it goes on writing to a terminal that is closed.
     const errors = t.mock.method(console, 'error', () => {});
-    const { id, sessions, store, workDir, claudeLog, output, alivePids } = await openRunning(t);
+    const { id, sessions, store, workDir, claudeLog, output, claudesGone } = await openRunning(t);
     const [{ pid }] = claudeLog('start');
     const other = store.create({ name: 'Zwei', cwd: workDir });
     sessions.attach({ id: other.id, cols: 80, rows: 24 });
@@ -183,20 +184,21 @@ for (const end of ['stop', 'restart']) {
     sessions.write({ id: other.id, data: 'noch da\r' });
     await until(() => claudeLog('input').some(({ line }) => line === 'noch da'));
     assert.ok(sessions.runningIds().includes(other.id));
-    await until(() => !alivePids().includes(pid));
+    await claudesGone(pid);
     await delay(100);
     assert.equal(errors.mock.callCount(), 0);
   });
 }
 
 test('the old process no longer writes into the terminal after a restart', async (t) => {
-  const { id, sessions, claudeLog, events, output, alivePids } = await openRunning(t);
+  const { id, sessions, claudeLog, events, output, claudesGone } = await openRunning(t);
   const [{ pid }] = claudeLog('start');
   sessions.write({ id, data: 'flood\r' });
   await until(() => output(id).includes(`flut-${pid}`));
   events.length = 0;
   sessions.restart({ id });
-  await until(() => output(id).includes('bereit') && !alivePids().includes(pid));
+  await until(() => output(id).includes('bereit'));
+  await claudesGone(pid);
   await delay(100);
   assert.equal(output(id).includes(`flut-${pid}`), false);
 });
@@ -258,13 +260,13 @@ test('a changed folder is used at once by a running session, a missing one is re
 });
 
 test('archive and remove end the process', async (t) => {
-  const { id, sessions, store, alivePids } = await openRunning(t);
+  const { id, sessions, store, claudesGone } = await openRunning(t);
   sessions.archive({ id, archived: true });
   assert.equal(store.find(id).archived, true);
   const { archivedAt } = store.find(id);
   assert.ok(Date.now() - Date.parse(archivedAt) < 60000);
   assert.deepEqual(sessions.runningIds(), []);
-  await until(() => alivePids().length === 0);
+  await claudesGone();
 
   sessions.archive({ id, archived: false });
   assert.equal(store.find(id).archived, false);
@@ -364,22 +366,22 @@ test('a setup folder that is missing is reported', async (t) => {
 });
 
 test('stopAll leaves no process and nothing starts afterwards', async (t) => {
-  const { id, sessions, store, workDir, claudeLog, alivePids } = await openRunning(t);
+  const { id, sessions, store, workDir, claudeLog, alivePids, runningClaudes } = await openRunning(t);
   const other = store.create({ name: 'Zwei', cwd: workDir });
   sessions.attach({ id: other.id, cols: 80, rows: 24 });
   await until(() => claudeLog('start').length === 2);
   assert.equal(alivePids().length, 2);
   await sessions.stopAll();
-  assert.deepEqual(alivePids(), []);
+  assert.deepEqual(await runningClaudes(), []);
   assert.equal(sessions.hasProcesses(), false);
   sessions.attach({ id, cols: 80, rows: 24 });
   assert.equal(sessions.hasProcesses(), false);
 });
 
 test('stopAll also ends a process that ignores the hangup', { skip: isWindows }, async (t) => {
-  const { sessions, alivePids } = await openRunning(t, { FAKE_CLAUDE_IGNORES_HANGUP: '1' });
+  const { sessions, runningClaudes } = await openRunning(t, { FAKE_CLAUDE_IGNORES_HANGUP: '1' });
   await sessions.stopAll();
-  assert.deepEqual(alivePids(), []);
+  assert.deepEqual(await runningClaudes(), []);
   assert.equal(sessions.hasProcesses(), false);
 });
 

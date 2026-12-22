@@ -7,10 +7,9 @@ const { once } = require('node:events');
 const fs = require('node:fs');
 const path = require('node:path');
 const { readBackendInfo } = require('../backend/address');
-const { isAlive } = require('../backend/processes');
 const { connect } = require('../client/connection');
 const { claudeSetup, until } = require('./claude-setup');
-const { endOwnProcesses, recordedProcesses, runningOwnProcesses } = require('./own-processes');
+const { endOwnProcesses, recordedProcesses, runningOwnProcesses, untilGone } = require('./own-processes');
 
 const backendProcess = path.join(__dirname, 'fixtures', 'backend-process.js');
 
@@ -118,7 +117,8 @@ test('a session whose old process may still run says so instead of starting a se
   assert.match(answer.snapshot.replace(/\s+/g, ' '), new RegExp(`Prozess ${old.pid} .*Prüfe zuerst`));
   assert.deepEqual(claudeLog('start'), []);
 
+  const seenAt = Date.now();
   old.kill('SIGKILL');
-  await until(() => !isAlive(old.pid));
+  await untilGone([{ pid: old.pid, seenAt }]);
   assert.equal((await backend.sessions.attach({ id, cols: 80, rows: 24 })).running, true);
 });

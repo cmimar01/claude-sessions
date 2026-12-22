@@ -103,12 +103,12 @@ test('who asks during an update gets the result of the same one', async (t) => {
 
 test('a step that takes too long is ended and reported, the others still run', async (t) => {
   // Long enough for the other commands on a slow machine.
-  const { toolsUpdate, commands, alivePids } = openUpdate(t, { updateWaitsFor: 'never' }, { commandTimeoutMs: 2000 });
+  const { toolsUpdate, commands, claudesGone } = openUpdate(t, { updateWaitsFor: 'never' }, { commandTimeoutMs: 2000 });
   const { changes, failures } = await toolsUpdate.update();
   assert.deepEqual(failures, ['Claude Code: Dauerte zu lange und wurde abgebrochen.']);
   assert.deepEqual(changes, ['a@m: 1 → 2']);
   assert.ok(commands().includes('plugin update b@m'));
-  await until(() => alivePids().length === 0);
+  await claudesGone();
 });
 
 test('the step that is running can be sent again, before and after there is none', async (t) => {
@@ -142,12 +142,12 @@ test('the update no longer counts as running after its commands, even if the che
 test('after the end of the backend no further command starts', async (t) => {
   const gate = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'claude-sessions-test-')), 'gate');
   t.after(() => fs.rmSync(path.dirname(gate), { recursive: true, force: true }));
-  const { toolsUpdate, progress, commands, alivePids } = openUpdate(t, { updateWaitsFor: gate });
+  const { toolsUpdate, progress, commands, claudesGone } = openUpdate(t, { updateWaitsFor: gate });
   const update = toolsUpdate.update();
   await until(() => progress.length === 1);
   toolsUpdate.stop();
   fs.writeFileSync(gate, '');
   assert.match((await update).error, /beendet/);
-  await until(() => alivePids().length === 0);
+  await claudesGone();
   assert.deepEqual(commands().slice(3), ['update']);
 });

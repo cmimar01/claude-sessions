@@ -78,11 +78,11 @@ test('a folder in which Windows can start nothing does not end the backend', asy
 });
 
 test('stopAll also ends the search for a title', async (t) => {
-  const { sessions, workDir, claudeLog, alivePids } = openSessions(t, 'hang');
+  const { sessions, workDir, claudeLog, alivePids, runningClaudes } = openSessions(t, 'hang');
   sessions.create({ name: link, cwd: workDir });
   await until(() => claudeLog('title').length);
   assert.equal(alivePids().length, 1);
   await sessions.stopAll();
-  assert.deepEqual(alivePids(), []);
+  assert.deepEqual(await runningClaudes(), []);
   assert.equal(sessions.hasProcesses(), false);
 });

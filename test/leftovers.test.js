@@ -11,7 +11,7 @@ const { createRunningFile, endLeftovers, findLeftovers } = require('../backend/l
 const processes = require('../backend/processes');
 const { isAlive } = require('../backend/processes');
 const { until } = require('./claude-setup');
-const { endOwnProcesses } = require('./own-processes');
+const { endOwnProcesses, runningOwnProcesses, untilGone } = require('./own-processes');
 
 const claudeId = '0b7c1f5e-3c1d-4c39-9f0a-5a4d5d0e7a11';
 const oldBackend = 900;
@@ -185,7 +185,8 @@ test('a survivor goes with what its launcher has started, other children and for
   leave(entryOf(ours), { ...entryOf(foreign), ...otherSession });
 
   assert.deepEqual(await endLeftovers({ dataDir, log, timeoutMs: 20000 }), []);
-  assert.deepEqual([ours.pid, claudePid, editorPid, foreign.pid].map(isAlive), [false, false, true, true]);
+  assert.deepEqual(await runningOwnProcesses([ours.pid, claudePid].map((pid) => ({ pid, seenAt }))), []);
+  assert.deepEqual([editorPid, foreign.pid].map(isAlive), [true, true]);
   assert.ok(logged.some((text) => text.includes(String(ours.pid))));
 });
 
@@ -251,8 +252,9 @@ test('if the lookup fails nothing is ended and the session has to wait until the
   assert.equal(running.blockingPid('b'), undefined);
   running.add({ pid: 11, id: 'b', claudeId })();
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dataDir, 'running.json'))).processes, [entry], 'the next backend tries again');
+  const seenAt = Date.now();
   child.kill('SIGKILL');
-  await until(() => !isAlive(child.pid));
+  await untilGone([{ pid: child.pid, seenAt }]);
   assert.equal(running.blockingPid('a'), undefined);
   assert.equal(fs.existsSync(path.join(dataDir, 'running.json')), false);
 });
