@@ -53,6 +53,20 @@
     return { title: 'Claude Code und Plugins aktualisiert', lines, outdatedCount };
   }
 
+  // The restart is only offered if a session needs it.
+  const updateResultButtons = (outdatedCount) => ({
+    confirm: outdatedCount ? 'Alle neu starten' : null,
+    cancel: outdatedCount ? 'Später' : 'Schliessen',
+  });
+
+  const settings = {
+    defaultCwd: { label: 'Standardpfad' },
+    bypassPermissions: {
+      label: 'Berechtigungen überspringen',
+      hint: 'Startet Sessions mit --dangerously-skip-permissions. Gilt ab dem nächsten Start einer Session.',
+    },
+  };
+
   const folderMissing = (cwd) => `Ordner nicht gefunden: ${cwd}`;
 
   function removeQuestion({ name, claudeSessionId }) {
@@ -153,8 +167,10 @@
     removeQuestion,
     sessionEnded,
     sessionsGoOnNotice,
+    settings,
     stateLabels,
     updateResult,
+    updateResultButtons,
     updateStarted,
   };
   if (typeof module === 'object') module.exports = messages;

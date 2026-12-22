@@ -34,6 +34,11 @@ test('an update without changes and one that failed say so', () => {
   });
 });
 
+test('a restart is only offered after an update if a session needs it', () => {
+  assert.deepEqual(messages.updateResultButtons(2), { confirm: 'Alle neu starten', cancel: 'Später' });
+  assert.deepEqual(messages.updateResultButtons(0), { confirm: null, cancel: 'Schliessen' });
+});
+
 test('the question before removing names the session and the way back', () => {
   const question = messages.removeQuestion({ name: 'Eins', claudeSessionId: 'abc' });
   assert.equal(question.message, 'Session "Eins" endgültig aus der Liste entfernen?');

@@ -608,6 +608,10 @@ window.addEventListener('blur', reportView);
 
 $('list-filter').addEventListener('input', renderList);
 
+$('default-cwd-label').textContent = messages.settings.defaultCwd.label;
+$('bypass-permissions-row').append(messages.settings.bypassPermissions.label);
+$('bypass-permissions-row').title = messages.settings.bypassPermissions.hint;
+
 // If the backend has not taken it, the setting must not look as if it had.
 async function changeSetting(change) {
   if ((await change) === undefined) showSettings();
@@ -625,8 +629,10 @@ function showUpdateResult({ title, lines, outdatedCount }) {
   $('update-result-title').textContent = title;
   $('update-result-detail').textContent = lines.join('\n');
   $('update-result-buttons').hidden = false;
-  $('restart-outdated').hidden = !outdatedCount;
-  $('close-update-result').textContent = outdatedCount ? 'Später' : 'Schliessen';
+  const { confirm, cancel } = messages.updateResultButtons(outdatedCount);
+  $('restart-outdated').hidden = !confirm;
+  $('restart-outdated').textContent = confirm ?? '';
+  $('close-update-result').textContent = cancel;
   $('update-result').hidden = false;
 }
 
