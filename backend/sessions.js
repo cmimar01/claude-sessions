@@ -89,6 +89,7 @@ function createSessions({
   env,
   projectsDir,
   log,
+  runningFile = { add: () => () => {}, blockingPid: () => undefined },
   onClaudeStart = () => {},
   onRunningChange = () => {},
 }) {
@@ -130,8 +131,10 @@ function createSessions({
     return sizes.get(id) ?? lastSize;
   }
 
-  function spawnTracked(id, file, args, cwd, onExit) {
+  // `claudeId` is the session id in `args`, if this is claude.
+  function spawnTracked(id, file, args, { cwd, claudeId = null }, onExit) {
     const proc = spawnTerminal(file, args, { cwd, ...sizeOf(id), env: sessionEnv(env), log });
+    proc.onExit(runningFile.add({ pid: proc.pid, id, claudeId }));
     const isCurrentProcess = () => ptys.get(id) === proc;
     // After a restart the rest of the old output must not get between the new one.
     proc.onData((data) => {
@@ -163,6 +166,15 @@ function createSessions({
     if (isEnding) return;
     const session = store.get(id);
     displays.open(id, sizeOf(id));
+    const blockingPid = runningFile.blockingPid(id);
+    if (blockingPid) {
+      reportFailure(
+        id,
+        `Der alte Prozess ${blockingPid} dieser Session läuft vielleicht noch. ` +
+          'Zwei zugleich würden die Unterhaltung beschädigen. Beende ihn von Hand, danach startet Enter die Session.',
+      );
+      return;
+    }
     try {
       if (session.setup) runSetup(session);
       else startClaude(session);
@@ -182,7 +194,9 @@ function createSessions({
       bypassPermissions: store.state.bypassPermissions,
       settings: hooks.settingsFor(id),
     });
-    spawnTracked(id, claude.file, [...claude.args, ...args], cwd, () => reportExit(id));
+    // A new fork starts with the id of its source.
+    const claudeId = args[1];
+    spawnTracked(id, claude.file, [...claude.args, ...args], { cwd, claudeId }, () => reportExit(id));
     onClaudeStart({ id, cwd });
   }
 
@@ -195,7 +209,7 @@ function createSessions({
     }
     displays.print(id, setup.commands.map((command) => `\x1b[36m> ${command}\x1b[0m\r\n`).join(''));
     const [shell, args] = setupShell(setup.commands, env);
-    spawnTracked(id, shell, args, setup.cwd, ({ exitCode }) => {
+    spawnTracked(id, shell, args, { cwd: setup.cwd }, ({ exitCode }) => {
       if (exitCode === 0) start(id);
       else reportFailure(id, `Vorbereitung fehlgeschlagen (Exit-Code ${exitCode})`);
     });

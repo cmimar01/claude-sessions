@@ -91,7 +91,7 @@ Löscht man eine Session ausserhalb der App, etwa in Claude Desktop, verschwinde
 
 Das Backend ist ein eigener Prozess ohne Fenster. Die App startet es, wenn noch keines läuft, und verbindet sich mit ihm. Es hält die `claude`-Prozesse, ihren Status und ihre Bildschirme. Läuft keine Session mehr und ist kein Fenster offen, beendet es sich nach kurzer Zeit selbst.
 
-Endet das Backend unerwartet, enden auch die Sessions. Die Seitenleiste meldet es, die App startet ein neues, und Enter im Terminal setzt eine Session fort. Endet auch das neue innert einer Minute, versucht es die App nicht weiter und bietet stattdessen den Knopf «Erneut versuchen» an.
+Endet das Backend unerwartet, enden auch die Sessions. Überlebt ein `claude`-Prozess, beendet ihn das neue Backend, bevor es Sessions startet. Es beendet nur Prozesse, die sicher vom alten Backend stammen. Ist das bei einem nicht klar, startet seine Session nicht, und das Terminal nennt den Prozess. Die Seitenleiste meldet das Ende des Backends, die App startet ein neues, und Enter im Terminal setzt eine Session fort. Endet auch das neue innert einer Minute, versucht es die App nicht weiter und bietet stattdessen den Knopf «Erneut versuchen» an.
 
 Schlägt eine Aktion fehl, steht der Grund in einem Kasten in der Seitenleiste.
 
@@ -101,6 +101,7 @@ Schlägt eine Aktion fehl, steht der Grund in einem Kasten in der Seitenleiste.
 |---|---|---|
 | `%APPDATA%\claude-sessions\sessions.json` (Linux: `~/.config/claude-sessions/`) | Name, Notiz, Arbeitsverzeichnis, Session-ID, Link, Zeitstempel, Archiv-Flag und -Zeitpunkt, zusätzliche `claude`-Argumente und noch nicht ausgeführte Vorbereitungsbefehle pro Session | lesen, schreiben |
 | `%APPDATA%\claude-sessions\backend.json` | Adresse, Prozess-ID und Zugangstoken des laufenden Backends | lesen, schreiben |
+| `%APPDATA%\claude-sessions\running.json` | Prozess-ID, Session-ID und Startzeit der laufenden Prozesse, damit nach einem Absturz keiner übrig bleibt. Besteht nur, solange eine Session läuft | lesen, schreiben |
 | `%APPDATA%\claude-sessions\backend.log`, `gui.log` | Fehler und wichtige Ereignisse von Backend und Fenster, ohne Prompts und Terminal-Inhalte. Ab 1 MB beginnt eine neue Datei, die alte bleibt als `.log.1` | schreiben |
 | `%APPDATA%\claude-sessions\crash.log` | Zeitpunkt, Grund und Exit-Code, wenn ein Prozess der App endet. Ein Absturz des Hauptprozesses hinterlässt hier keine Zeile, nur einen Dump | schreiben |
 | `%APPDATA%\claude-sessions\Crashpad\` | Minidumps bei Abstürzen. Sie enthalten Speicherinhalte der App und bleiben lokal | schreiben |

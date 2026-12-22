@@ -1,0 +1,167 @@
+const fs = require('fs');
+const path = require('path');
+const { setTimeout: delay } = require('timers/promises');
+const { writeFileAtomically } = require('./files');
+const { describeError } = require('./log');
+const osProcesses = require('./processes');
+
+// If the backend crashes, its claude processes mostly end with their terminals, but not all and not at once. A second
+// claude on the same transcript would spoil it. So the backend notes what it has started, and the next one ends what
+// is left of it. Many other claude processes can run on this computer: only what is certainly ours is ended.
+const TIMEOUT_MS = 5000;
+const WAIT_MS = 25;
+const START_TOLERANCE_MS = 2000;
+const RENAME_ATTEMPTS = 5;
+const claudeIdPattern = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+const filePath = (dataDir) => path.join(dataDir, 'running.json');
+
+// An entry is { pid, backendPid, id, claudeId, startedAt }, without a claudeId it is a setup.
+function readEntries(file) {
+  if (!fs.existsSync(file)) return [];
+  const { processes } = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const isUsable = (entry) => Number.isInteger(entry?.pid) && entry.pid > 0 && typeof entry.id === 'string';
+  if (!processes.every(isUsable)) throw new TypeError('Unbrauchbarer Eintrag');
+  return processes;
+}
+
+function isClaudeOf({ claudeId }, { commandLine }) {
+  return claudeIdPattern.test(claudeId) && Boolean(commandLine?.includes(claudeId));
+}
+
+function isSetupOf({ backendPid, startedAt }, found) {
+  return found.parentPid === backendPid && Math.abs(found.startedAt - startedAt) <= START_TOLERANCE_MS;
+}
+
+function withDescendants(root, table, spared) {
+  const isOwnChild = (parent) => (found) =>
+    found.parentPid === parent.pid && found.startedAt >= parent.startedAt && !spared.has(found.pid);
+  const all = [root];
+  for (const parent of all) all.push(...table.filter(isOwnChild(parent)).filter((found) => !all.includes(found)));
+  return all;
+}
+
+// This process and those it was started from. The app can have been opened out of one of its own sessions: then that
+// claude goes, but not what lies between it and this process.
+function ancestorPids(pid, table) {
+  const pids = new Set();
+  for (let next = pid; next && !pids.has(next); next = table.find((found) => found.pid === next)?.parentPid) pids.add(next);
+  return pids;
+}
+
+// From the entries of the last backend and the processes that run: those `toEnd`, and the entries that are `uncertain`.
+function findLeftovers(entries, table, ownPid) {
+  const spared = ancestorPids(ownPid, table);
+  const toEnd = new Set();
+  const uncertain = [];
+  entries.forEach((entry) => {
+    const found = table.find(({ pid }) => pid === entry.pid);
+    if (!found) return;
+    const isOurs = entry.claudeId ? isClaudeOf(entry, found) : isSetupOf(entry, found);
+    if (isOurs) withDescendants(found, table, spared).forEach((leftover) => toEnd.add(leftover));
+    else if (entry.claudeId && found.commandLine === null) uncertain.push(entry);
+  });
+  return { toEnd: [...toEnd], uncertain };
+}
+
+// Null if it cannot be read what runs.
+async function lookUp(entries, { log, readProcesses, timeoutMs }) {
+  try {
+    return findLeftovers(entries, await readProcesses(entries.map(({ pid }) => pid), timeoutMs), process.pid);
+  } catch (error) {
+    log(`Übrig gebliebene Prozesse nicht geprüft, keiner wird beendet: ${describeError(error)}`);
+    return null;
+  }
+}
+
+async function endAll(leftovers, { log, isAlive, endProcesses, timeoutMs }) {
+  const deadline = Date.now() + timeoutMs;
+  const pids = leftovers.map(({ pid }) => pid);
+  log(`Übrig gebliebene Prozesse werden beendet: ${pids.join(', ')}`);
+  try {
+    await endProcesses(leftovers, timeoutMs);
+  } catch (error) {
+    log(`Beenden fehlgeschlagen: ${describeError(error)}`);
+  }
+  while (pids.some(isAlive) && Date.now() < deadline) await delay(WAIT_MS);
+}
+
+// Ends what the last backend for this folder has left behind. Resolves to the entries of those that may still run.
+// Their sessions must not start until they are gone, see `blockingPid`.
+async function endLeftovers({ dataDir, log, processes = osProcesses, timeoutMs = TIMEOUT_MS }) {
+  const { isAlive } = processes;
+  const deadline = Date.now() + timeoutMs;
+  const file = filePath(dataDir);
+  let entries = [];
+  try {
+    entries = readEntries(file);
+  } catch (error) {
+    log(`running.json nicht lesbar, übrig gebliebene Prozesse werden nicht gesucht: ${describeError(error)}`);
+  }
+  const alive = entries.filter(({ pid }) => isAlive(pid));
+  // Usually all have ended with their terminals. Asking Windows takes a second.
+  const found = alive.length ? await lookUp(alive, { ...processes, log, timeoutMs }) : { toEnd: [], uncertain: [] };
+  if (found?.toEnd.length) {
+    await endAll(found.toEnd, { ...processes, log, timeoutMs: Math.max(1, deadline - Date.now()) });
+  }
+  const mayBeOurs = ({ pid, claudeId }) => (found ? found.toEnd.some((leftover) => leftover.pid === pid) : claudeId);
+  const blocked = alive.filter((entry) => isAlive(entry.pid) && (found?.uncertain.includes(entry) || mayBeOurs(entry)));
+  if (blocked.length) log(`Läuft vielleicht noch: ${blocked.map(({ pid }) => pid).join(', ')}`);
+  else removeFile(file, log);
+  return blocked;
+}
+
+function removeFile(file, log) {
+  try {
+    fs.rmSync(file, { force: true });
+  } catch (error) {
+    log(`running.json nicht gelöscht: ${describeError(error)}`);
+  }
+}
+
+// Keeps running.json current: it names every process of a session and exists only while there is one.
+// `blocked` is the result of `endLeftovers`.
+function createRunningFile({ dataDir, log, blocked = [], isAlive = osProcesses.isAlive }) {
+  const file = filePath(dataDir);
+  const entries = new Set(blocked);
+
+  // That the file cannot be written is no reason to do without the session.
+  function save() {
+    try {
+      if (entries.size === 0) {
+        fs.rmSync(file, { force: true });
+        return;
+      }
+      writeFileAtomically(file, JSON.stringify({ pid: process.pid, processes: [...entries] }), {
+        mode: 0o600,
+        renameAttempts: RENAME_ATTEMPTS,
+      });
+    } catch (error) {
+      log(`running.json nicht geschrieben: ${describeError(error)}`);
+    }
+  }
+
+  // To be called right after the start, a crash in between would leave the process unknown. Returns what removes it.
+  function add({ pid, id, claudeId }) {
+    const entry = { pid, backendPid: process.pid, id, claudeId, startedAt: Date.now() };
+    entries.add(entry);
+    save();
+    return () => {
+      entries.delete(entry);
+      save();
+    };
+  }
+
+  // The number of an old process with which the session must not run at the same time.
+  function blockingPid(id) {
+    const old = blocked.filter((entry) => entry.id === id && entries.has(entry));
+    const gone = old.filter(({ pid }) => !isAlive(pid));
+    gone.forEach((entry) => entries.delete(entry));
+    if (gone.length) save();
+    return old.find((entry) => entries.has(entry))?.pid;
+  }
+
+  return { add, blockingPid };
+}
+
+module.exports = { createRunningFile, endLeftovers, findLeftovers };

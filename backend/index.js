@@ -14,6 +14,7 @@ const {
 const { createRepeater } = require('./background');
 const { createHooks, handleHookEvent } = require('./hooks');
 const { createLaunches } = require('./launches');
+const { createRunningFile, endLeftovers } = require('./leftovers');
 const { createLog, describeError } = require('./log');
 const { createMethods } = require('./methods');
 const { createNotify } = require('./notify');
@@ -63,11 +64,13 @@ function onlyShutdown({ shutdown }) {
   return { shutdown: async () => shutdown() };
 }
 
-// Resolves to null if a backend already runs for this folder. Nothing may be thrown in `isInUse`, `onStop` and
-// `onConnectionChange`, it would end the process. `onStop` comes before another backend can take over the folder.
+// Resolves to null if a backend already runs for this folder. `prepare` runs once this one has won it, until it is done
+// nobody can connect. Nothing may be thrown in `isInUse`, `onStop` and `onConnectionChange`, it would end the process.
+// `onStop` comes before another backend can take over the folder.
 async function startBackend({
   dataDir,
   idleMs = 60000,
+  prepare = async () => {},
   createMethods = onlyShutdown,
   isInUse = () => false,
   onStop = () => {},
@@ -76,13 +79,16 @@ async function startBackend({
 }) {
   let server;
   let checkTimer;
-  let lastUsedAt = Date.now();
+  let lastUsedAt;
   let isStopping = false;
 
   fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
-  const pipe = net.createServer((stream) => server.accept(stream));
+  // The pipe is there before the server. Whoever comes too early tries again.
+  const pipe = net.createServer((stream) => (server ? server.accept(stream) : stream.destroy()));
   const ended = new Promise((resolve) => pipe.on('close', resolve));
   if (!(await listenAsOnly(pipe, dataDir))) return null;
+  await prepare();
+  lastUsedAt = Date.now();
 
   function stop() {
     if (isStopping) return;
@@ -155,6 +161,7 @@ function createServices({
   notify,
   standby,
   startupCheckMs,
+  runningFile,
   log,
 }) {
   const store = createStore({ dataDir, homeDir, onChange: (state) => emit('list-changed', { store: state }) });
@@ -189,6 +196,7 @@ function createServices({
     env,
     projectsDir,
     log,
+    runningFile,
     onClaudeStart: (session) => void startupContext.noteStart(session),
     onRunningChange: startupContext.noteRunning,
   });
@@ -227,8 +235,10 @@ async function startSessionBackend({
   standby = createStandby({ log }),
   startupCheckMs,
   cleanupMs = CLEANUP_INTERVAL_MS,
+  endLeftovers: endOldProcesses = endLeftovers,
 }) {
   let services;
+  let runningFile;
   let stopCleanups = () => {};
   const hooks = createHooks({
     onEvent: (id, event) => {
@@ -243,6 +253,9 @@ async function startSessionBackend({
   const backend = await startBackend({
     dataDir,
     idleMs,
+    prepare: async () => {
+      runningFile = createRunningFile({ dataDir, log, blocked: await endOldProcesses({ dataDir, log }) });
+    },
     // Not before this process has won the folder: reading the list can move it aside.
     createMethods: (connection) => {
       services = createServices({
@@ -256,6 +269,7 @@ async function startSessionBackend({
         notify,
         standby,
         startupCheckMs,
+        runningFile,
         log,
       });
       return createMethods(services);
