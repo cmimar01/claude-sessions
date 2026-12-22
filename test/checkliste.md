@@ -69,7 +69,7 @@ Prüft das in `docs/index.md` beschriebene Verhalten von Hand, zuerst gegen die 
 | 41 | Bei von Claude Code übernommener Maus Text markieren und loslassen: Er liegt in der Zwischenablage (OSC 52). | | |
 | 42 | Strg+Klick auf einen `http`/`https`-Link oder eine URL im Text: Er öffnet im Browser, auch bei übernommener Maus; andere Protokolle öffnen nicht. | | |
 | 43 | Strg+Enter und Shift+Enter im Prompt: Es entsteht eine neue Zeile, der Prompt wird nicht abgeschickt. | | |
-| 44 | Strg+F: Die Suche im Transcript-Modus von Claude Code öffnet (Fullscreen-Modus); `n`/`N` springt zwischen Treffern, Esc oder `q` schliesst. | | |
+| 44 | Strg+F: Die Suche im Transcript-Modus von Claude Code öffnet, auch bei einer neu gestarteten Session (Sessions starten immer im Fullscreen-Modus); `n`/`N` springt zwischen Treffern, Esc oder `q` schliesst. | | |
 | 45 | Alt+Pfeil hoch und runter: Frühere Prompts nur dieser Session erscheinen im Eingabefeld. | | |
 | 46 | Während Claude arbeitet Esc bzw. Strg+C drücken: Der Status «arbeitet» wird zurückgesetzt. | | |
 
@@ -104,7 +104,7 @@ Prüft das in `docs/index.md` beschriebene Verhalten von Hand, zuerst gegen die 
 | 61 | Claude in der sichtbaren Session fertig werden lassen: Gedämpfter grüner Punkt («Läuft»). | | |
 | 62 | Eine Session beenden: Kein Symbol («Nicht gestartet»). | | |
 | 63 | Eine Session mit offener Freigabe öffnen, ohne zu antworten: ■ bleibt. Es verschwindet erst, wenn das Werkzeug läuft, ein Prompt abgeschickt, mit Esc abgebrochen oder die Antwort beendet ist. | | |
-| 64 | Eine Session arbeiten lassen und das Gerät nicht bedienen: Es geht nicht in den Standby, der Bildschirm darf ausgehen. Bei nur offener Freigabe oder ohne Arbeit gilt das nicht. | | |
+| 64 | Eine Session arbeiten lassen und das Gerät nicht bedienen: Es geht nicht in den Standby, der Bildschirm darf ausgehen. Bei nur offener Freigabe oder ohne Arbeit gilt das nicht. Nicht auf Geräten mit Modern Standby (S0) prüfen, dort ist der Schutz nicht zugesichert. | | |
 | 65 | Nach dem Start einer Session Claude Code, ein Plugin, `~/.claude/CLAUDE.md`, `~/.claude/rules`, `CLAUDE.md`/`.claude/rules` im Ordner oder darüber oder das `MEMORY.md` des Projekts ändern: Innert rund 10 Sekunden erscheint ein blaues ↻. | | |
 | 66 | Eine dieser Dateien mit gleichem Inhalt neu schreiben: Kein ↻. | | |
 | 67 | Eine Session selbst eine Memory schreiben lassen: Auch sie bekommt das ↻. | | |
@@ -118,7 +118,7 @@ Prüft das in `docs/index.md` beschriebene Verhalten von Hand, zuerst gegen die 
 | 70 | Claude in derselben Session mehrmals hintereinander fragen lassen: Der Block zeigt die jüngste Frage. | | |
 | 71 | Mit der App im Hintergrund eine Freigabe auslösen: Windows meldet sie als Benachrichtigung, ein Klick öffnet die Session. | | |
 | 72 | Freigaben und wartende Sessions erzeugen: Der Fenstertitel zeigt die Zahlen, etwa «(1 Freigabe · 2 neu)». | | |
-| 73 | Mit dem Fenster im Hintergrund eine Session hinzukommen lassen: Der Taskleisten-Knopf blinkt. | | |
+| 73 | Mit dem Fenster im Hintergrund eine Session fertig werden lassen oder eine Freigabe auslösen: Der Taskleisten-Knopf blinkt. | | |
 | 74 | Freigaben und wartende Sessions erzeugen: Ein roter Zähler am App-Icon zeigt die Summe (Linux nur mit Unterstützung der Desktop-Umgebung). Nur GUI; den Zähler am Taskleisten-Icon gibt es in der TUI nicht. | | |
 
 ## Kontextmenü und Archiv
@@ -162,5 +162,5 @@ Prüft das in `docs/index.md` beschriebene Verhalten von Hand, zuerst gegen die 
 |---|---|---|---|
 | 95 | Sessions anlegen, ändern und archivieren: `%APPDATA%\claude-sessions\sessions.json` (Linux: `~/.config/claude-sessions/`) enthält Name, Notiz, Arbeitsverzeichnis, Session-ID, Link, Zeitstempel, Archiv-Flag und -Zeitpunkt, zusätzliche Argumente und offene Vorbereitungsbefehle. | | |
 | 96 | Einen Prozess der App (nicht den Hauptprozess) beenden: `crash.log` im selben Ordner erhält Zeitpunkt, Grund und Exit-Code. | | |
-| 97 | Nach einem Absturz: Der Minidump liegt lokal unter `Crashpad` im selben Ordner und wird nicht versendet. | | |
-| 98 | Nach einem Testlauf `~/.claude` und die Einstellungen von Claude Code prüfen: Die App hat nichts hineingeschrieben und nichts dauerhaft geändert; Transcripts prüft sie nur auf Existenz (ausser beim Anzeigen eines Bildes), `history.jsonl` liest sie nur bei Alt+Pfeil. | | |
+| 97 | Nach einem Absturz: Der Minidump liegt lokal unter `Crashpad` im selben Ordner und wird nicht versendet. Ein Absturz des Hauptprozesses schreibt keine Zeile in `crash.log`. | | |
+| 98 | `~/.claude/settings.json` vor und nach einem Testlauf vergleichen, ohne dabei in Claude Code etwas einzustellen: Die Datei ist unverändert. | | |
