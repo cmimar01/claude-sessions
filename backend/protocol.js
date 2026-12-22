@@ -1,0 +1,61 @@
+const PROTOCOL_VERSION = 1;
+const END_TIMEOUT_MS = 1000;
+const lineFeed = 0x0a;
+
+function isObject(value) {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function parseMessage(line) {
+  try {
+    const message = JSON.parse(line);
+    const isMessage = isObject(message) && (message.params === undefined || isObject(message.params));
+    return isMessage ? message : null;
+  } catch {
+    return null;
+  }
+}
+
+// A line over the limit or one that is no message destroys the stream: the other side does not speak this protocol.
+function readMessages(stream, onMessage, { maxLineBytes = Infinity } = {}) {
+  let limit = maxLineBytes;
+  let parts = [];
+  let length = 0;
+
+  stream.on('data', (chunk) => {
+    let start = 0;
+    while (!stream.destroyed) {
+      const end = chunk.indexOf(lineFeed, start);
+      const part = chunk.subarray(start, end === -1 ? chunk.length : end);
+      length += part.length;
+      if (length > limit) {
+        stream.destroy();
+        return;
+      }
+      parts.push(part);
+      if (end === -1) return;
+
+      const message = parseMessage(Buffer.concat(parts).toString('utf8'));
+      parts = [];
+      length = 0;
+      start = end + 1;
+      if (message) onMessage(message);
+      else stream.destroy();
+    }
+  });
+
+  return { setMaxLineBytes: (bytes) => (limit = bytes) };
+}
+
+function writeMessage(stream, message) {
+  const line = `${JSON.stringify(message)}\n`;
+  if (stream.writable) stream.write(line);
+}
+
+// Delivers what has been written, but does not wait forever for a peer that no longer reads.
+function endStream(stream) {
+  stream.end(() => stream.destroy());
+  setTimeout(() => stream.destroy(), END_TIMEOUT_MS).unref();
+}
+
+module.exports = { PROTOCOL_VERSION, readMessages, writeMessage, endStream };
