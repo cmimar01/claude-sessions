@@ -1,0 +1,166 @@
+# Checkliste Bedienung
+
+Prüft das in `docs/index.md` beschriebene Verhalten von Hand, zuerst gegen die GUI, später gegen die TUI. Pro Lauf in einer Kopie dieser Datei abhaken. Wo sich die TUI bekannt anders verhält, steht es in der Zeile.
+
+## Start und Voraussetzungen
+
+| Nr. | Prüfung | GUI | TUI |
+|---|---|---|---|
+| 1 | Release-Installer (Windows) bzw. AppImage (Linux) installieren und starten: Die App startet; Windows SmartScreen warnt beim ersten Start, weil der Build nicht signiert ist. | | |
+| 2 | App starten, mit `claude` unter `~/.local/bin` und zusätzlich im `PATH`: Sessions nutzen die native Installation. | | |
+| 3 | Ohne `~/.local/bin/claude(.exe)` eine Session starten: Die App verwendet `claude` aus dem `PATH`, mit bestehender Anmeldung und den Berechtigungen von Claude Code. | | |
+| 4 | Mehrere Sessions gleichzeitig öffnen: Jede läuft als eigener `claude`-Prozess im eingebetteten Terminal und behält beim Wechsel ihren Inhalt. | | |
+| 5 | Netzwerkverbindungen der App beobachten (ohne die `claude`-Prozesse): Ausser der Update-Prüfung bei GitHub verbindet sie sich nicht ins Internet. | | |
+
+## Sessions anlegen
+
+| Nr. | Prüfung | GUI | TUI |
+|---|---|---|---|
+| 6 | «Neue Session», Arbeitsverzeichnis wählen, «Starten»: Die Session erscheint in der Liste und Claude startet in diesem Ordner. | | |
+| 7 | Neue Session mit nicht existierendem Ordner starten: Das Formular bleibt offen, es entsteht keine Session. | | |
+| 8 | Neue Session ohne Namen anlegen: Sie heisst zuerst wie ihr Ordner und nach dem ersten Prompt wie dessen erste 40 Zeichen. | | |
+| 9 | Statt eines Namens einen Link mit Issue-Key einfügen: Die Session heisst sofort `ABC-123` und bekommt den Projekt-Key als Tag. | | |
+| 10 | Einen Link zu Pull Request, Issue oder Merge Request einfügen: Die Session heisst `repo#38` und bekommt das Repo als Tag. | | |
+| 11 | Einen anderen `http`/`https`-Link einfügen: Die Session heisst nach Host und letztem Pfadsegment. | | |
+| 12 | Eine Session aus einem Link mit lesbarer Seite anlegen und warten: Sie wird nach dem Seitentitel umbenannt. Bei privaten Seiten nur, wenn Claude Code Zugang hat. | | |
+| 13 | Eine Session aus einem Link vor dem Eintreffen des Titels selbst umbenennen: Der eigene Name bleibt. | | |
+| 14 | Eine Session aus einem Link anlegen, dessen Titel nicht lesbar ist: Der Name aus dem Link bleibt. | | |
+| 15 | In einer Session aus einem Link nach dem Link fragen, dann nochmals nach Resume, `/clear` und Compact: Claude kennt ihn («Diese Session gehört zu …»), ohne die Seite vorab gelesen zu haben. | | |
+
+## Einstellungen
+
+| Nr. | Prüfung | GUI | TUI |
+|---|---|---|---|
+| 16 | Zahnrad unten rechts in der Seitenleiste klicken: Die Einstellungen klappen auf, ein zweiter Klick schliesst sie. | | |
+| 17 | Alle Einstellungen ändern und die App neu starten: Alle Werte sind erhalten. | | |
+| 18 | «Standardpfad» setzen und «Neue Session» öffnen: Der Pfad ist als Arbeitsverzeichnis vorgegeben. | | |
+| 19 | «Augenschonendes Terminal» aktivieren: Alle Sessions zeigen sofort hellgraue Schrift auf dunkelgrauem Grund; von Claude Code selbst gesetzte Farben bleiben. | | |
+| 20 | «Augenschonendes Terminal» aktivieren: Das Terminal hat mehr Zeilenabstand. Nur GUI; den Zeilenabstand gibt es in der TUI nicht. | | |
+| 21 | «Berechtigungen überspringen» aktivieren: Neu gestartete Sessions laufen mit `--dangerously-skip-permissions`, laufende erst nach ihrem nächsten Start. | | |
+
+## Sessions öffnen, filtern, beschriften
+
+| Nr. | Prüfung | GUI | TUI |
+|---|---|---|---|
+| 22 | Eine beendete Session in der Liste anklicken: Der Prozess startet mit `--resume` und zeigt die bisherige Unterhaltung. | | |
+| 23 | Im Terminal einer beendeten Session Enter drücken: Sie startet neu. | | |
+| 24 | Text ins Filterfeld tippen: Aktive und archivierte Sessions zeigen nur Einträge, deren Name, Notiz, Arbeitsverzeichnis oder Tags jedes Wort enthalten; das Archiv klappt auf. | | |
+| 25 | Mit `#ref` filtern: Nur Tags werden nach Wortanfang durchsucht, `#refinement` wird gefunden. | | |
+| 26 | Beim Anlegen im Feld «Notiz» oder per «Notiz bearbeiten…» eine Notiz speichern (Enter): Sie steht unter dem Namen auf eine Zeile gekürzt, ganz im Tooltip, und der Filter findet sie. Claude kennt sie nicht. | | |
+| 27 | Notiz bearbeiten und leer speichern: Die Notiz ist entfernt. | | |
+| 28 | Per «Tags bearbeiten…» `#refinement bdd` eingeben und Enter drücken: Beide Tags stehen unter dem Namen. | | |
+| 29 | Auf einen Tag in der Liste klicken: Die Liste wird danach gefiltert. | | |
+
+## Terminal: Text, Dateien, Links
+
+| Nr. | Prüfung | GUI | TUI |
+|---|---|---|---|
+| 30 | Doppelklick auf einen Dateipfad mit Leerzeichen oder eine `http(s)`-Adresse: Er wird ganz markiert und in die Zwischenablage kopiert; bei mehreren möglichen Enden gewinnt der längste existierende Pfad. | | |
+| 31 | Doppelklick auf einen von Claude Code umbrochenen Pfad: Markiert wird der Teil in der angeklickten Zeile, kopiert der ganze Pfad. | | |
+| 32 | Strg+Klick auf einen Dateipfad, etwa `main.js:42`: Der Explorer zeigt die Datei markiert, Ordner werden direkt geöffnet. | | |
+| 33 | Strg+Klick auf einen relativen Pfad (auch mit Leerzeichen oder umbrochen) und auf einen mit `%APPDATA%`: Er wird ab dem Arbeitsverzeichnis der Session bzw. mit aufgelöster Variable geöffnet. | | |
+| 34 | Strg+Klick auf einen Pfad, den es nicht gibt: Ein Signalton ertönt. | | |
+| 35 | Strg+V oder Rechtsklick ohne Markierung mit Text in der Zwischenablage: Der Text wird in den Prompt eingefügt. | | |
+| 36 | Strg+V mit einem Bild in der Zwischenablage: Claude Code übernimmt das Bild. | | |
+| 37 | Strg+Klick auf `[Image #N]`: Das Bild öffnet im Standard-Bildbetrachter und liegt im Temp-Ordner unter `claude-sessions`; bei mehrfach vergebener Nummer das jüngste. | | |
+| 38 | Strg+Klick auf `[Image #N]` ohne passendes Bild im Transcript: Ein Signalton ertönt. | | |
+| 39 | Ein mehr als einen Tag altes Bild im Temp-Ordner `claude-sessions` ablegen und die App starten: Es ist gelöscht. | | |
+| 40 | Text markieren und rechtsklicken: Er liegt in der Zwischenablage. | | |
+| 41 | Bei von Claude Code übernommener Maus Text markieren und loslassen: Er liegt in der Zwischenablage (OSC 52). | | |
+| 42 | Strg+Klick auf einen `http`/`https`-Link oder eine URL im Text: Er öffnet im Browser, auch bei übernommener Maus; andere Protokolle öffnen nicht. | | |
+| 43 | Strg+Enter und Shift+Enter im Prompt: Es entsteht eine neue Zeile, der Prompt wird nicht abgeschickt. | | |
+| 44 | Strg+F: Die Suche im Transcript-Modus von Claude Code öffnet (Fullscreen-Modus); `n`/`N` springt zwischen Treffern, Esc oder `q` schliesst. | | |
+| 45 | Alt+Pfeil hoch und runter: Frühere Prompts nur dieser Session erscheinen im Eingabefeld. | | |
+| 46 | Während Claude arbeitet Esc bzw. Strg+C drücken: Der Status «arbeitet» wird zurückgesetzt. | | |
+
+## Befehle als Session starten
+
+| Nr. | Prüfung | GUI | TUI |
+|---|---|---|---|
+| 47 | Befehle bis und mit der `claude`-Zeile markieren: Oben rechts erscheint «Als Session starten», auch wenn Claude Code die Maus übernommen hat (dann nach dem Kopieren). | | |
+| 48 | «Als Session starten» mit Prosa zwischen den Befehlen: Vor dem Start werden zur Bestätigung nur Zeilen gezeigt, deren erstes Wort ein ausführbarer Befehl ist. | | |
+| 49 | Mit Vorbereitungsbefehlen und `cd` starten: Die Befehle laufen einmalig im Arbeitsverzeichnis der aktuellen Session (Windows: PowerShell), die neue Session nutzt das Verzeichnis aus `cd`. | | |
+| 50 | Einen fehlschlagenden Vorbereitungsbefehl einbauen: Claude startet nicht. | | |
+| 51 | Mit `claude -n "Name" --plugin-dir <Pfad>` starten: Die Session heisst «Name»; `--plugin-dir` gilt auch bei Neustart, Fork und im Resume-Befehl. | | |
+
+## Claude Code und Plugins aktualisieren
+
+| Nr. | Prüfung | GUI | TUI |
+|---|---|---|---|
+| 52 | Aktualisieren-Knopf oben in der Seitenleiste: Claude Code, Marketplaces und alle Plugins aus konfigurierten Marketplaces werden aktualisiert, `@synced` und `@builtin` nicht. | | |
+| 53 | Nach dem Lauf: Ein Dialog zeigt geänderte Versionen und Fehlgeschlagenes. | | |
+| 54 | Bei laufenden Sessions mit altem Stand (auch nach einem Update ausserhalb der App): Hinter dem Namen steht ↻; «Neu starten» übernimmt den neuen Stand. | | |
+| 55 | «Alle neu starten» im Dialog und «Veraltete Sessions neu starten» im Kontextmenü: Alle markierten Sessions starten neu, die Ansicht wechselt nicht; wartende sofort. | | |
+| 56 | Dasselbe bei einer arbeitenden Session und einer mit offener Freigabe: Sie starten erst, wenn Claude die Antwort beendet hat; nach Esc erst am Ende der nächsten Antwort. Nicht abgeschickter Text geht verloren. | | |
+
+## Statussymbole und Liste
+
+| Nr. | Prüfung | GUI | TUI |
+|---|---|---|---|
+| 57 | Nachrichten an verschiedene Sessions schicken: Die Liste ist nach der letzten eigenen Nachricht sortiert; ein Statuswechsel verschiebt nichts. | | |
+| 58 | Berechtigungsfrage oder MCP-Rückfrage auslösen: Rotes ■, Name fett («Braucht Freigabe»). | | |
+| 59 | Prompt abschicken: Gelber pulsierender Punkt («Claude arbeitet»), auch während ein Tool läuft. | | |
+| 60 | Claude in einer nicht sichtbaren Session fertig werden lassen: Oranges ◆, Name fett («Wartet auf dich»); beim Öffnen der Session erlischt es. | | |
+| 61 | Claude in der sichtbaren Session fertig werden lassen: Gedämpfter grüner Punkt («Läuft»). | | |
+| 62 | Eine Session beenden: Kein Symbol («Nicht gestartet»). | | |
+| 63 | Eine Session mit offener Freigabe öffnen, ohne zu antworten: ■ bleibt. Es verschwindet erst, wenn das Werkzeug läuft, ein Prompt abgeschickt, mit Esc abgebrochen oder die Antwort beendet ist. | | |
+| 64 | Eine Session arbeiten lassen und das Gerät nicht bedienen: Es geht nicht in den Standby, der Bildschirm darf ausgehen. Bei nur offener Freigabe oder ohne Arbeit gilt das nicht. | | |
+| 65 | Nach dem Start einer Session Claude Code, ein Plugin, `~/.claude/CLAUDE.md`, `~/.claude/rules`, `CLAUDE.md`/`.claude/rules` im Ordner oder darüber oder das `MEMORY.md` des Projekts ändern: Innert rund 10 Sekunden erscheint ein blaues ↻. | | |
+| 66 | Eine dieser Dateien mit gleichem Inhalt neu schreiben: Kein ↻. | | |
+| 67 | Eine Session selbst eine Memory schreiben lassen: Auch sie bekommt das ↻. | | |
+
+## Freigaben und Benachrichtigungen
+
+| Nr. | Prüfung | GUI | TUI |
+|---|---|---|---|
+| 68 | Freigaben in mehreren Sessions offen lassen: Der rot umrandete Block «Freigaben» über der Liste zeigt sie, die älteste zuoberst, je mit Session, Werkzeug, Befehl oder Pfad und Wartezeit. | | |
+| 69 | Auf eine Zeile im Block klicken: Das Terminal der Session öffnet, dort lässt sich die Freigabe beantworten. | | |
+| 70 | Claude in derselben Session mehrmals hintereinander fragen lassen: Der Block zeigt die jüngste Frage. | | |
+| 71 | Mit der App im Hintergrund eine Freigabe auslösen: Windows meldet sie als Benachrichtigung, ein Klick öffnet die Session. | | |
+| 72 | Freigaben und wartende Sessions erzeugen: Der Fenstertitel zeigt die Zahlen, etwa «(1 Freigabe · 2 neu)». | | |
+| 73 | Mit dem Fenster im Hintergrund eine Session hinzukommen lassen: Der Taskleisten-Knopf blinkt. | | |
+| 74 | Freigaben und wartende Sessions erzeugen: Ein roter Zähler am App-Icon zeigt die Summe (Linux nur mit Unterstützung der Desktop-Umgebung). Nur GUI; den Zähler am Taskleisten-Icon gibt es in der TUI nicht. | | |
+
+## Kontextmenü und Archiv
+
+| Nr. | Prüfung | GUI | TUI |
+|---|---|---|---|
+| 75 | Rechtsklick auf einen Eintrag: Das Menü bietet Umbenennen, Notiz bearbeiten, Tags bearbeiten, Resume-Befehl kopieren, Ordner öffnen, Link öffnen (nur bei Sessions aus einem Link), Neu starten, Session beenden, Arbeitsverzeichnis ändern, Als neue Session forken, Veraltete Sessions neu starten, Archivieren/Wiederherstellen und Endgültig entfernen. | | |
+| 76 | «Umbenennen»: Der neue Name steht in der Liste und bleibt nach einem Neustart der App. | | |
+| 77 | «Resume-Befehl kopieren»: Der Befehl in der Zwischenablage setzt die Session in einem normalen Terminal fort, samt zusätzlichen Argumenten. | | |
+| 78 | «Ordner öffnen»: Das Arbeitsverzeichnis öffnet im Dateimanager. | | |
+| 79 | «Link öffnen»: Der Link der Session öffnet im Browser. | | |
+| 80 | «Neu starten»: Der Prozess startet neu und setzt die Unterhaltung fort. | | |
+| 81 | «Session beenden»: Der Prozess endet, der Eintrag bleibt. | | |
+| 82 | «Arbeitsverzeichnis ändern»: Die Session nutzt danach den gewählten Ordner. | | |
+| 83 | «Als neue Session forken»: Eine neue Session mit derselben Unterhaltung entsteht, die ursprüngliche bleibt unverändert. | | |
+| 84 | «Archivieren» und «Wiederherstellen»: Die Session wandert ins Archiv und zurück; das Archiv zeigt die zuletzt archivierte zuoberst, früher ohne Zeitpunkt archivierte nach letzter Aktivität. | | |
+| 85 | «Endgültig entfernen»: Nur der Listeneintrag verschwindet; `claude --resume <id>` führt die Unterhaltung weiter. | | |
+
+## Aufräumen gelöschter Sessions
+
+| Nr. | Prüfung | GUI | TUI |
+|---|---|---|---|
+| 86 | Das Transcript einer beendeten Session löschen (aktiv und archiviert) und die App neu starten oder 4 Stunden warten: Der Eintrag verschwindet. | | |
+| 87 | Dasselbe bei einer laufenden Session und bei einer ohne ersten Prompt: Der Eintrag bleibt. | | |
+| 88 | Die App ohne Ordner `~/.claude/projects` starten: Kein Eintrag wird entfernt. | | |
+
+## Updates der App
+
+| Nr. | Prüfung | GUI | TUI |
+|---|---|---|---|
+| 89 | Installierte App starten und eine neuere Version unter Releases bereitstellen: Beim Start und danach alle 4 Stunden wird sie gefunden, im Hintergrund geladen, per Systembenachrichtigung gemeldet und beim nächsten Beenden installiert. | | |
+| 90 | Auf die Versionszeile unten in der Seitenleiste klicken («Nach Updates suchen»): Die Prüfung läuft sofort. | | |
+| 91 | Bei bereitliegendem Update: Die Zeile heisst «Auf <version> aktualisieren und neu starten», ein Klick installiert es. | | |
+| 92 | Dasselbe mit arbeitenden Sessions: Die App fragt vorher nach; bei Ablehnung läuft alles weiter. | | |
+| 93 | Die App aus dem Quellcode starten (`npm ci`, `npm start`): Sie prüft nicht auf Updates. | | |
+| 94 | Eine Vorabversion installieren: Sie wird durch das nächste stabile Release ersetzt, sofern es neuer ist. | | |
+
+## Ablage und Datenschutz
+
+| Nr. | Prüfung | GUI | TUI |
+|---|---|---|---|
+| 95 | Sessions anlegen, ändern und archivieren: `%APPDATA%\claude-sessions\sessions.json` (Linux: `~/.config/claude-sessions/`) enthält Name, Notiz, Arbeitsverzeichnis, Session-ID, Link, Zeitstempel, Archiv-Flag und -Zeitpunkt, zusätzliche Argumente und offene Vorbereitungsbefehle. | | |
+| 96 | Einen Prozess der App (nicht den Hauptprozess) beenden: `crash.log` im selben Ordner erhält Zeitpunkt, Grund und Exit-Code. | | |
+| 97 | Nach einem Absturz: Der Minidump liegt lokal unter `Crashpad` im selben Ordner und wird nicht versendet. | | |
+| 98 | Nach einem Testlauf `~/.claude` und die Einstellungen von Claude Code prüfen: Die App hat nichts hineingeschrieben und nichts dauerhaft geändert; Transcripts prüft sie nur auf Existenz (ausser beim Anzeigen eines Bildes), `history.jsonl` liest sie nur bei Alt+Pfeil. | | |

@@ -19,6 +19,7 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      - run: npm test
       - run: npm version "$(node -p "require('./package.json').version")-pre.$GITHUB_RUN_NUMBER" --no-git-tag-version
         shell: bash
       - run: npm run dist

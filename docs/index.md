@@ -28,7 +28,7 @@ npm ci
 npm start
 ```
 
-Node.js-Version laut `.nvmrc`: 22.
+Node.js-Version laut `.nvmrc`: 24.
 
 ## Bedienung
 
