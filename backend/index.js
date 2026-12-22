@@ -2,11 +2,18 @@ const crypto = require('crypto');
 const fs = require('fs');
 const net = require('net');
 const path = require('path');
-const { defaultDataDir, lockAddress, pipeAddress, removeBackendInfo, writeBackendInfo } = require('./address');
+const {
+  defaultDataDir,
+  lockAddress,
+  pipeAddress,
+  readBackendInfo,
+  removeBackendInfo,
+  writeBackendInfo,
+} = require('./address');
 const { createServer } = require('./server');
 const { version } = require('../package.json');
 
-const IDLE_CHECK_INTERVAL_MS = 1000;
+const CHECK_INTERVAL_MS = 1000;
 
 // Resolves to false if another process already listens there.
 function listen(server, address) {
@@ -43,7 +50,7 @@ function onlyShutdown({ shutdown }) {
 // Resolves to null if a backend already runs for this folder.
 async function startBackend({ dataDir, idleMs = 60000, createMethods = onlyShutdown, isInUse = () => false }) {
   let server;
-  let idleTimer;
+  let checkTimer;
   let lastUsedAt = Date.now();
   let isStopping = false;
 
@@ -55,15 +62,30 @@ async function startBackend({ dataDir, idleMs = 60000, createMethods = onlyShutd
   function stop() {
     if (isStopping) return;
     isStopping = true;
-    clearInterval(idleTimer);
+    clearInterval(checkTimer);
     removeBackendInfo(dataDir);
     pipe.close();
     server.close();
   }
 
-  function endWhenIdle() {
-    if (server.connectedKind() || isInUse()) lastUsedAt = Date.now();
-    else if (Date.now() - lastUsedAt >= idleMs) stop();
+  function check() {
+    if (isInUse() || server.connectedKind()) lastUsedAt = Date.now();
+    if (Date.now() - lastUsedAt >= idleMs) stop();
+    else if (!readBackendInfo(dataDir)) restoreInfo();
+  }
+
+  // Without backend.json no UI finds the token. That it cannot be written now is no reason to end running sessions.
+  function restoreInfo() {
+    try {
+      writeInfo(1);
+    } catch {
+      // The next check tries again. Retrying here would block the event loop.
+    }
+  }
+
+  function writeInfo(renameAttempts) {
+    const info = { address: pipeAddress(dataDir), token, pid: process.pid, version };
+    writeBackendInfo(dataDir, info, renameAttempts);
   }
 
   const token = crypto.randomBytes(32).toString('hex');
@@ -73,8 +95,8 @@ async function startBackend({ dataDir, idleMs = 60000, createMethods = onlyShutd
     shutdown: () => void setImmediate(stop),
   });
   server = createServer({ token, version, methods, onConnectionChange: () => (lastUsedAt = Date.now()) });
-  writeBackendInfo(dataDir, { address: pipeAddress(dataDir), token, pid: process.pid, version });
-  idleTimer = setInterval(endWhenIdle, Math.min(IDLE_CHECK_INTERVAL_MS, idleMs / 4));
+  writeInfo();
+  checkTimer = setInterval(check, Math.min(CHECK_INTERVAL_MS, idleMs / 4));
   return { stop, ended };
 }
 

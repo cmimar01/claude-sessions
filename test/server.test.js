@@ -3,10 +3,12 @@ const assert = require('node:assert/strict');
 const { once } = require('node:events');
 const { setTimeout: delay } = require('node:timers/promises');
 const { createServer } = require('../backend/server');
-const { PROTOCOL_VERSION, readMessages, writeMessage } = require('../backend/protocol');
+const { PROTOCOL_VERSION, backendProof, readMessages, uiProof, writeMessage } = require('../backend/protocol');
 const { linkedPair } = require('./linked-pair');
 
 const token = 'secret-token';
+const nonce = 'ab'.repeat(32);
+const proof = backendProof(token, nonce);
 
 function serve({ methods = {}, ...options } = {}) {
   const kinds = [];
@@ -39,17 +41,21 @@ function openPeer(server) {
 }
 
 function hello(params) {
-  return { id: 0, method: 'hello', params: { token, protocol: PROTOCOL_VERSION, kind: 'gui', takeOver: false, ...params } };
+  return {
+    id: 0,
+    method: 'hello',
+    params: { nonce, proof: uiProof(token, nonce), protocol: PROTOCOL_VERSION, kind: 'gui', takeOver: false, ...params },
+  };
 }
 
 async function openConnected(server, params) {
   const peer = openPeer(server);
   peer.send(hello(params));
-  assert.deepEqual(await peer.next(), { id: 0, result: { version: '1.2.3', occupiedBy: null } });
+  assert.deepEqual(await peer.next(), { id: 0, result: { version: '1.2.3', occupiedBy: null, proof } });
   return peer;
 }
 
-test('hello with the right token connects the UI and answers with the version', async () => {
+test('hello with the right proof connects the UI and answers with version and own proof', async () => {
   const { server, kinds } = serve();
   assert.equal(server.connectedKind(), null);
   await openConnected(server, { kind: 'tui' });
@@ -57,26 +63,28 @@ test('hello with the right token connects the UI and answers with the version', 
   assert.deepEqual(kinds, ['tui']);
 });
 
-for (const wrong of ['secret-tokeX', 'secret', '', undefined, 42, { length: 12 }]) {
-  test(`the wrong token ${JSON.stringify(wrong)} gets no answer`, async () => {
+const wrongHellos = {
+  'the proof of another token': { proof: uiProof('other', nonce) },
+  'the proof for another nonce': { proof: uiProof(token, 'cd'.repeat(32)) },
+  'the proof of the backend': { proof },
+  'the token itself as proof': { proof: token },
+  'no proof': { proof: undefined },
+  'no nonce': { nonce: undefined, proof: uiProof(token, undefined) },
+  'a short nonce': { nonce: 'ab', proof: uiProof(token, 'ab') },
+  'a wrong proof and a wrong protocol': { proof: 'wrong', protocol: 99 },
+};
+for (const [name, params] of Object.entries(wrongHellos)) {
+  test(`hello with ${name} gets no answer`, async () => {
     const { server, kinds } = serve();
     const peer = openPeer(server);
-    peer.send(hello({ token: wrong }));
+    peer.send(hello(params));
     await peer.closed;
     assert.deepEqual(peer.received, []);
     assert.deepEqual(kinds, []);
   });
 }
 
-test('a wrong token together with a wrong protocol does not reveal the version', async () => {
-  const { server } = serve();
-  const peer = openPeer(server);
-  peer.send(hello({ token: 'wrong', protocol: 99 }));
-  await peer.closed;
-  assert.deepEqual(peer.received, []);
-});
-
-test('a wrong protocol is answered with the backend version, then closed', async () => {
+test('a wrong protocol is answered with version and proof of the backend, then closed', async () => {
   const { server } = serve();
   const peer = openPeer(server);
   peer.send(hello({ protocol: 99 }));
@@ -84,6 +92,7 @@ test('a wrong protocol is answered with the backend version, then closed', async
   assert.equal(id, 0);
   assert.equal(error.code, 'protocol');
   assert.equal(error.version, '1.2.3');
+  assert.equal(error.proof, proof);
   assert.match(error.message, /1\.2\.3/);
   await peer.closed;
   assert.equal(server.connectedKind(), null);
@@ -152,7 +161,7 @@ test('a second UI sees who is connected and can only say hello again', async () 
   await openConnected(server, { kind: 'gui' });
   const second = openPeer(server);
   second.send(hello({ kind: 'tui' }));
-  assert.deepEqual(await second.next(), { id: 0, result: { version: '1.2.3', occupiedBy: 'gui' } });
+  assert.deepEqual(await second.next(), { id: 0, result: { version: '1.2.3', occupiedBy: 'gui', proof } });
   second.send({ id: 1, method: 'count', params: {} });
   assert.equal((await second.next()).error.code, 'not-connected');
   assert.equal(calls, 0);
@@ -179,7 +188,7 @@ test('take over sends taken-over to the first UI, closes it and connects the sec
   second.send(hello({ kind: 'tui' }));
   await second.next();
   second.send({ ...hello({ kind: 'tui', takeOver: true }), id: 1 });
-  assert.deepEqual(await second.next(), { id: 1, result: { version: '1.2.3', occupiedBy: null } });
+  assert.deepEqual(await second.next(), { id: 1, result: { version: '1.2.3', occupiedBy: null, proof } });
   assert.deepEqual(await first.next(), { event: 'taken-over', params: {} });
   first.send({ id: 5, method: 'count', params: {} });
   await first.closed;
@@ -250,6 +259,25 @@ for (const name of ['nope', 'constructor', '__proto__', 'hello', undefined]) {
 test('an event without a connected UI is dropped', () => {
   const { server } = serve();
   assert.doesNotThrow(() => server.emit('busy-changed', {}));
+});
+
+test('a connected UI that does not read is cut off once too much output waits for it', async () => {
+  const { server, kinds } = serve({ maxWaitingBytes: 100 * 1024 });
+  const [local, remote] = linkedPair();
+  const closed = once(remote, 'close');
+  server.accept(remote);
+  writeMessage(local, hello());
+  await delay(0);
+  assert.deepEqual(kinds, ['gui']);
+
+  const data = 'x'.repeat(10 * 1024);
+  for (let i = 0; i < 5; i++) server.emit('pty-data', { data });
+  assert.equal(remote.destroyed, false);
+  for (let i = 0; i < 20; i++) server.emit('pty-data', { data });
+  assert.equal(remote.destroyed, true);
+  await closed;
+  assert.ok(remote.writableLength < 120 * 1024);
+  await openConnected(server, { kind: 'tui' });
 });
 
 test('close ends every stream and runs no further calls', async () => {

@@ -1,6 +1,27 @@
+const crypto = require('crypto');
+
 const PROTOCOL_VERSION = 1;
 const END_TIMEOUT_MS = 1000;
 const lineFeed = 0x0a;
+
+function hmac(token, text) {
+  return crypto.createHmac('sha256', token).update(text).digest('hex');
+}
+
+function uiProof(token, nonce) {
+  return hmac(token, `ui:${nonce}`);
+}
+
+function backendProof(token, nonce) {
+  return hmac(token, `backend:${nonce}`);
+}
+
+// Takes the same time wherever the two differ. The length is no secret.
+function isProof(candidate, expected) {
+  if (typeof candidate !== 'string') return false;
+  const [given, wanted] = [Buffer.from(candidate), Buffer.from(expected)];
+  return given.length === wanted.length && crypto.timingSafeEqual(given, wanted);
+}
 
 function isObject(value) {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -47,8 +68,12 @@ function readMessages(stream, onMessage, { maxLineBytes = Infinity } = {}) {
   return { setMaxLineBytes: (bytes) => (limit = bytes) };
 }
 
+function encodeMessage(message) {
+  return `${JSON.stringify(message)}\n`;
+}
+
 function writeMessage(stream, message) {
-  const line = `${JSON.stringify(message)}\n`;
+  const line = encodeMessage(message);
   if (stream.writable) stream.write(line);
 }
 
@@ -58,4 +83,4 @@ function endStream(stream) {
   setTimeout(() => stream.destroy(), END_TIMEOUT_MS).unref();
 }
 
-module.exports = { PROTOCOL_VERSION, readMessages, writeMessage, endStream };
+module.exports = { PROTOCOL_VERSION, uiProof, backendProof, isProof, readMessages, encodeMessage, writeMessage, endStream };

@@ -1,7 +1,8 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 const { PassThrough } = require('node:stream');
-const { PROTOCOL_VERSION, readMessages, writeMessage } = require('../backend/protocol');
+const { PROTOCOL_VERSION, backendProof, isProof, readMessages, uiProof, writeMessage } = require('../backend/protocol');
 
 function readAll(options) {
   const stream = new PassThrough();
@@ -16,6 +17,20 @@ function settled() {
 
 test('the protocol version is 1', () => {
   assert.equal(PROTOCOL_VERSION, 1);
+});
+
+test('both sides prove the token with an HMAC over their role and the nonce', () => {
+  const hmac = (text) => crypto.createHmac('sha256', 'secret').update(text).digest('hex');
+  assert.equal(uiProof('secret', 'n1'), hmac('ui:n1'));
+  assert.equal(backendProof('secret', 'n1'), hmac('backend:n1'));
+});
+
+test('only the identical proof is accepted', () => {
+  const proof = uiProof('secret', 'n1');
+  assert.equal(isProof(proof, proof), true);
+  for (const wrong of [uiProof('secret', 'n2'), backendProof('secret', 'n1'), '', 'ü'.repeat(64), undefined, 42, { length: 64 }]) {
+    assert.equal(isProof(wrong, proof), false);
+  }
 });
 
 test('a written message is read back unchanged, including line breaks in its texts', async () => {

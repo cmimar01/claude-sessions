@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const { spawn } = require('child_process');
 const { EventEmitter, once } = require('events');
 const net = require('net');
@@ -5,31 +6,70 @@ const os = require('os');
 const path = require('path');
 const { setTimeout: delay } = require('timers/promises');
 const { defaultDataDir, readBackendInfo } = require('../backend/address');
-const { PROTOCOL_VERSION, readMessages, writeMessage, endStream } = require('../backend/protocol');
+const {
+  PROTOCOL_VERSION,
+  backendProof,
+  encodeMessage,
+  endStream,
+  isProof,
+  readMessages,
+  uiProof,
+} = require('../backend/protocol');
 
 const RETRY_INTERVAL_MS = 50;
+const FIRST_START_INTERVAL_MS = 200;
+const MAX_HELD_EVENTS = 1000;
 const backendPath = path.join(__dirname, '..', 'backend', 'index.js');
 
 function errorWith(message, details) {
   return Object.assign(new Error(message), details);
 }
 
+// Whoever connects can only call `on` after the first events may have arrived. Those are held back for the first
+// handler of their name; beyond the limit the oldest are dropped.
+function createEvents() {
+  const emitter = new EventEmitter();
+  const held = new Map();
+
+  function emit(event, params) {
+    if (emitter.listenerCount(event) > 0) {
+      emitter.emit(event, params);
+      return;
+    }
+    const waiting = held.get(event) ?? [];
+    waiting.push(params);
+    if (waiting.length > MAX_HELD_EVENTS) waiting.shift();
+    held.set(event, waiting);
+  }
+
+  function on(event, handler) {
+    emitter.on(event, handler);
+    const waiting = held.get(event) ?? [];
+    held.delete(event);
+    waiting.forEach((params) => handler(params));
+  }
+
+  return { emit, on };
+}
+
 async function connectStream(stream, { kind, token, takeOver = false }) {
-  const events = new EventEmitter();
+  const events = createEvents();
   const pending = new Map();
   let nextId = 1;
   let isLeaving = false;
-  let backend;
+  let backend = null;
 
-  function call(method, params = {}) {
+  // `check` sees the answer before anything that follows it in the same chunk is handled, and may throw.
+  function call(method, params = {}, check = () => {}) {
     return new Promise((resolve, reject) => {
       if (!stream.writable) {
         reject(closedError());
         return;
       }
       const id = nextId++;
-      pending.set(id, { resolve, reject });
-      writeMessage(stream, { id, method, params });
+      const line = encodeMessage({ id, method, params });
+      pending.set(id, { resolve, reject, check });
+      stream.write(line);
     });
   }
 
@@ -39,18 +79,34 @@ async function connectStream(stream, { kind, token, takeOver = false }) {
 
   function handleMessage({ id, result, error, event, params }) {
     if (event) {
+      if (!backend) return;
       if (event === 'taken-over') isLeaving = true;
       events.emit(event, params);
       return;
     }
     const answered = pending.get(id);
+    if (!answered) return;
     pending.delete(id);
-    if (error) answered?.reject(errorWith(error.message, error));
-    else answered?.resolve(result);
+    try {
+      answered.check(result, error);
+    } catch (err) {
+      answered.reject(err);
+      return;
+    }
+    if (error) answered.reject(errorWith(error.message, error));
+    else answered.resolve(result);
   }
 
   async function sayHello(withTakeOver) {
-    backend = await call('hello', { token, protocol: PROTOCOL_VERSION, kind, takeOver: withTakeOver });
+    const nonce = crypto.randomBytes(32).toString('hex');
+    const hello = { nonce, proof: uiProof(token, nonce), protocol: PROTOCOL_VERSION, kind, takeOver: withTakeOver };
+    await call('hello', hello, (result, error) => {
+      if (!isProof((error ?? result)?.proof, backendProof(token, nonce))) {
+        stream.destroy();
+        throw errorWith('Die Gegenseite ist nicht das eigene Backend.', { code: 'proof' });
+      }
+      if (!error) backend = result;
+    });
   }
 
   function close() {
@@ -83,9 +139,9 @@ async function connectStream(stream, { kind, token, takeOver = false }) {
       return backend.occupiedBy;
     },
     takeOver: () => sayHello(true),
-    call,
+    call: (method, params) => call(method, params),
     // `close` means that the backend has gone, not that this UI was taken over or has closed the connection itself.
-    on: (event, handler) => void events.on(event, handler),
+    on: events.on,
     close,
   };
 }
@@ -142,12 +198,19 @@ async function connect({
 }) {
   const deadline = Date.now() + startTimeoutMs;
   let start = null;
+  let startInterval = FIRST_START_INTERVAL_MS;
+  let nextStartAt = 0;
   while (Date.now() < deadline) {
     const connection = await tryConnect(dataDir, deadline - Date.now(), { kind, takeOver });
     if (connection) return connection;
     if (start?.error) throw start.error;
-    // Code 0 without a backend to connect to: ours met one that was just ending, so another is needed.
-    if (!start || start.exitCode === 0) start = startBackendProcess(nodePath, dataDir);
+    // Code 0 without a backend to connect to: ours met one that was just ending, so another is needed. If that one
+    // stays, more starts do not help, hence the growing interval.
+    if ((!start || start.exitCode === 0) && Date.now() >= nextStartAt) {
+      start = startBackendProcess(nodePath, dataDir);
+      nextStartAt = Date.now() + startInterval;
+      startInterval *= 2;
+    }
     await delay(RETRY_INTERVAL_MS);
   }
   throw unreachableError(dataDir, start);

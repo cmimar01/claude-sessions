@@ -11,6 +11,7 @@ const { setTimeout: delay } = require('node:timers/promises');
 // Recorded before the client loads spawn, so that every test can end what its connect calls have started.
 const { spawn } = childProcess;
 let started = [];
+let cleanups = [];
 childProcess.spawn = (...args) => {
   const child = spawn(...args);
   started.push(child);
@@ -20,8 +21,8 @@ childProcess.spawn = (...args) => {
 const { connect, connectStream } = require('../client/connection');
 const { startBackend } = require('../backend/index');
 const { createServer } = require('../backend/server');
-const { pipeAddress, readBackendInfo, writeBackendInfo } = require('../backend/address');
-const { readMessages, writeMessage } = require('../backend/protocol');
+const { lockAddress, pipeAddress, readBackendInfo, writeBackendInfo } = require('../backend/address');
+const { backendProof, readMessages, writeMessage } = require('../backend/protocol');
 const { linkedPair } = require('./linked-pair');
 const { version } = require('../package.json');
 
@@ -55,12 +56,24 @@ async function until(condition) {
   }
 }
 
+// The backend may have been started by a process of the test, then only its backend.json tells the PID.
+async function endBackendOf(dataDir) {
+  const pid = readBackendInfo(dataDir)?.pid;
+  if (!pid || pid === process.pid || started.some((child) => child.pid === pid) || !isAlive(pid)) return;
+  process.kill(pid, 'SIGKILL');
+  await until(() => !isAlive(pid));
+}
+
+// The only hook of a test: hooks run in the order of their registration, but the folder has to go last.
 function testDataDir(t) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-sessions-test-'));
   started = [];
+  cleanups = [];
   t.after(async () => {
+    for (const cleanup of cleanups) await cleanup();
     started.filter((child) => !hasExited(child)).forEach((child) => child.kill('SIGKILL'));
     await Promise.all(started.map(exited));
+    await endBackendOf(dataDir);
     fs.rmSync(dataDir, { recursive: true, force: true, maxRetries: 10 });
   });
   return dataDir;
@@ -96,9 +109,12 @@ function serve(methods = {}) {
   return { server, open };
 }
 
-async function startTestBackend(t, options) {
+async function startTestBackend(options) {
   const backend = await startBackend(options);
-  t.after(() => backend.stop());
+  cleanups.push(async () => {
+    backend.stop();
+    await backend.ended;
+  });
   return backend;
 }
 
@@ -167,6 +183,139 @@ test('takeOver on connecting takes over at once', async () => {
   assert.equal(server.connectedKind(), 'tui');
 });
 
+// A backend played by the test: answers every hello with what `answer` returns, all in one chunk.
+function openTo(answer) {
+  const [local, remote] = linkedPair();
+  readMessages(remote, ({ id, params }) => {
+    const messages = answer({ id, params });
+    remote.write(messages.map((message) => `${JSON.stringify(message)}\n`).join(''));
+  });
+  return { local, remote, opening: connectStream(local, { kind: 'gui', token }) };
+}
+
+function accepted({ id, params }) {
+  return { id, result: { version: '1.2.3', occupiedBy: null, proof: backendProof(token, params.nonce) } };
+}
+
+test('events that come in one chunk with the hello answer wait for their handlers', async () => {
+  const { opening, remote } = openTo((hello) => [
+    accepted(hello),
+    { event: 'busy-changed', params: { ids: ['a'] } },
+    { event: 'busy-changed', params: { ids: ['b'] } },
+    { event: 'taken-over', params: {} },
+  ]);
+  const connection = await opening;
+  const events = [];
+  connection.on('busy-changed', ({ ids }) => events.push(ids[0]));
+  assert.deepEqual(events, ['a', 'b']);
+  connection.on('taken-over', () => events.push('taken-over'));
+  assert.deepEqual(events, ['a', 'b', 'taken-over']);
+  connection.on('close', () => events.push('close'));
+  remote.destroy();
+  await assert.rejects(connection.call('list'), { code: 'closed' });
+  assert.deepEqual(events, ['a', 'b', 'taken-over']);
+});
+
+test('a stream that closes right after the hello answer still reports close', async () => {
+  const { local, opening, remote } = openTo((hello) => [accepted(hello)]);
+  const connection = await opening;
+  remote.destroy();
+  if (!local.closed) await once(local, 'close');
+  let closeEvents = 0;
+  connection.on('close', () => closeEvents++);
+  assert.equal(closeEvents, 1);
+});
+
+test('events nobody handles are held back up to a limit, the newest are kept', async () => {
+  const { opening } = openTo((hello) => [
+    accepted(hello),
+    ...Array.from({ length: 1500 }, (_, number) => ({ event: 'counted', params: { number } })),
+  ]);
+  const connection = await opening;
+  const numbers = [];
+  connection.on('counted', ({ number }) => numbers.push(number));
+  assert.equal(numbers.length, 1000);
+  assert.equal(numbers[0], 500);
+  assert.equal(numbers.at(-1), 1499);
+});
+
+const impostorAnswers = {
+  'without a proof': ({ id }) => ({ id, result: { version: '1.2.3', occupiedBy: null } }),
+  'with the proof of another token': ({ id, params }) => ({
+    id,
+    result: { version: '1.2.3', occupiedBy: null, proof: backendProof('other', params.nonce) },
+  }),
+  'with the proof of the UI': ({ id, params }) => ({
+    id,
+    result: { version: '1.2.3', occupiedBy: null, proof: params.proof },
+  }),
+  'with null': ({ id }) => ({ id, result: null }),
+  'with a protocol error without a proof': ({ id }) => ({
+    id,
+    error: { message: 'anders', code: 'protocol', version: '9.9.9' },
+  }),
+};
+for (const [name, answer] of Object.entries(impostorAnswers)) {
+  test(`an impostor that answers ${name} is rejected`, async () => {
+    const { local, opening } = openTo((hello) => [answer(hello), { event: 'busy-changed', params: {} }]);
+    await assert.rejects(opening, { code: 'proof' });
+    assert.equal(local.destroyed, true);
+  });
+}
+
+test('an impostor cannot slip in an event before its answer', async () => {
+  const { opening } = openTo((hello) => [{ event: 'busy-changed', params: {} }, accepted(hello)]);
+  const connection = await opening;
+  connection.on('busy-changed', () => assert.fail('event of an unproven backend'));
+});
+
+test('an impostor answering the take over is rejected too', async () => {
+  let hellos = 0;
+  const { local, opening } = openTo((hello) => {
+    const answer = accepted(hello);
+    answer.result.occupiedBy = 'gui';
+    if (++hellos === 2) answer.result.proof = 'wrong';
+    return [answer];
+  });
+  const connection = await opening;
+  await assert.rejects(connection.takeOver(), { code: 'proof' });
+  assert.equal(local.destroyed, true);
+});
+
+test('the token never goes over the wire and every hello has a new nonce', async () => {
+  const server = createServer({ token, version: '1.2.3', methods: {} });
+  const sent = [];
+  const open = (kind) => {
+    const [local, remote] = linkedPair();
+    for (const stream of [local, remote]) {
+      const { write } = stream;
+      stream.write = (chunk, ...rest) => {
+        sent.push(String(chunk));
+        return write.call(stream, chunk, ...rest);
+      };
+    }
+    server.accept(remote);
+    return connectStream(local, { kind, token });
+  };
+  await open('gui');
+  const second = await open('tui');
+  await second.takeOver();
+  const nonces = sent.map((line) => JSON.parse(line).params?.nonce).filter(Boolean);
+  assert.equal(nonces.length, 3);
+  assert.equal(new Set(nonces).size, 3);
+  nonces.forEach((nonce) => assert.match(nonce, /^[0-9a-f]{64}$/));
+  assert.ok(!sent.join('').includes(token));
+});
+
+test('a call that cannot be serialised rejects and leaves the connection usable', async () => {
+  const { open } = serve({ echo: async (params) => params });
+  const connection = await open();
+  const cyclic = {};
+  cyclic.self = cyclic;
+  await assert.rejects(connection.call('echo', cyclic), TypeError);
+  assert.deepEqual(await connection.call('echo', { a: 1 }), { a: 1 });
+});
+
 test('a wrong token rejects', async () => {
   const { open } = serve();
   await assert.rejects(open({ token: 'wrong' }), { code: 'closed' });
@@ -188,10 +337,6 @@ test('connect starts a backend, shutdown is answered and ends it', async (t) => 
 
 test('the backend outlives the process that started it and holds none of its handles', async (t) => {
   const dataDir = testDataDir(t);
-  t.after(() => {
-    const info = readBackendInfo(dataDir);
-    if (info && isAlive(info.pid)) process.kill(info.pid);
-  });
   const script = `require(${JSON.stringify(path.join(__dirname, '..', 'client', 'connection.js'))})
     .connect({ kind: 'gui', dataDir: ${JSON.stringify(dataDir)} })
     .then((connection) => connection.close());`;
@@ -264,7 +409,7 @@ test('connect waits out a backend that is just ending and starts the next one', 
 
 test('a second backend for the same folder does not start and leaves the first alone', async (t) => {
   const dataDir = testDataDir(t);
-  await startTestBackend(t, { dataDir });
+  await startTestBackend({ dataDir });
   const before = readBackendInfo(dataDir);
   let created = 0;
   assert.equal(await startBackend({ dataDir, createMethods: () => ({ created: ++created }) }), null);
@@ -277,13 +422,13 @@ test('a second backend for the same folder does not start and leaves the first a
 
 test('the socket is open to the user only', { skip: process.platform === 'win32' }, async (t) => {
   const dataDir = testDataDir(t);
-  await startTestBackend(t, { dataDir });
+  await startTestBackend({ dataDir });
   assert.equal(fs.statSync(pipeAddress(dataDir)).mode & 0o777, 0o600);
 });
 
 test('methods can send events and shut the backend down', async (t) => {
   const dataDir = testDataDir(t);
-  const backend = await startTestBackend(t, {
+  const backend = await startTestBackend({
     dataDir,
     createMethods: ({ emit, shutdown }) => ({
       announce: async (params) => emit('announced', params),
@@ -301,32 +446,69 @@ test('methods can send events and shut the backend down', async (t) => {
 
 test('the backend ends when idle and removes its backend.json', async (t) => {
   const dataDir = testDataDir(t);
-  const backend = await startTestBackend(t, { dataDir, idleMs: 50 });
+  const backend = await startTestBackend({ dataDir, idleMs: 50 });
   assert.equal(readBackendInfo(dataDir).pid, process.pid);
   await backend.ended;
   assert.deepEqual(fs.readdirSync(dataDir), []);
 });
 
+test('the backend writes a missing backend.json again', async (t) => {
+  const dataDir = testDataDir(t);
+  await startTestBackend({ dataDir, idleMs: 40, isInUse: () => true });
+  const before = readBackendInfo(dataDir);
+  fs.rmSync(path.join(dataDir, 'backend.json'));
+  await until(() => readBackendInfo(dataDir));
+  assert.deepEqual(readBackendInfo(dataDir), before);
+  const connection = await connect({ kind: 'gui', dataDir });
+  connection.close();
+  assert.equal(started.length, 0);
+});
+
+test('a backend that cannot write backend.json again lives on', async (t) => {
+  const dataDir = testDataDir(t);
+  let checks = 0;
+  await startTestBackend({ dataDir, idleMs: 40, isInUse: () => ++checks > 0 });
+  const connection = await connect({ kind: 'gui', dataDir });
+  fs.rmSync(path.join(dataDir, 'backend.json'));
+  fs.mkdirSync(path.join(dataDir, 'backend.json'));
+  const before = checks;
+  await until(() => checks > before + 1);
+  await assert.rejects(connection.call('nope'), { code: 'unknown-method' });
+  fs.rmdirSync(path.join(dataDir, 'backend.json'));
+  await until(() => readBackendInfo(dataDir));
+  connection.close();
+});
+
+// The checks run every idleMs / 4, so that many of them last several times idleMs on any machine.
+const checksPerIdleTime = 4;
+
 test('the backend does not end while it is in use', async (t) => {
   const dataDir = testDataDir(t);
   let inUse = true;
-  let ended = false;
-  const backend = await startTestBackend(t, { dataDir, idleMs: 50, isInUse: () => inUse });
-  backend.ended.then(() => (ended = true));
-  await delay(250);
-  assert.equal(ended, false);
+  let checks = 0;
+  const isInUse = () => {
+    checks++;
+    return inUse;
+  };
+  const backend = await startTestBackend({ dataDir, idleMs: 40, isInUse });
+  await until(() => checks > 4 * checksPerIdleTime);
   inUse = false;
   await backend.ended;
 });
 
 test('the backend does not end while a UI is connected', async (t) => {
   const dataDir = testDataDir(t);
-  let ended = false;
-  const backend = await startTestBackend(t, { dataDir, idleMs: 200 });
-  backend.ended.then(() => (ended = true));
+  let isConnecting = true;
+  let checks = 0;
+  const isInUse = () => {
+    checks++;
+    return isConnecting;
+  };
+  const backend = await startTestBackend({ dataDir, idleMs: 40, isInUse });
   const connection = await connect({ kind: 'gui', dataDir });
-  await delay(500);
-  assert.equal(ended, false);
+  isConnecting = false;
+  checks = 0;
+  await until(() => checks > 4 * checksPerIdleTime);
   connection.close();
   await backend.ended;
 });
@@ -343,7 +525,7 @@ test('a crash appends one line to crash.log and exits with code 1', async (t) =>
 test('connect gives up after the timeout and names the log of a backend that crashes', async (t) => {
   const dataDir = testDataDir(t);
   fs.mkdirSync(path.join(dataDir, 'backend.json'));
-  await assert.rejects(connect({ kind: 'gui', dataDir, startTimeoutMs: 1500 }), /crash\.log/);
+  await assert.rejects(connect({ kind: 'gui', dataDir, startTimeoutMs: 4000 }), /crash\.log/);
   assert.equal(started.length, 1, 'a crashing backend is not started again and again');
 });
 
@@ -352,7 +534,7 @@ test('connect reports an executable that cannot be started', async (t) => {
   await assert.rejects(connect({ kind: 'gui', dataDir, nodePath: path.join(dataDir, 'missing') }), { code: 'ENOENT' });
 });
 
-async function serveByHand(t, dataDir, onMessage) {
+async function serveByHand(dataDir, onMessage) {
   const streams = [];
   const pipe = net.createServer((stream) => {
     streams.push(stream);
@@ -361,23 +543,36 @@ async function serveByHand(t, dataDir, onMessage) {
   });
   pipe.listen(pipeAddress(dataDir));
   await once(pipe, 'listening');
-  t.after(() => {
+  cleanups.push(() => {
     streams.forEach((stream) => stream.destroy());
     pipe.close();
   });
   writeBackendInfo(dataDir, { address: pipeAddress(dataDir), token, pid: process.pid, version: '9.9.9' });
 }
 
+test('connect starts only a few processes while someone holds the place without a backend.json', async (t) => {
+  const dataDir = testDataDir(t);
+  const holder = net.createServer();
+  holder.listen(process.platform === 'win32' ? pipeAddress(dataDir) : lockAddress(dataDir));
+  await once(holder, 'listening');
+  cleanups.push(() => holder.close());
+  await assert.rejects(connect({ kind: 'gui', dataDir, startTimeoutMs: 2500 }), { code: 'unreachable' });
+  assert.ok(started.length > 1 && started.length <= 5, `${started.length} starts`);
+});
+
 test('connect does not wait forever for a backend that never answers', async (t) => {
   const dataDir = testDataDir(t);
-  await serveByHand(t, dataDir, () => {});
+  await serveByHand(dataDir, () => {});
   await assert.rejects(connect({ kind: 'gui', dataDir, startTimeoutMs: 100 }), { code: 'unreachable' });
 });
 
 test('connect reports a backend with another protocol at once and starts no other', async (t) => {
   const dataDir = testDataDir(t);
-  await serveByHand(t, dataDir, (stream, { id }) =>
-    writeMessage(stream, { id, error: { message: 'anders', code: 'protocol', version: '9.9.9' } }),
+  await serveByHand(dataDir, (stream, { id, params }) =>
+    writeMessage(stream, {
+      id,
+      error: { message: 'anders', code: 'protocol', version: '9.9.9', proof: backendProof(token, params.nonce) },
+    }),
   );
   await assert.rejects(connect({ kind: 'gui', dataDir }), { code: 'protocol', version: '9.9.9' });
   assert.equal(started.length, 0);

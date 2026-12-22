@@ -1,26 +1,34 @@
-const crypto = require('crypto');
-const { PROTOCOL_VERSION, readMessages, writeMessage, endStream } = require('./protocol');
+const { PROTOCOL_VERSION, backendProof, endStream, isProof, readMessages, uiProof, writeMessage } = require('./protocol');
 
 const HELLO_TIMEOUT_MS = 5000;
 const HELLO_MAX_BYTES = 64 * 1024;
+const MAX_WAITING_BYTES = 64 * 1024 * 1024;
+const noncePattern = /^[0-9a-f]{64}$/;
 const uiKinds = ['gui', 'tui'];
-
-function sha256(text) {
-  return crypto.createHash('sha256').update(text).digest();
-}
 
 function errorAnswer(error) {
   return { message: error?.message ?? String(error), code: error?.code };
 }
 
-function createServer({ token, version, methods, onConnectionChange = () => {}, helloTimeoutMs = HELLO_TIMEOUT_MS }) {
-  const tokenHash = sha256(token);
+function createServer({
+  token,
+  version,
+  methods,
+  onConnectionChange = () => {},
+  helloTimeoutMs = HELLO_TIMEOUT_MS,
+  maxWaitingBytes = MAX_WAITING_BYTES,
+}) {
   const connections = new Set();
   let connected = null;
 
-  // Comparing hashes keeps the length of the token secret too, timingSafeEqual only takes equal lengths.
-  function isToken(candidate) {
-    return typeof candidate === 'string' && crypto.timingSafeEqual(sha256(candidate), tokenHash);
+  function knowsToken({ nonce, proof }) {
+    return noncePattern.test(nonce) && isProof(proof, uiProof(token, nonce));
+  }
+
+  // A UI that does not read must not fill the memory of the backend. It can connect again.
+  function send({ stream }, message) {
+    writeMessage(stream, message);
+    if (stream.writableLength > maxWaitingBytes) stream.destroy();
   }
 
   function setConnected(connection) {
@@ -34,52 +42,53 @@ function createServer({ token, version, methods, onConnectionChange = () => {}, 
   }
 
   function refuse(connection, id, error) {
-    writeMessage(connection.stream, { id, error });
+    send(connection, { id, error });
     end(connection);
   }
 
   function handleHello(connection, { id, params = {} }) {
     const { stream } = connection;
-    if (!isToken(params.token)) {
+    if (!knowsToken(params)) {
       stream.destroy();
       return;
     }
     clearTimeout(connection.helloTimer);
+    const proof = backendProof(token, params.nonce);
     if (params.protocol !== PROTOCOL_VERSION) {
       const message = `Das laufende Backend hat die Version ${version} und spricht ein anderes Protokoll.`;
-      refuse(connection, id, { message, code: 'protocol', version });
+      refuse(connection, id, { message, code: 'protocol', version, proof });
       return;
     }
     if (!uiKinds.includes(params.kind)) {
-      refuse(connection, id, { message: 'Unbekannte Art von Oberfläche.', code: 'kind' });
+      refuse(connection, id, { message: 'Unbekannte Art von Oberfläche.', code: 'kind', proof });
       return;
     }
     if (connected && params.takeOver !== true) {
       connection.state = 'waiting';
-      writeMessage(stream, { id, result: { version, occupiedBy: connected.kind } });
+      send(connection, { id, result: { version, occupiedBy: connected.kind, proof } });
       return;
     }
     if (connected) {
-      writeMessage(connected.stream, { event: 'taken-over', params: {} });
+      send(connected, { event: 'taken-over', params: {} });
       end(connected);
     }
     connection.state = 'connected';
     connection.kind = params.kind;
     connection.reader.setMaxLineBytes(Infinity);
-    writeMessage(stream, { id, result: { version, occupiedBy: null } });
+    send(connection, { id, result: { version, occupiedBy: null, proof } });
     setConnected(connection);
   }
 
-  async function handleCall({ stream }, { id, method, params = {} }) {
+  async function handleCall(connection, { id, method, params = {} }) {
     if (!Object.hasOwn(methods, method)) {
-      writeMessage(stream, { id, error: { message: `Unbekannte Methode: ${method}`, code: 'unknown-method' } });
+      send(connection, { id, error: { message: `Unbekannte Methode: ${method}`, code: 'unknown-method' } });
       return;
     }
     try {
       const result = await methods[method](params);
-      writeMessage(stream, { id, result: result ?? null });
+      send(connection, { id, result: result ?? null });
     } catch (error) {
-      writeMessage(stream, { id, error: errorAnswer(error) });
+      send(connection, { id, error: errorAnswer(error) });
     }
   }
 
@@ -89,7 +98,7 @@ function createServer({ token, version, methods, onConnectionChange = () => {}, 
     else if (message.method === 'hello') handleHello(connection, message);
     else if (connection.state === 'waiting') {
       const error = { message: 'Eine andere Oberfläche ist verbunden.', code: 'not-connected' };
-      writeMessage(connection.stream, { id: message.id, error });
+      send(connection, { id: message.id, error });
     } else connection.stream.destroy();
   }
 
@@ -111,7 +120,7 @@ function createServer({ token, version, methods, onConnectionChange = () => {}, 
   }
 
   function emit(event, params = {}) {
-    if (connected) writeMessage(connected.stream, { event, params });
+    if (connected) send(connected, { event, params });
   }
 
   function connectedKind() {

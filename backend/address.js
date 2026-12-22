@@ -43,11 +43,11 @@ function readBackendInfo(dataDir) {
   }
 }
 
-function writeBackendInfo(dataDir, { address, token, pid, version }) {
+function writeBackendInfo(dataDir, { address, token, pid, version }, renameAttempts = RENAME_ATTEMPTS) {
   const tempPath = `${infoPath(dataDir)}.${crypto.randomUUID()}.tmp`;
   fs.writeFileSync(tempPath, JSON.stringify({ address, token, pid, version }), { mode: 0o600, flag: 'wx' });
   try {
-    renameWithRetry(tempPath, infoPath(dataDir));
+    renameWithRetry(tempPath, infoPath(dataDir), renameAttempts);
   } catch (err) {
     fs.rmSync(tempPath, { force: true });
     throw err;
@@ -55,13 +55,13 @@ function writeBackendInfo(dataDir, { address, token, pid, version }) {
 }
 
 // Windows refuses to replace a file while a client that waits for the backend is just reading it.
-function renameWithRetry(from, to) {
+function renameWithRetry(from, to, attempts) {
   for (let attempt = 1; ; attempt++) {
     try {
       fs.renameSync(from, to);
       return;
     } catch (err) {
-      if (!isWindows || attempt === RENAME_ATTEMPTS) throw err;
+      if (!isWindows || attempt === attempts) throw err;
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, RENAME_RETRY_MS);
     }
   }
