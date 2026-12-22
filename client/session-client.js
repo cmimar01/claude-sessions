@@ -7,7 +7,7 @@ const STABLE_MS = 60000;
 const finalErrorCodes = new Set(['protocol', 'proof', 'ENOENT']);
 const backendEvents = [
   'list-changed', 'running-changed', 'busy-changed', 'attention-changed', 'permissions-changed', 'outdated-changed',
-  'update-tools-progress', 'update-tools-ended', 'pty-data', 'pty-exit', 'app-update-changed',
+  'update-tools-progress', 'update-tools-ended', 'app-update-changed', 'pty-data', 'pty-exit',
 ];
 
 function notConnected() {
@@ -20,7 +20,7 @@ function notConnected() {
 // `onEvent(event, params, before)` gets everything in the order in which it counts, `before` is the state until then:
 // - the events of the backend
 // - `connection-changed` { status, wasLost, error }: `connecting`, `connected`, `restarting` after a loss, `failed`
-//   until `start` is called again, `declined` and `taken-over` if this UI has to go
+//   until `start` is called again, `declined`, `taken-over` and `updating` if this UI has to go
 // - `state`: the whole state after each connect
 // - `screen` { id, snapshot, cols, rows, running }: the answer to `attach`, before the `pty-data` that follows it
 // - `close`: the backend has gone, nothing runs any more
@@ -118,9 +118,15 @@ function createSessionClient({ connect, confirmTakeOver, onEvent, stableMs = STA
     opened?.on('close', handleClose);
   }
 
+  const isInstalling = () => state.appUpdate?.state === 'installing';
+
   function handleClose() {
     connection = null;
     if (isEnding) return;
+    if (isInstalling()) {
+      setStatus('updating');
+      return;
+    }
     wasLost = true;
     failures = Date.now() - connectedAt >= stableMs ? 0 : failures + 1;
     lastError = new Error('Es hat sich mehrmals hintereinander beendet. Der Grund steht in crash.log im Datenordner.');
@@ -164,6 +170,28 @@ function createSessionClient({ connect, confirmTakeOver, onEvent, stableMs = STA
     }
   }
 
+  // Resolves to false if the user does not want sessions to end. Otherwise the status `updating` follows, and the
+  // installer waits until the processes `pids` of this UI have gone. `restart` opens the window afterwards. `confirm`
+  // asks before sessions end; that can be after the download, for a session that was not there before.
+  async function installAppUpdate({ pids, restart, confirm }) {
+    let endSessions = false;
+    let mustAsk = state.running.length > 0;
+    for (;;) {
+      if (mustAsk) {
+        if (!(await confirm())) return false;
+        endSessions = true;
+      }
+      try {
+        await call('install-app-update', { pids, restart, endSessions });
+        return true;
+      } catch (error) {
+        if (error.code === 'closed' && isInstalling()) return true;
+        if (error.code !== 'sessions-running') throw error;
+        mustAsk = true;
+      }
+    }
+  }
+
   return {
     get state() {
       return state;
@@ -173,6 +201,7 @@ function createSessionClient({ connect, confirmTakeOver, onEvent, stableMs = STA
     call,
     attach,
     shutdown,
+    installAppUpdate,
     close: () => connection?.close(),
   };
 }

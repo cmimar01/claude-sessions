@@ -31,6 +31,7 @@ function start() {
   const client = createSessionClient({
     connect: () => connect({ kind: 'tui' }),
     confirmTakeOver: (kind) => controller.confirmTakeOver(kind),
+    confirmReplace: (answer) => controller.confirmReplace(answer),
     onEvent: (...event) => controller.handleEvent(...event),
   });
   const terminal = createTerminal({

@@ -291,7 +291,13 @@ function checkForUpdatesOnRequest() {
 async function installAppUpdate() {
   const canEndBackend = await client.isConnected();
   const workingCount = client.state.busy.length;
-  if (workingCount && !(await isConfirmed('warning', messages.appUpdateQuestion(workingCount)))) return;
+  const question = {
+    message: `${workingCount} Session(s) arbeiten noch`,
+    detail: 'Der Neustart bricht ihre laufenden Antworten ab. Danach lassen sich alle Sessions fortsetzen.',
+    confirm: 'Neu starten',
+    cancel: 'Abbrechen',
+  };
+  if (workingCount && !(await isConfirmed('warning', question))) return;
   if (canEndBackend && !(await endBackend())) return;
   isReadyToQuit = true;
   autoUpdater.quitAndInstall();

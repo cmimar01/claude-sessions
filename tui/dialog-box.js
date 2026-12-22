@@ -50,12 +50,12 @@ const linesOf = {
   ],
   entry: ({ label, key, isAllowed, isFocused }, width) => {
     const keyText = key ? `[${key.toUpperCase()}]` : '';
+    const [first, ...others] = wrapExactly(label, width - (key ? 6 : 1));
+    const style = isAllowed ? styles.text : styles.secondary;
+    const keyStyle = isAllowed ? styles.hint : styles.secondary;
     return [
-      line([
-        ...mark(isFocused),
-        [1, cut(label, width - 6), isAllowed ? styles.text : styles.secondary],
-        [width - 3, keyText, isAllowed ? styles.hint : styles.secondary],
-      ]),
+      line([...mark(isFocused), [1, first, style], [width - 3, keyText, keyStyle]]),
+      ...others.map((part) => line([[1, part, style]])),
     ];
   },
   names: ({ names }, width) => nameLines(names, width),

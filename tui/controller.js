@@ -269,7 +269,7 @@ function createController({
   // For what comes up by itself and is about the connection, so that it is asked without one too.
   const confirm = async (question) => Boolean(await ask(question, { isUnexpected: true, isAboutConnection: true }));
 
-  const appUpdate = createAppUpdate({ client, ask, request, leave: (text) => leave(0, text) });
+  const appUpdate = createAppUpdate({ client, ask, attempt, request });
   const tools = createToolsUpdate({ client, ask, request, onChange });
   const dialogs = createSessionDialogs({
     client,
@@ -574,6 +574,8 @@ function createController({
     if (change.status === 'connecting') drawLater(CONNECTING_NOTICE_DELAY_MS);
     if (change.status === 'declined') leave(0);
     if (change.status === 'taken-over') leave(0, TAKEN_OVER);
+    // The installer waits for the end of this process.
+    if (change.status === 'updating') leave(0, appUpdate.endText());
   }
 
   // Once for each session that waits, also if first its answer ends and then it asks for a permission.
@@ -607,7 +609,7 @@ function createController({
       if (client.state.warning) failure = { title: 'Hinweis', detail: client.state.warning };
     }
     tools.handleEvent(event, params);
-    appUpdate.handleEvent(event, params);
+    appUpdate.handleEvent(event, params, before);
     dropOldDialog(event, before);
     if (event === 'permissions-changed' || event === 'attention-changed') ringIfWaiting(before);
     changed();
@@ -676,9 +678,8 @@ function createController({
     handleInput,
     handleEvent,
     handleResize: changed,
-    // For a question that comes up by itself. Resolves to false if it is closed.
-    confirm,
     confirmTakeOver: (kind) => confirm(messages.otherUiQuestion(kind)),
+    confirmReplace: (answer) => confirm(messages.otherVersionQuestion(answer)),
     launchFromText: dialogs.launchFromText,
     model,
     title,

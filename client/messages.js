@@ -99,11 +99,29 @@
     };
   }
 
-  function appUpdateQuestion(workingCount) {
+  const appUpdateLabels = {
+    idle: ({ installed }) => `v${installed} · Nach Updates suchen`,
+    checking: ({ installed }) => `v${installed} · Suche Update…`,
+    current: ({ installed }) => `v${installed} · aktuell`,
+    available: ({ version }) => `Version ${version} ist da. Client und Backend jetzt aktualisieren?`,
+    downloading: ({ version, percent }) => `Version ${version} wird geladen (${percent} %)`,
+    installing: ({ version }) => `Version ${version} wird installiert…`,
+    failed: ({ installed, version }) =>
+      version ? `Update auf ${version} fehlgeschlagen` : `v${installed} · Update-Suche fehlgeschlagen`,
+  };
+
+  // For `appUpdate` of the state.
+  function appUpdateLabel(appUpdate) {
+    return appUpdateLabels[appUpdate.state](appUpdate);
+  }
+
+  function appUpdateQuestion({ running, busy, appUpdate }) {
     return {
-      message: `${workingCount} Session(s) arbeiten noch`,
-      detail: 'Der Neustart bricht ihre laufenden Antworten ab. Danach lassen sich alle Sessions fortsetzen.',
-      confirm: 'Neu starten',
+      message: `Auf Version ${appUpdate.version} aktualisieren und alle Sessions beenden?`,
+      detail:
+        `${running.length} Session(s) laufen, ${busy.length} davon arbeiten. Nach dem Laden der neuen Version enden ` +
+        'sie, laufende Antworten brechen ab. Danach lassen sich alle Sessions fortsetzen.',
+      confirm: 'Aktualisieren',
       cancel: 'Abbrechen',
     };
   }
@@ -111,7 +129,18 @@
   const uiNames = { gui: 'Das Fenster von Claude Sessions', tui: 'Die Terminal-Oberfläche' };
 
   function otherUiQuestion(kind) {
-    return { message: `${uiNames[kind]} ist offen. Hierher wechseln?`, detail: '', confirm: 'Wechseln', cancel: 'Abbrechen' };
+    const name = uiNames[kind] ?? 'Eine andere Oberfläche';
+    return { message: `${name} ist offen. Hierher wechseln?`, detail: '', confirm: 'Wechseln', cancel: 'Abbrechen' };
+  }
+
+  // For the answer of a backend of another version that was asked to end.
+  function otherVersionQuestion({ version, running, busy }) {
+    return {
+      message: `Es läuft noch das Backend der Version ${version} mit ${running} Session(s). Beenden und neu starten?`,
+      detail: `${busy} davon arbeiten. Das Beenden bricht laufende Antworten ab. Alle Sessions lassen sich später fortsetzen.`,
+      confirm: 'Beenden und neu starten',
+      cancel: 'Abbrechen',
+    };
   }
 
   function permissionNotice(sessionName, { tool, summary }) {
@@ -154,6 +183,7 @@
 
   const messages = {
     actionLabel,
+    appUpdateLabel,
     appUpdateQuestion,
     backendNotice,
     endEverythingQuestion,
@@ -162,6 +192,7 @@
     launchQuestion,
     noClaudeLine,
     otherUiQuestion,
+    otherVersionQuestion,
     outdatedHint,
     permissionNotice,
     removeQuestion,

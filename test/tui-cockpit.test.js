@@ -182,6 +182,17 @@ async function createDialogs() {
       confirm: 'Ändern',
       confirmHint: 'ändern',
     }),
+    'settings-new-version': form({
+      title: 'Einstellungen',
+      fields: [
+        { name: 'defaultCwd', label: defaultCwd.label, value: 'C:\\src', isPath: true },
+        {
+          label: () => messages.appUpdateLabel({ state: 'available', version: '0.7.0' }),
+          isAllowed: () => true,
+          run: () => {},
+        },
+      ],
+    }),
     settings: form(
       {
         title: 'Einstellungen',

@@ -1,58 +1,48 @@
-// Everything about a new version of the app: what the list says, the question, the progress and the end of this UI.
-// The backend tells the state as { state, installed, version, percent, message }. One that does not know about updates
-// tells nothing, and then nothing is offered.
+const messages = require('../client/messages');
 
-const labels = {
-  idle: ({ installed }) => `v${installed} · Nach Updates suchen`,
-  checking: ({ installed }) => `v${installed} · Suche Update…`,
-  current: ({ installed }) => `v${installed} · aktuell`,
-  available: ({ version }) => `Auf ${version} aktualisieren…`,
-  downloading: ({ version, percent = 0 }) => `Update ${version} wird geladen (${percent} %)`,
-  installing: ({ version }) => `Update ${version} wird installiert…`,
-  failed: ({ installed }) => `v${installed} · Update-Suche fehlgeschlagen`,
-};
 const busyStates = ['checking', 'downloading', 'installing'];
 
-function updateQuestion({ version }, { running, busy }) {
-  const detail =
-    `${running.length} Session(s) laufen, ${busy.length} davon arbeiten. ` +
-    'Das Update beendet sie und bricht laufende Antworten ab. Danach lassen sich alle Sessions fortsetzen.';
-  return {
-    message: `Version ${version} ist da. Client und Backend jetzt aktualisieren?`,
-    detail: running.length ? detail : '',
-    confirm: 'Aktualisieren',
-    cancel: 'Abbrechen',
-  };
-}
-
-const endText = (version) =>
+const endText = ({ version }) =>
   `Claude Sessions wird jetzt auf Version ${version} aktualisiert. ` +
   'Danach lässt sich die Terminal-Oberfläche wieder öffnen, und Enter setzt eine Session fort.';
 
-// `leave(text)` ends this UI, which has to be gone before the files are replaced.
-function createAppUpdate({ client, ask, request, leave }) {
-  let update = null;
+// Everything about a new version of the app: what the list says, the question and the progress. `state.appUpdate` is
+// null if the backend tells nothing of updates, and then nothing is offered. The end of this UI follows with the
+// status `updating` of the connection.
+function createAppUpdate({ client, ask, attempt, request }) {
   // A check in the background that has failed, for example without a network, is nobody's concern.
   let wantsToKnow = false;
   let isClosed = false;
 
-  const isKnown = () => Boolean(update && labels[update.state]);
-  const is = (state) => update?.state === state;
+  const current = () => client.state.appUpdate;
+  const is = (state) => current()?.state === state;
 
-  function setUpdate(next) {
-    const isSame = next?.state === update?.state && next?.version === update?.version;
-    if (!isSame) isClosed = false;
-    if (['downloading', 'installing'].includes(next?.state)) wantsToKnow = true;
-    if (['available', 'current'].includes(next?.state)) wantsToKnow = false;
-    update = next ?? null;
-    if (is('installing')) leave(endText(update.version));
+  // The client only asks if sessions end. Here a single letter would then be enough to end this UI.
+  function askWithoutSessions() {
+    const { confirm, cancel } = messages.appUpdateQuestion(client.state);
+    return ask({ message: messages.appUpdateLabel(current()), detail: '', confirm, cancel });
   }
 
   async function install() {
-    const asked = update;
-    if (!(await ask(updateQuestion(asked, client.state)))) return;
     wantsToKnow = true;
-    await request('install-app-update');
+    let isUnexpected = false;
+    if (!client.state.running.length) {
+      if (!(await askWithoutSessions())) return;
+      isUnexpected = true;
+    }
+    const installing = client.installAppUpdate({
+      pids: [process.pid],
+      restart: false,
+      confirm: () => ask(messages.appUpdateQuestion(client.state), { isUnexpected }),
+    });
+    // Another question comes after the download, when the user has long gone on.
+    isUnexpected = true;
+    try {
+      await installing;
+    } catch (error) {
+      // Otherwise the state says it.
+      if (!is('failed')) await attempt(() => Promise.reject(error));
+    }
   }
 
   function check() {
@@ -61,32 +51,39 @@ function createAppUpdate({ client, ask, request, leave }) {
   }
 
   function notice() {
-    if (isClosed || !isKnown()) return null;
+    if (isClosed || !current()) return null;
+    const { version, message } = current();
     if (is('available')) {
-      return { title: `Version ${update.version} ist da`, detail: '', keyHint: 'V aktualisiert', canClose: true };
+      return { title: `Version ${version} ist da`, detail: '', keyHint: 'V aktualisiert', canClose: true };
     }
-    if (is('downloading') || is('installing')) return { title: labels[update.state](update), detail: '' };
-    if (is('failed') && wantsToKnow) {
-      return { title: 'Das Update hat nicht geklappt', detail: update.message ?? '', canClose: true };
-    }
+    const title = messages.appUpdateLabel(current());
+    if (is('downloading') || is('installing')) return { title, detail: '' };
+    if (is('failed') && wantsToKnow) return { title, detail: message ?? '', canClose: true };
     return null;
+  }
+
+  function handleChange(next, before) {
+    if (next?.state !== before?.state || next?.version !== before?.version) isClosed = false;
+    if (is('downloading') || is('installing')) wantsToKnow = true;
+    if (is('available') || is('current')) wantsToKnow = false;
   }
 
   return {
     isAvailable: () => is('available'),
     install: () => void install(),
     // As in the window one entry does it all: it looks for a version, says what is going on and installs. Null if the
-    // backend knows nothing of it.
-    entry: () => isKnown() && { label: labels[update.state](update), isAllowed: !busyStates.includes(update.state) },
+    // backend tells nothing of updates.
+    entry: () =>
+      current() && { label: messages.appUpdateLabel(current()), isAllowed: !busyStates.includes(current().state) },
+    endText: () => endText(current()),
     check,
     notice,
     dismiss() {
       isClosed = true;
       wantsToKnow = false;
     },
-    handleEvent(event, params) {
-      if (event === 'state') setUpdate(params?.appUpdate);
-      if (event === 'app-update-changed') setUpdate(params);
+    handleEvent(event, params, before) {
+      if (event === 'app-update-changed') handleChange(params, before.appUpdate);
     },
   };
 }

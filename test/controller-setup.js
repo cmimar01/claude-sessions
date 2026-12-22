@@ -33,6 +33,22 @@ function setup({ state = {}, answers = {}, size = { cols: 120, rows: 32 }, repea
     attach: (params) => answer('attach', params),
     shutdown: () => answer('shutdown'),
     start: () => answer('start'),
+    // Asks as the real one does: before if sessions run, and again if the backend refuses because of new ones.
+    async installAppUpdate({ pids, restart, confirm }) {
+      let endSessions = false;
+      let mustAsk = client.state.running.length > 0;
+      for (;;) {
+        if (mustAsk && !(await confirm())) return false;
+        endSessions = mustAsk;
+        try {
+          await answer('install-app-update', { pids, restart, endSessions });
+          return true;
+        } catch (error) {
+          if (error.code !== 'sessions-running') throw error;
+          mustAsk = true;
+        }
+      }
+    },
   };
   const controller = createController({
     client,

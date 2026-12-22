@@ -509,14 +509,16 @@ test('without a command there is only an explanation, and long ones scroll', asy
 });
 
 const available = { state: 'available', installed: '1.0.0', version: '1.1.0' };
+const downloading = { ...available, state: 'downloading', percent: 40 };
+const installing = { ...available, state: 'installing' };
+const installCall = (endSessions) => ['install-app-update', { pids: [process.pid], restart: false, endSessions }];
 
 test('a new version is offered in the list, V asks and then installs', async () => {
-  const ui = setupDialogs({ state: { busy: ['a'] } });
-  ui.event('state', { appUpdate: available });
+  const ui = setupDialogs({ state: { busy: ['a'], appUpdate: available } });
   assert.equal(ui.model().notice.title, 'Version 1.1.0 ist da');
   assert.match(ui.model().notice.hint, /^V aktualisiert/);
   ui.press("'v");
-  assert.match(asked(ui.model()), /^Version 1\.1\.0 ist da\. Client und Backend jetzt aktualisieren\?/);
+  assert.match(asked(ui.model()), /^Auf Version 1\.1\.0 aktualisieren und alle Sessions beenden\?/);
   assert.match(asked(ui.model()), /\n\n3 Session\(s\) laufen, 1 davon/);
   ui.press('enter');
   await ui.settled();
@@ -524,25 +526,95 @@ test('a new version is offered in the list, V asks and then installs', async () 
   ui.later(BEHIND_MS);
   ui.press("'v", "'j");
   await ui.settled();
-  assert.deepEqual(ui.changes(), [['install-app-update', undefined]]);
-  ui.event('app-update-changed', { state: 'downloading', installed: '1.0.0', version: '1.1.0', percent: 40 });
-  assert.equal(ui.model().notice.title, 'Update 1.1.0 wird geladen (40 %)');
-  ui.event('app-update-changed', { state: 'installing', installed: '1.0.0', version: '1.1.0' });
+  assert.deepEqual(ui.changes(), [installCall(true)]);
+  ui.event('app-update-changed', downloading);
+  assert.equal(ui.model().notice.title, 'Version 1.1.0 wird geladen (40 %)');
+});
+
+test('the UI goes only when the backend has ended for the update, not before', () => {
+  const ui = setupDialogs();
+  ui.event('app-update-changed', installing);
+  assert.equal(ui.model().notice.title, 'Version 1.1.0 wird installiert…');
+  assert.deepEqual(ui.left, []);
+  ui.event('connection-changed', { status: 'updating', wasLost: false });
+  assert.equal(ui.left.length, 1);
   assert.equal(ui.left[0][0], 0);
   assert.match(ui.left[0][1], /wird jetzt auf Version 1\.1\.0 aktualisiert\. Danach/);
 });
 
-test('an update that fails is told, a check in the background that fails is not', () => {
-  const ui = setupDialogs();
-  const failed = { state: 'failed', installed: '1.0.0', message: 'Kein Netz' };
+test('without running sessions the update is asked too, as one letter alone must not end the UI', async () => {
+  const ui = setupDialogs({ state: { running: [] } });
+  ui.event('app-update-changed', available);
+  ui.press("'v");
+  assert.equal(asked(ui.model()), 'Version 1.1.0 ist da. Client und Backend jetzt aktualisieren?');
+  assert.equal(ui.focused(), 'Abbrechen');
+  ui.press("'j");
+  await ui.settled();
+  assert.deepEqual(ui.changes(), [installCall(false)]);
+});
+
+test('a session that is new after the download is asked about, and typing is no answer to it', async () => {
+  const refusal = Object.assign(new Error('Es laufen noch Sessions.'), { code: 'sessions-running' });
+  const install = ({ endSessions }) => {
+    if (endSessions) return null;
+    ui.event('running-changed', { ids: ['a'] });
+    throw refusal;
+  };
+  const ui = setupDialogs({ state: { running: [] }, answers: { 'install-app-update': install } });
+  ui.event('app-update-changed', available);
+  ui.press("'v", "'j");
+  await ui.settled();
+  assert.match(asked(ui.model()), /alle Sessions beenden\?\n\n1 Session/);
+  ui.press("'j");
+  await ui.settled();
+  assert.equal(ui.changes().length, 1);
+  ui.later(BEHIND_MS);
+  ui.press("'j");
+  await ui.settled();
+  assert.deepEqual(ui.changes(), [installCall(false), installCall(true)]);
+});
+
+test('an update that fails is told once, a check in the background that fails is not', async () => {
+  const failed = { ...available, state: 'failed', message: 'Kein Netz' };
+  let fail;
+  const install = () => new Promise((_resolve, reject) => (fail = () => reject(new Error('Kein Netz'))));
+  const ui = setupDialogs({ answers: { 'install-app-update': install } });
   ui.event('app-update-changed', { state: 'checking', installed: '1.0.0' });
-  ui.event('app-update-changed', failed);
+  ui.event('app-update-changed', { state: 'failed', installed: '1.0.0', message: 'Kein Netz' });
   assert.equal(ui.model().notice, null);
-  ui.event('app-update-changed', { state: 'downloading', installed: '1.0.0', version: '1.1.0', percent: 0 });
+  ui.event('app-update-changed', available);
+  ui.press("'v", "'j");
+  await ui.settled();
   ui.event('app-update-changed', failed);
+  fail();
+  await ui.settled();
+  assert.equal(ui.model().notice.title, 'Update auf 1.1.0 fehlgeschlagen');
   assert.equal(ui.model().notice.detail, 'Kein Netz');
+  ui.later(BEHIND_MS);
   ui.press('escape');
   assert.equal(ui.model().notice, null);
+});
+
+test('an update that is refused says why and stays on offer', async () => {
+  const refusal = Object.assign(new Error('Plugins werden gerade aktualisiert.'), { code: 'update-running' });
+  const ui = setupDialogs({ answers: { 'install-app-update': refusal } });
+  ui.event('app-update-changed', available);
+  ui.press("'v", "'j");
+  await ui.settled();
+  assert.equal(ui.model().notice.detail, 'Plugins werden gerade aktualisiert.');
+  ui.later(BEHIND_MS);
+  ui.press('escape');
+  assert.equal(ui.model().notice.title, 'Version 1.1.0 ist da');
+});
+
+test('a backend of another version is only replaced after a question', async () => {
+  const ui = setupDialogs();
+  const answer = ui.controller.confirmReplace({ version: '0.9.0', running: 2, busy: 1 });
+  assert.match(asked(ui.model()), /Backend der Version 0\.9\.0 mit 2 Session\(s\)/);
+  assert.equal(ui.focused(), 'Abbrechen');
+  ui.later(BEHIND_MS);
+  ui.press("'j");
+  assert.equal(await answer, true);
 });
 
 test('the settings look for a new version, and Esc in the list puts the notice away', async () => {
@@ -558,7 +630,7 @@ test('the settings look for a new version, and Esc in the list puts the notice a
   assert.equal(ui.changes().length, 1);
   ui.event('app-update-changed', available);
   ui.press('enter');
-  assert.match(asked(ui.model()), /jetzt aktualisieren/);
+  assert.match(asked(ui.model()), /^Auf Version 1\.1\.0 aktualisieren/);
   ui.press('escape');
   ui.later(BEHIND_MS);
   ui.press('escape');

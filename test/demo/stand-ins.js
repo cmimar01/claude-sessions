@@ -10,7 +10,12 @@ const DOWNLOAD_STEPS = 20;
 const STEP_MS = 200;
 const version = '0.7.0';
 
-function createAppUpdate(emit) {
+function refusal(message, code) {
+  return Object.assign(new Error(message), { code });
+}
+
+// `end` ends the sessions and the backend.
+function createAppUpdate({ emit, isAnyRunning, end }) {
   let update = { state: 'idle', installed };
 
   function set(next) {
@@ -25,12 +30,33 @@ function createAppUpdate(emit) {
     set({ state: 'available', version });
   }
 
-  async function install() {
+  async function download() {
     for (let step = 0; step <= DOWNLOAD_STEPS; step++) {
       set({ state: 'downloading', version, percent: Math.round((step / DOWNLOAD_STEPS) * 100) });
       await delay(STEP_MS);
     }
-    set({ state: 'installing', version });
+  }
+
+  // Refuses the same as the real one, so that a wrong call shows here too.
+  async function install({ pids, restart, endSessions } = {}) {
+    const hasPids = Array.isArray(pids) && pids.every((pid) => Number.isInteger(pid) && pid > 0);
+    if (!hasPids || typeof restart !== 'boolean' || typeof endSessions !== 'boolean') {
+      throw refusal('Ungültiger Parameter für install-app-update', 'bad-params');
+    }
+    if (update.state !== 'available') throw refusal('Es ist kein Update bekannt.', 'no-app-update');
+    const check = () => {
+      if (!endSessions && isAnyRunning()) throw refusal('Es laufen noch Sessions.', 'sessions-running');
+    };
+    check();
+    await download();
+    try {
+      check();
+      set({ state: 'installing', version });
+      await end();
+    } catch (error) {
+      set({ state: 'available', version });
+      throw error;
+    }
   }
 
   return { current: () => update, check, install };
@@ -43,7 +69,12 @@ function installStandIns(dir) {
   const { createServer } = serverModule;
   const { createMethods } = methodsModule;
   let server;
-  const appUpdate = createAppUpdate((event, params) => server.emit(event, params));
+  let methods;
+  const appUpdate = createAppUpdate({
+    emit: (event, params) => server.emit(event, params),
+    isAnyRunning: () => methods.list().running.length > 0,
+    end: () => methods.shutdown(),
+  });
   const isInDemo = (folder) => {
     const relative = path.relative(dir, folder);
     return !relative.startsWith('..') && !path.isAbsolute(relative);
@@ -51,13 +82,13 @@ function installStandIns(dir) {
 
   serverModule.createServer = (options) => (server = createServer(options));
   methodsModule.createMethods = (services) => {
-    const methods = createMethods(services);
+    methods = createMethods(services);
     return {
       ...methods,
       list: () => ({ ...methods.list(), appUpdate: appUpdate.current() }),
       'list-dir': (params) => (isInDemo(params.path) ? methods['list-dir'](params) : []),
       'check-app-update': () => void appUpdate.check(),
-      'install-app-update': () => void appUpdate.install(),
+      'install-app-update': (params) => appUpdate.install(params),
     };
   };
   // As if the backend had looked for itself.
