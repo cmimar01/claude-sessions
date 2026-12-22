@@ -164,3 +164,16 @@ Prüft das in `docs/index.md` beschriebene Verhalten von Hand, zuerst gegen die 
 | 96 | Einen Prozess der App (nicht den Hauptprozess) beenden: `crash.log` im selben Ordner erhält Zeitpunkt, Grund und Exit-Code. | | |
 | 97 | Nach einem Absturz: Der Minidump liegt lokal unter `Crashpad` im selben Ordner und wird nicht versendet. Ein Absturz des Hauptprozesses schreibt keine Zeile in `crash.log`. | | |
 | 98 | `~/.claude/settings.json` vor und nach einem Testlauf vergleichen, ohne dabei in Claude Code etwas einzustellen: Die Datei ist unverändert. | | |
+
+## Fenster und Backend
+
+| Nr. | Prüfung | GUI | TUI |
+|---|---|---|---|
+| 99 | Mit laufenden Sessions das Fenster schliessen: Eine Benachrichtigung «N Session(s) laufen weiter» nennt, wo man sie beendet, und bleibt sichtbar. Ohne laufende Session erscheint keine. | | |
+| 100 | Danach die App wieder öffnen: Die Liste zeigt sofort den Status, die Sessions haben ihren Bildschirm samt Verlauf und nehmen Eingaben an. | | |
+| 101 | Mit geschlossenem Fenster eine Freigabe auslösen: Windows meldet sie. | | |
+| 102 | «Alles beenden» in den Einstellungen: Die App fragt mit der Zahl der laufenden und arbeitenden Sessions, danach laufen weder `claude`-Prozesse noch Backend. | | |
+| 103 | «Alles beenden», während Claude Code und Plugins aktualisiert werden: Die Seitenleiste sagt, warum es nicht geht, alles läuft weiter. | | |
+| 104 | Den Backend-Prozess beenden (Prozess-ID in `backend.json`): Die Seitenleiste meldet es, ein neues Backend startet, Enter setzt die Session fort. Gleich nochmals beenden: Die App bietet «Erneut versuchen» an. | | |
+| 105 | Die App ein zweites Mal starten: Das offene Fenster kommt nach vorn. | | |
+| 106 | Bei bereitliegendem Update das Fenster mit laufenden Sessions schliessen: Es wird nichts installiert, die Sessions laufen weiter. Ohne laufende Session wird installiert. | | |

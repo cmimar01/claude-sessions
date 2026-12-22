@@ -4,7 +4,7 @@ title: Claude Sessions
 
 # Claude Sessions
 
-Claude Sessions ist eine Desktop-App (Electron), die mehrere Claude-Code-Sessions in einem Fenster hält. Jede Session läuft als eigener `claude`-Prozess in einem eingebetteten Terminal. Die Liste links zeigt, welche Session gerade arbeitet und welche auf Eingabe wartet.
+Claude Sessions ist eine Desktop-App (Electron), die mehrere Claude-Code-Sessions in einem Fenster hält. Jede Session läuft als eigener `claude`-Prozess in einem eingebetteten Terminal. Die Liste links zeigt, welche Session gerade arbeitet und welche auf Eingabe wartet. Die Prozesse gehören einem Backend im Hintergrund: Wer das Fenster schliesst, beendet keine Session.
 
 Die App ist ein Wrapper um die installierte Claude-Code-CLI. Sie ersetzt weder Anmeldung noch Berechtigungen von Claude Code. Ins Internet verbindet sie sich selbst nur für die Update-Prüfung bei GitHub. Details stehen unter [Sicherheit und Datenschutz](sicherheit-und-datenschutz.md).
 
@@ -19,7 +19,7 @@ Die App ist ein Wrapper um die installierte Claude-Code-CLI. Sie ersetzt weder A
 
 **Vorabversion:** Unter Actions, "Vorabversion", "Run workflow" einen Branch wählen (oder `gh workflow run prerelease.yml --ref <branch>`). Der Lauf baut Installer und AppImage mit der Version `<version>-pre.<laufnummer>` und legt sie als Artefakte am Lauf ab, 14 Tage lang. Tag und Release entstehen nicht, der Autoupdater sieht die Vorabversion nicht. Nach der Installation holt er das nächste stabile Release, das neuer ist. Wer testen will, erhöht deshalb vorher die Version im Branch.
 
-**Updates:** Die installierte App prüft beim Start und danach alle 4 Stunden, ob unter Releases eine neuere Version liegt. Ein Update lädt sie im Hintergrund, meldet es per Systembenachrichtigung und installiert es beim nächsten Beenden. Ein Klick auf die Versionszeile unten in der Seitenleiste («Nach Updates suchen») prüft sofort. Liegt ein Update bereit, heisst sie «Auf <version> aktualisieren und neu starten» und installiert es per Klick. Arbeiten noch Sessions, fragt die App vorher nach, weil der Neustart deren Antworten abbricht. Aus dem Quellcode gestartet, prüft die App nicht.
+**Updates:** Die installierte App prüft beim Start und danach alle 4 Stunden, ob unter Releases eine neuere Version liegt. Ein Update lädt sie im Hintergrund, meldet es per Systembenachrichtigung und installiert es beim nächsten Schliessen des Fensters, wenn keine Session mehr läuft. Laufen noch welche, wartet das Update, denn die Installation beendet das Backend und damit die Sessions. Ein Klick auf die Versionszeile unten in der Seitenleiste («Nach Updates suchen») prüft sofort. Liegt ein Update bereit, heisst sie «Auf <version> aktualisieren und neu starten» und installiert es per Klick. Arbeiten noch Sessions, fragt die App vorher nach, weil der Neustart deren Antworten abbricht. Aus dem Quellcode gestartet, prüft die App nicht.
 
 **Aus dem Quellcode:**
 
@@ -28,7 +28,7 @@ npm ci
 npm start
 ```
 
-Node.js-Version laut `.nvmrc`: 24.
+Node.js-Version laut `.nvmrc`: 24. Das Backend läuft dabei mit dem Node.js, das `npm start` ausführt. Mit der Umgebungsvariable `CLAUDE_SESSIONS_DATA_DIR` legt die App alle ihre Daten in einen anderen Ordner und läuft so neben der installierten App, ohne deren Sessions anzufassen.
 
 ## Bedienung
 
@@ -47,9 +47,11 @@ Node.js-Version laut `.nvmrc`: 24.
 | Notiz | Freitext für dich, etwa was in der Session ansteht. Beim Anlegen im Feld «Notiz» oder später per Rechtsklick, «Notiz bearbeiten…», Enter speichert, leer speichern entfernt sie. Die Notiz steht unter dem Namen, gekürzt auf eine Zeile, ganz im Tooltip. Der Filter sucht auch darin. Claude sieht die Notiz nicht |
 | Tags vergeben | Rechtsklick auf einen Eintrag, «Tags bearbeiten…», Tags durch Leerzeichen getrennt eintippen (`#refinement #bdd`, das `#` ist optional), Enter speichert. Die Tags stehen unter dem Namen; ein Klick auf einen Tag filtert die Liste danach |
 | Beendete Session neu starten | Im Terminal Enter drücken |
+| Fenster schliessen | Die Sessions laufen weiter, eine Benachrichtigung nennt ihre Zahl. Beim nächsten Öffnen zeigt die Liste sofort ihren Status, und jede Session hat ihren Bildschirm samt Verlauf noch |
+| Alles beenden | Knopf in den Einstellungen. Beendet alle Sessions, das Backend und die App. Laufen noch Sessions, fragt die App vorher und nennt, wie viele davon arbeiten. Während Claude Code und Plugins aktualisiert werden, geht das nicht |
 | Text einfügen | Strg+V oder Rechtsklick ohne Markierung |
 | Bild einfügen | Strg+V mit Bild in der Zwischenablage |
-| Bild ansehen | Strg+Klick auf `[Image #N]` im Terminal. Die App holt das Bild aus dem Transcript der Session, legt es im Temp-Ordner unter `claude-sessions` ab und öffnet es im Standard-Bildbetrachter. Beim Start löscht die App dort Bilder, die älter als einen Tag sind. Steht dieselbe Nummer mehrmals im Transcript, gilt das jüngste Bild. Ohne Treffer ertönt ein Signalton |
+| Bild ansehen | Strg+Klick auf `[Image #N]` im Terminal. Die App holt das Bild aus dem Transcript der Session, legt es im Temp-Ordner unter `claude-sessions` ab und öffnet es im Standard-Bildbetrachter. Beim Start des Backends und danach alle 4 Stunden löscht die App dort Bilder, die älter als einen Tag sind. Steht dieselbe Nummer mehrmals im Transcript, gilt das jüngste Bild. Ohne Treffer ertönt ein Signalton |
 | Kopieren | Text markieren, Rechtsklick. Hat Claude Code die Maus übernommen, kopiert es die eigene Markierung beim Loslassen selbst (OSC 52) |
 | Befehle als Session starten | Befehle in der Ausgabe markieren, bis und mit der Zeile, die mit `claude` beginnt; oben rechts erscheint «Als Session starten». Hat Claude Code die Maus übernommen, markiert es selbst und kopiert beim Loslassen; der Knopf erscheint dann, sobald die Kopie in der Zwischenablage liegt. Die App übernimmt aus der Markierung nur Zeilen, deren erstes Wort ein ausführbarer Befehl ist, und zeigt sie vor dem Start zur Bestätigung. Befehle vor der `claude`-Zeile laufen einmalig als Vorbereitung im Arbeitsverzeichnis der aktuellen Session (Windows: PowerShell), schlägt einer fehl, startet Claude nicht. `cd`-Zeilen legen das Arbeitsverzeichnis der neuen Session fest. Die Argumente der `claude`-Zeile, etwa `--plugin-dir`, gelten auch bei jedem Neustart, Fork und im Resume-Befehl; `-n` setzt den Namen |
 | Link öffnen | Strg+Klick auf einen Link oder eine URL im Text (nur `http`/`https`). Hat Claude Code die Maus übernommen, öffnet es den Link selbst |
@@ -57,7 +59,7 @@ Node.js-Version laut `.nvmrc`: 24.
 | Session durchsuchen | Strg+F öffnet die Suche im Transcript-Modus von Claude Code (Strg+O, dann `/`). `n`/`N` springt zum nächsten oder vorigen Treffer, Esc oder `q` schliesst den Modus. Sessions starten dafür immer im Fullscreen-Modus |
 | Frühere Prompts der Session | Alt+Pfeil hoch / Alt+Pfeil runter |
 | Status «arbeitet» zurücksetzen | Esc oder Strg+C |
-| Claude Code und Plugins aktualisieren | Knopf oben in der Seitenleiste. Führt nacheinander `claude update`, `claude plugin marketplace update` und `claude plugin update` für jedes Plugin aus einem konfigurierten Marketplace aus. Plugins aus dem claude.ai-Konto (`@synced`) und von Claude Code mitgelieferte (`@builtin`) lassen sich so nicht aktualisieren und bleiben aussen vor. Ein Dialog zeigt danach die geänderten Versionen und, was fehlgeschlagen ist. Laufende Sessions mit altem Stand bekommen ein ↻ hinter dem Namen, auch wenn schon vorher ausserhalb der App aktualisiert wurde, und übernehmen den neuen Stand mit «Neu starten». «Alle neu starten» im Dialog oder «Veraltete Sessions neu starten» im Kontextmenü startet alle markierten Sessions neu, ohne die Ansicht zu wechseln. Wartende starten sofort neu. Arbeitende und solche mit offener Freigabe starten neu, sobald Claude die Antwort beendet hat. Bricht man eine Antwort mit Esc ab, wartet die Session bis zum Ende der nächsten Antwort. Text, der im Eingabefeld steht, aber nicht abgeschickt ist, geht beim Neustart verloren |
+| Claude Code und Plugins aktualisieren | Knopf oben in der Seitenleiste. Führt nacheinander `claude update`, `claude plugin marketplace update` und `claude plugin update` für jedes Plugin aus einem konfigurierten Marketplace aus. Plugins aus dem claude.ai-Konto (`@synced`) und von Claude Code mitgelieferte (`@builtin`) lassen sich so nicht aktualisieren und bleiben aussen vor. Ein Kasten in der Seitenleiste zeigt danach die geänderten Versionen und, was fehlgeschlagen ist. Das Update läuft auch bei geschlossenem Fenster zu Ende. Laufende Sessions mit altem Stand bekommen ein ↻ hinter dem Namen, auch wenn schon vorher ausserhalb der App aktualisiert wurde, und übernehmen den neuen Stand mit «Neu starten». «Alle neu starten» im Kasten oder «Veraltete Sessions neu starten» im Kontextmenü startet alle markierten Sessions neu, ohne die Ansicht zu wechseln. Wartende starten sofort neu. Arbeitende und solche mit offener Freigabe starten neu, sobald Claude die Antwort beendet hat. Bricht man eine Antwort mit Esc ab, wartet die Session bis zum Ende der nächsten Antwort. Text, der im Eingabefeld steht, aber nicht abgeschickt ist, geht beim Neustart verloren |
 
 ## Status in der Liste
 
@@ -73,26 +75,36 @@ Die Liste ist nach der letzten eigenen Nachricht sortiert, ein Statuswechsel ver
 
 Solange mindestens eine Session arbeitet (gelber Punkt), fordert die App beim System an, bei Inaktivität nicht in den Standby zu gehen. Der Bildschirm darf ausgehen. Bei einer offenen Freigabe gilt die Anforderung nicht. Auf Geräten mit Modern Standby (S0) schützt Windows damit nur die App selbst, nicht sicher die `claude`-Prozesse. Dort muss in den Energieeinstellungen der Standby bei Inaktivität auf «Nie» stehen. Zuklappen, Ein/Aus-Taste und «Energie sparen» im Startmenü kann die App nicht verhindern.
 
-Ein blaues ↻ hinter dem Namen heisst: Seit dem Start der Session hat sich etwas geändert, das Claude Code nur beim Start liest. Dazu gehören Claude Code selbst, ein Plugin für diese Session, `~/.claude/CLAUDE.md`, `~/.claude/rules`, die `CLAUDE.md` und `.claude/rules` im Ordner der Session und darüber sowie das `MEMORY.md` des Projekts. Die App prüft das alle 10 Sekunden, egal ob die Änderung vom Knopf, von `claude plugin update` im Terminal oder von einer anderen Session kommt. Sie vergleicht Inhalte, nicht Änderungszeiten: Neu geschriebene Dateien mit gleichem Inhalt zählen nicht. Schreibt eine Session selbst eine Memory, bekommt auch sie das ↻.
+Ein blaues ↻ hinter dem Namen heisst: Seit dem Start der Session hat sich etwas geändert, das Claude Code nur beim Start liest. Dazu gehören Claude Code selbst, ein Plugin, das für diese Session installiert ist, `~/.claude/CLAUDE.md`, `~/.claude/rules`, die `CLAUDE.md` und `.claude/rules` im Ordner der Session und darüber sowie das `MEMORY.md` des Projekts. Die App prüft das alle 10 Sekunden, egal ob die Änderung vom Knopf, von `claude plugin update` im Terminal oder von einer anderen Session kommt. Sie vergleicht Inhalte, nicht Änderungszeiten: Neu geschriebene Dateien mit gleichem Inhalt zählen nicht. Schreibt eine Session selbst eine Memory, bekommt auch sie das ↻.
 
 «Wartet auf dich» erlischt, sobald die Session geöffnet wird. «Braucht Freigabe» bleibt dagegen stehen, bis die Freigabe beantwortet ist: Claude führt das Werkzeug aus, du schickst einen Prompt, brichst mit Esc ab, oder Claude beendet die Antwort.
 
-Offene Freigaben aller Sessions sammelt der rot umrandete Block «Freigaben» über der Liste, die älteste zuoberst. Jede Zeile nennt Session, Werkzeug, den Befehl oder Pfad und die Wartezeit; ein Klick öffnet das Terminal der Session, dort beantwortest du die Freigabe. Liegt das Fenster im Hintergrund, meldet Windows jede neue Freigabe zusätzlich als Benachrichtigung, ein Klick darauf öffnet die Session. Fragt Claude in einer Session mehrmals hintereinander, zeigt der Block die jüngste Frage.
+Offene Freigaben aller Sessions sammelt der rot umrandete Block «Freigaben» über der Liste, die älteste zuoberst. Jede Zeile nennt Session, Werkzeug, den Befehl oder Pfad und die Wartezeit; ein Klick öffnet das Terminal der Session, dort beantwortest du die Freigabe. Liegt das Fenster im Hintergrund, meldet Windows jede neue Freigabe zusätzlich als Benachrichtigung, ein Klick darauf öffnet die Session. Ist das Fenster geschlossen, meldet das Backend die Freigabe. Ein Klick auf diese Meldung öffnet die App nicht. Fragt Claude in einer Session mehrmals hintereinander, zeigt der Block die jüngste Frage.
 
 Der Fenstertitel zeigt die Zahl der offenen Freigaben und der wartenden Sessions, etwa «(1 Freigabe · 2 neu)», und liegt das Fenster im Hintergrund, blinkt der Taskleisten-Knopf, wenn eine Session hinzukommt. Ein roter Zähler am App-Icon in der Taskleiste zeigt die Summe beider Zahlen. Unter Linux erscheint er nur, wenn die Desktop-Umgebung Zähler am Icon unterstützt.
 
 Das Kontextmenü (Rechtsklick auf einen Eintrag) bietet: Umbenennen, Notiz bearbeiten, Tags bearbeiten, Resume-Befehl kopieren, Ordner öffnen, Link öffnen (nur bei Sessions aus einem Link), Neu starten, Session beenden, Arbeitsverzeichnis ändern, Als neue Session forken, Veraltete Sessions neu starten, Archivieren/Wiederherstellen und Endgültig entfernen. Das Archiv zeigt die zuletzt archivierte Session zuoberst. Vor dieser Sortierung archivierte Sessions reihen sich nach ihrer letzten Aktivität ein. «Entfernen» löscht nur den Listeneintrag; das Transcript von Claude Code bleibt erhalten und ist mit `claude --resume <id>` weiter erreichbar.
 
-Löscht man eine Session ausserhalb der App, etwa in Claude Desktop, verschwindet ihr Transcript. Die App entfernt solche Einträge selbst, beim Start und danach alle 4 Stunden, aus der Liste und aus dem Archiv. Ausgenommen sind laufende Sessions und solche, die noch keinen Prompt bekommen haben, denn Claude Code legt das Transcript erst mit dem ersten Prompt an. Fehlt der Ordner `~/.claude/projects` ganz, entfernt die App nichts.
+Löscht man eine Session ausserhalb der App, etwa in Claude Desktop, verschwindet ihr Transcript. Die App entfernt solche Einträge selbst, beim Start des Backends und danach alle 4 Stunden, aus der Liste und aus dem Archiv. Ausgenommen sind laufende Sessions und solche, die noch keinen Prompt bekommen haben, denn Claude Code legt das Transcript erst mit dem ersten Prompt an. Fehlt der Ordner `~/.claude/projects` ganz, entfernt die App nichts.
+
+## Backend
+
+Das Backend ist ein eigener Prozess ohne Fenster. Die App startet es, wenn noch keines läuft, und verbindet sich mit ihm. Es hält die `claude`-Prozesse, ihren Status und ihre Bildschirme. Läuft keine Session mehr und ist kein Fenster offen, beendet es sich nach kurzer Zeit selbst.
+
+Endet das Backend unerwartet, enden auch die Sessions. Die Seitenleiste meldet es, die App startet ein neues, und Enter im Terminal setzt eine Session fort. Endet auch das neue innert einer Minute, versucht es die App nicht weiter und bietet stattdessen den Knopf «Erneut versuchen» an.
+
+Schlägt eine Aktion fehl, steht der Grund in einem Kasten in der Seitenleiste.
 
 ## Wo die App Daten ablegt
 
 | Datei | Inhalt | Zugriff |
 |---|---|---|
 | `%APPDATA%\claude-sessions\sessions.json` (Linux: `~/.config/claude-sessions/`) | Name, Notiz, Arbeitsverzeichnis, Session-ID, Link, Zeitstempel, Archiv-Flag und -Zeitpunkt, zusätzliche `claude`-Argumente und noch nicht ausgeführte Vorbereitungsbefehle pro Session | lesen, schreiben |
+| `%APPDATA%\claude-sessions\backend.json` | Adresse, Prozess-ID und Zugangstoken des laufenden Backends | lesen, schreiben |
+| `%APPDATA%\claude-sessions\backend.log`, `gui.log` | Fehler und wichtige Ereignisse von Backend und Fenster, ohne Prompts und Terminal-Inhalte. Ab 1 MB beginnt eine neue Datei, die alte bleibt als `.log.1` | schreiben |
 | `%APPDATA%\claude-sessions\crash.log` | Zeitpunkt, Grund und Exit-Code, wenn ein Prozess der App endet. Ein Absturz des Hauptprozesses hinterlässt hier keine Zeile, nur einen Dump | schreiben |
 | `%APPDATA%\claude-sessions\Crashpad\` | Minidumps bei Abstürzen. Sie enthalten Speicherinhalte der App und bleiben lokal | schreiben |
-| `~/.claude/projects/*/<id>.jsonl` | Transcripts von Claude Code | nur Existenzprüfung, kein Inhalt |
+| `~/.claude/projects/*/<id>.jsonl` | Transcripts von Claude Code | Existenzprüfung; Inhalt nur bei Strg+Klick auf `[Image #N]`, um das Bild zu lesen |
 | `~/.claude/history.jsonl` | Prompt-Verlauf von Claude Code | lesen bei Alt+Pfeil, gefiltert auf die eigene Session |
 
 Die App schreibt nichts in `~/.claude` und ändert keine Einstellungen von Claude Code dauerhaft.

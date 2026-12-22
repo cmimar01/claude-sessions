@@ -170,23 +170,23 @@ li.selected {
   color: #f14c4c;
 }
 
-#update-result {
+.notice {
   border: 1px solid #555;
   border-radius: 3px;
   padding: 4px;
 }
 
-#update-result[hidden],
-#update-result [hidden] {
+.notice[hidden],
+.notice [hidden] {
   display: none;
 }
 
-#update-result h2 {
+.notice h2 {
   margin: 0 0 4px;
   font-size: inherit;
 }
 
-#update-result p {
+.notice p {
   margin: 0 0 4px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
