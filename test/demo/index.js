@@ -13,7 +13,7 @@ const { isolatedEnv } = require('../isolated-env');
 const { endOwnProcesses, recordedProcesses } = require('../own-processes');
 const { conversationOf } = require('./conversations');
 const { foldersIn } = require('./folders');
-const { samples } = require('./samples');
+const { otherFolders, samples } = require('./samples');
 
 const PREFIX = 'claude-sessions-demo-';
 const MINUTE_MS = 60000;
@@ -35,13 +35,14 @@ function writeHistory(homeDir, sessions) {
 }
 
 function writeSessions({ dataDir, sourceDir, homeDir }) {
-  const sessions = samples.map(({ name, folder, tags, note, archived = false }, index) => {
+  const sessions = samples.map(({ name, folder, tags, note, link, archived = false }, index) => {
     const id = crypto.randomUUID();
     const at = new Date(Date.now() - (index + 1) * 47 * MINUTE_MS).toISOString();
     const cwd = path.join(sourceDir, folder);
     fs.mkdirSync(cwd, { recursive: true });
-    return { id, claudeSessionId: id, name, cwd, tags, note, archived, createdAt: at, lastPromptAt: at };
+    return { id, claudeSessionId: id, name, cwd, link, tags, note, archived, createdAt: at, lastPromptAt: at };
   });
+  otherFolders.forEach((folder) => fs.mkdirSync(path.join(sourceDir, folder), { recursive: true }));
   writeHistory(homeDir, sessions);
   fs.writeFileSync(path.join(sourceDir, 'infra', 'CLAUDE.md'), 'Vorsicht mit Staging.\n');
   fs.writeFileSync(path.join(dataDir, 'sessions.json'), JSON.stringify({ defaultCwd: sourceDir, sessions }));
@@ -127,13 +128,14 @@ async function startBackend(env, ready) {
   await Promise.race([ready, failed]);
 }
 
-// What the UI says at the end is about sessions that go on. Here they do not, so it is only shown after an error.
+// What the UI says at the end is mostly about sessions that go on. Here they do not, so it is only shown after an error
+// and before an update.
 async function runUi(env) {
   const ui = spawn(process.execPath, [uiPath], { env, stdio: ['inherit', 'inherit', 'pipe'] });
   let errors = '';
   ui.stderr.on('data', (data) => (errors += data));
   const [code] = await once(ui, 'close');
-  if (code) process.stderr.write(errors);
+  if (code || errors.includes('wird jetzt auf Version')) process.stderr.write(errors);
   return code;
 }
 

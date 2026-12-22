@@ -6,13 +6,16 @@ const net = require('node:net');
 const path = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
 const { pipeAddress } = require('../../backend/address');
-const { startSessionBackend } = require('../../backend/index');
 const { foldersIn } = require('./folders');
 const { createPlay } = require('./play');
+const { installStandIns } = require('./stand-ins');
+
+installStandIns(process.env.CLAUDE_SESSIONS_DEMO_DIR);
+const { startSessionBackend } = require('../../backend/index');
 
 // Between two ends: node-pty can fail if many terminals end at the same moment.
 const END_PAUSE_MS = 150;
-const demoClaudePath = path.join(__dirname, 'claude.js');
+const demoClaudePath = path.join(__dirname, 'claude-cli.js');
 
 function openBackend(folders) {
   const { NODE_OPTIONS, ...env } = process.env;
