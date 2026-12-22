@@ -38,12 +38,14 @@ async function folderNames(dir) {
 const isText = (value) => typeof value === 'string';
 const isOptionalText = (value) => value === undefined || isText(value);
 const isFlag = (value) => typeof value === 'boolean';
-// What a pseudo console can take.
-const isLength = (value) => Number.isInteger(value) && value >= 1 && value <= 32767;
+// Far more than any screen shows. The memory for the screen of a session grows with it.
+const maxCols = 2000;
+const maxRows = 1000;
+const isLengthUpTo = (max) => (value) => Number.isInteger(value) && value >= 1 && value <= max;
 const isIdOrNull = (value) => value === null || isText(value);
 
 const session = { id: isText };
-const size = { cols: isLength, rows: isLength };
+const size = { cols: isLengthUpTo(maxCols), rows: isLengthUpTo(maxRows) };
 
 function checkParams(name, checks, params) {
   const wrong = Object.keys(checks).find((key) => !checks[key](params[key]));

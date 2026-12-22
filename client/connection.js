@@ -141,7 +141,9 @@ async function connectStream(stream, { kind, token, takeOver = false }) {
       return backend.occupiedBy;
     },
     takeOver: () => sayHello(true),
-    call: (method, params) => call(method, params),
+    // An event that follows the answer can be handled before the promise resolves. Whoever depends on the order, as
+    // with the snapshot of `attach`, passes `onAnswer(result, error)`, which is called before.
+    call: (method, params, onAnswer) => call(method, params, onAnswer),
     // `close` means that the backend has gone, not that this UI was taken over or has closed the connection itself.
     on: events.on,
     close,

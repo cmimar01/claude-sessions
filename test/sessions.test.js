@@ -7,6 +7,7 @@ const { claudeArgs, createSessions, resumeCommand, sessionEnv } = require('../ba
 const { createStatus } = require('../backend/status');
 const { createStore } = require('../backend/store');
 const { claudeSetup, until } = require('./claude-setup');
+const { openTerminal, terminalState, writeTo } = require('./terminal-state');
 
 const isWindows = process.platform === 'win32';
 const session = { id: 'a', claudeSessionId: 'c1', name: 'Eins' };
@@ -95,7 +96,9 @@ test('attach starts claude in the folder and size of the session, its output arr
   assert.equal(start.noFlicker, '1');
   assert.deepEqual(sessions.runningIds(), [id]);
   assert.deepEqual(eventsOf('running-changed'), [{ event: 'running-changed', ids: [id] }]);
-  sessions.attach({ id, cols: 100, rows: 30 });
+  const { snapshot, ...rest } = await sessions.attach({ id, cols: 100, rows: 30 });
+  assert.match(snapshot, /fake claude bereit/);
+  assert.deepEqual(rest, { cols: 100, rows: 30, running: true });
   assert.equal(eventsOf('running-changed').length, 1, 'a second attach starts nothing');
 });
 
@@ -210,12 +213,11 @@ test('a missing folder is reported in the terminal', async (t) => {
   const { sessions, store, dir, events } = openSessions(t);
   const cwd = path.join(dir, 'missing');
   const { id } = store.create({ name: 'Eins', cwd });
-  sessions.attach({ id, cols: 80, rows: 24 });
-  assert.deepEqual(events, [
-    { event: 'pty-data', id, data: `\x1b[31mPfad nicht gefunden: ${cwd}\x1b[0m\r\n` },
-    { event: 'running-changed', ids: [] },
-    { event: 'pty-exit', id },
-  ]);
+  const { snapshot, running } = await sessions.attach({ id, cols: 1000, rows: 24 });
+  assert.ok(snapshot.includes(`Pfad nicht gefunden: ${cwd}`));
+  assert.equal(running, false);
+  await delay(0);
+  assert.deepEqual(events, [{ event: 'running-changed', ids: [] }], 'the answer already tells the end');
 });
 
 test('a program that cannot be started is reported in the terminal', { skip: !isWindows }, async (t) => {
@@ -232,15 +234,18 @@ test('a program that cannot be started is reported in the terminal', { skip: !is
     log: () => {},
   });
   const { id } = store.create({ name: 'Eins', cwd: setup.workDir });
-  sessions.attach({ id, cols: 80, rows: 24 });
-  assert.match(events[0].data, /^\x1b\[31mStart fehlgeschlagen: .+\x1b\[0m\r\n$/);
-  assert.deepEqual(events.at(-1), { event: 'pty-exit', id });
+  const { snapshot, running } = await sessions.attach({ id, cols: 80, rows: 24 });
+  assert.match(snapshot, /Start fehlgeschlagen: ./);
+  assert.equal(running, false);
+  sessions.restart({ id });
+  await until(() => events.at(-1).event === 'pty-exit');
+  assert.match(events.at(-2).data, /^\x1b\[31mStart fehlgeschlagen: .+\x1b\[0m\r\n$/);
   assert.equal(sessions.hasProcesses(), false);
 });
 
-test('attach to an unknown session fails', (t) => {
+test('attach to an unknown session fails', async (t) => {
   const { sessions } = openSessions(t);
-  assert.throws(() => sessions.attach({ id: 'gone', cols: 80, rows: 24 }), { code: 'unknown-session' });
+  await assert.rejects(() => sessions.attach({ id: 'gone', cols: 80, rows: 24 }), { code: 'unknown-session' });
 });
 
 test('a changed folder is used at once by a running session, a missing one is refused', async (t) => {
@@ -292,14 +297,14 @@ test('launch creates a session from a plan', (t) => {
 });
 
 test('setup runs once in its own folder, then claude starts in the same size', async (t) => {
-  const { sessions, store, claudeLog, output, homeDir, workDir, eventsOf } = openSessions(t);
+  const { sessions, store, claudeLog, homeDir, workDir, eventsOf } = openSessions(t);
   const setup = { cwd: homeDir, commands: ['mkdir vorbereitet'] };
   const { id } = store.create({ name: 'Eins', cwd: workDir, setup });
-  sessions.attach({ id, cols: 101, rows: 31 });
+  const { snapshot } = await sessions.attach({ id, cols: 101, rows: 31 });
   assert.equal(store.find(id).setup, undefined);
   assert.deepEqual(sessions.runningIds(), [id]);
   const [start] = await until(() => claudeLog('start').length && claudeLog('start'));
-  assert.ok(output(id).startsWith('\x1b[36m> mkdir vorbereitet\x1b[0m\r\n'));
+  assert.match(snapshot, /> mkdir vorbereitet/);
   assert.equal(fs.existsSync(path.join(homeDir, 'vorbereitet')), true);
   assert.deepEqual([start.cwd, start.cols, start.rows], [workDir, 101, 31]);
   assert.deepEqual(eventsOf('pty-exit'), []);
@@ -340,12 +345,12 @@ for (const [name, end] of Object.entries(endsOfSetup)) {
   });
 }
 
-test('a setup folder that is missing is reported', (t) => {
-  const { sessions, store, output, dir, workDir } = openSessions(t);
+test('a setup folder that is missing is reported', async (t) => {
+  const { sessions, store, dir, workDir } = openSessions(t);
   const setup = { cwd: path.join(dir, 'missing'), commands: ['mkdir x'] };
   const { id } = store.create({ name: 'Eins', cwd: workDir, setup });
-  sessions.attach({ id, cols: 80, rows: 24 });
-  assert.equal(output(id), `\x1b[31mPfad nicht gefunden: ${setup.cwd}\x1b[0m\r\n`);
+  const { snapshot } = await sessions.attach({ id, cols: 1000, rows: 24 });
+  assert.ok(snapshot.includes(`Pfad nicht gefunden: ${setup.cwd}`));
 });
 
 test('stopAll leaves no process and nothing starts afterwards', async (t) => {
@@ -367,3 +372,73 @@ test('stopAll also ends a process that ignores the hangup', { skip: isWindows },
   assert.deepEqual(alivePids(), []);
   assert.equal(sessions.hasProcesses(), false);
 });
+
+async function shownText({ snapshot, cols, rows }) {
+  const term = openTerminal({ cols, rows });
+  await writeTo(term, snapshot);
+  return terminalState(term).normal.rows.join('\n').replace(/<[^>]*>/g, '');
+}
+
+test('attaching with another size resizes the process and the screen', async (t) => {
+  const { id, sessions, claudeLog } = await openRunning(t);
+  const { cols, rows } = await sessions.attach({ id, cols: 70, rows: 20 });
+  assert.deepEqual([cols, rows], [70, 20]);
+  const [resize] = await until(() => claudeLog('resize').length && claudeLog('resize'));
+  assert.deepEqual([resize.cols, resize.rows], [70, 20]);
+});
+
+test('without a UI output is recorded but not sent', async (t) => {
+  const { id, sessions, claudeLog, events } = await openRunning(t);
+  sessions.detachAll();
+  events.length = 0;
+  sessions.write({ id, data: `print ${JSON.stringify('unbeobachtet')}\r` });
+  await until(() => claudeLog('input').length);
+  await until(async () => {
+    const answer = await sessions.attach({ id, cols: 100, rows: 30 });
+    sessions.detachAll();
+    return (await shownText(answer)).includes('unbeobachtet');
+  });
+  assert.deepEqual(events, []);
+});
+
+test('the screen of an ended session stays and the next process writes below it', async (t) => {
+  const { id, sessions, eventsOf, claudeLog } = await openRunning(t);
+  sessions.write({ id, data: `print ${JSON.stringify('vor dem Ende\r\n')}\r` });
+  await until(() => claudeLog('input').length);
+  // As separate output, or the end could overtake it.
+  sessions.write({ id, data: 'exit 0\r' });
+  await until(() => eventsOf('pty-exit').length);
+  sessions.detachAll();
+  const answer = await sessions.attach({ id, cols: 100, rows: 30 });
+  assert.equal(answer.running, true);
+  assert.match(await shownText(answer), /vor dem Ende/);
+});
+
+test('restart empties the screen of a UI that has attached', async (t) => {
+  const { id, sessions, claudeLog, events } = await openRunning(t);
+  const term = openTerminal({ cols: 100, rows: 30 });
+  await writeTo(term, 'von vorher\x1b[?1003h');
+  events.length = 0;
+  sessions.restart({ id });
+  await until(() => claudeLog('start').length === 2);
+  await until(() => events.some(({ data }) => data?.includes('bereit')));
+  for (const { event, data } of events) if (event === 'pty-data') await writeTo(term, data);
+  const { snapshot } = await sessions.attach({ id, cols: 100, rows: 30 });
+  const other = openTerminal({ cols: 100, rows: 30 });
+  await writeTo(other, snapshot);
+  assert.deepEqual(terminalState(term), terminalState(other));
+  assert.doesNotMatch(terminalState(term).normal.rows.join(), /vorher/);
+});
+
+for (const [name, leave] of Object.entries({
+  archive: (sessions, id) => sessions.archive({ id, archived: true }),
+  restart: (sessions, id) => sessions.restart({ id }),
+})) {
+  test(`${name} drops the old screen`, async (t) => {
+    const { id, sessions, output } = await openRunning(t);
+    sessions.write({ id, data: `print ${JSON.stringify('von vorher')}\r` });
+    await until(() => output(id).includes('von vorher'));
+    leave(sessions, id);
+    assert.doesNotMatch(await shownText(await sessions.attach({ id, cols: 100, rows: 30 })), /von vorher/);
+  });
+}

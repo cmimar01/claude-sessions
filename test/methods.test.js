@@ -180,11 +180,13 @@ test('missing params and params of another type are refused and change nothing',
 test('sizes that no terminal can have are refused', (t) => {
   const { methods, session } = openMethods(t);
   for (const name of ['attach', 'resize']) {
-    for (const wrong of [0, -1, 80.5, 32768, NaN, Infinity, '80', null]) {
+    for (const wrong of [0, -1, 80.5, 2001, NaN, Infinity, '80', null]) {
       assert.throws(() => methods[name]({ id: session.id, cols: wrong, rows: 24 }), { code: 'bad-params' });
       assert.throws(() => methods[name]({ id: session.id, cols: 80, rows: wrong }), { code: 'bad-params' });
     }
-    methods[name]({ id: session.id, cols: 1, rows: 32767 });
+    assert.throws(() => methods[name]({ id: session.id, cols: 80, rows: 1001 }), { code: 'bad-params' });
+    methods[name]({ id: session.id, cols: 2000, rows: 1000 });
+    methods[name]({ id: session.id, cols: 1, rows: 1 });
   }
 });
 

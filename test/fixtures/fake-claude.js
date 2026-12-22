@@ -1,5 +1,6 @@
 // Stands in for claude. Appends what happens to it to the file in FAKE_CLAUDE_LOG, one JSON object per line, because
-// a pseudo console wraps long output. Lines typed into it: "exit <code>", "hook <event as JSON>" and "flood".
+// a pseudo console wraps long output. Lines typed into it: "exit <code>", "hook <event as JSON>",
+// "print <output as JSON>", "count <number>" and "flood".
 const { execFileSync } = require('child_process');
 const fs = require('fs');
 
@@ -28,11 +29,22 @@ function flood() {
   setTimeout(() => process.exit(0), 700);
 }
 
+// Numbered lines without a pause.
+function count(from, to) {
+  const lines = Array.from({ length: Math.min(50, to - from) }, (_, i) => `\x1b[3${i % 8}mZeile ${from + i}\x1b[0m\r\n`);
+  process.stdout.write(lines.join(''), () => {
+    if (from + lines.length < to) count(from + lines.length, to);
+    else process.stdout.write('gezählt');
+  });
+}
+
 function handleLine(line) {
   log('input', { line });
   const [command, rest] = [line.split(' ')[0], line.slice(line.indexOf(' ') + 1)];
   if (command === 'exit') process.exit(Number(rest));
   if (command === 'flood') flood();
+  if (command === 'print') process.stdout.write(JSON.parse(rest));
+  if (command === 'count') count(0, Number(rest));
   if (command === 'hook') log('hook', { answer: runHook(JSON.parse(rest)) });
 }
 

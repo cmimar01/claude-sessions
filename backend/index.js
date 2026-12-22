@@ -182,7 +182,10 @@ async function startSessionBackend({
       return createMethods(services);
     },
     isInUse: () => services.sessions.hasProcesses(),
-    onConnectionChange: () => services.status.setView({ id: null, focused: false }),
+    onConnectionChange: () => {
+      services.status.setView({ id: null, focused: false });
+      services.sessions.detachAll();
+    },
     log,
   });
   if (!backend) {

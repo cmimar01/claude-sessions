@@ -8,6 +8,7 @@ const { startSessionBackend } = require('../backend/index');
 const { readBackendInfo } = require('../backend/address');
 const { connect } = require('../client/connection');
 const { claudeSetup, until } = require('./claude-setup');
+const { openTerminal, terminalState, writeTo } = require('./terminal-state');
 
 const eventNames = [
   'pty-data', 'pty-exit', 'running-changed', 'list-changed', 'busy-changed', 'permissions-changed', 'attention-changed',
@@ -149,6 +150,96 @@ test('work reported late by the old process ends with the start of the new one',
   await hook({ hook_event_name: 'SessionStart' });
   const { busy, permissions, running } = await ui.call('list');
   assert.deepEqual([busy, permissions, running], [[], [], [id]]);
+});
+
+test('a UI that attaches while a program writes without pause shows the same as one attached all along', async (t) => {
+  const { openUi, openSession } = await openBackend(t);
+  const ui = await openUi();
+  const size = { cols: 100, rows: 30 };
+  // The first terminal gets all events of the connection, the other only a snapshot and what follows it. The first
+  // starts with a snapshot as well, since the program may already have written something.
+  const always = openTerminal(size);
+  const { id } = await openSession(ui);
+  let isAttached = false;
+  let output = '';
+  let latest = null;
+  ui.on('pty-data', ({ data }) => {
+    output += data;
+    if (isAttached) always.write(data);
+    latest?.write(data);
+  });
+  await ui.call('attach', { id, ...size }, ({ snapshot }) => {
+    isAttached = true;
+    always.write(snapshot);
+  });
+
+  await ui.call('write', { id, data: 'count 100000\r' });
+  let attachedWhileWriting = 0;
+  while (!output.includes('gezählt')) {
+    const before = output.length;
+    await ui.call('attach', { id, ...size }, ({ snapshot, running }) => {
+      assert.equal(running, true);
+      latest?.dispose();
+      latest = openTerminal(size);
+      latest.write(snapshot);
+    });
+    await until(() => output.length > before || output.includes('gezählt'));
+    attachedWhileWriting++;
+  }
+  t.diagnostic(`attached ${attachedWhileWriting} times`);
+  assert.ok(attachedWhileWriting > 1);
+  await Promise.all([always, latest].map((term) => writeTo(term, '')));
+  assert.match(terminalState(always).normal.rows.join(), /Zeile 99999/);
+  assert.deepEqual(terminalState(latest), terminalState(always));
+});
+
+test('output of a session goes only to a UI that has attached it', async (t) => {
+  const { openUi, openSession, backend, claudeLog } = await openBackend(t);
+  const gui = await openUi('gui');
+  const { id } = await openSession(gui);
+  const tui = await openUi('tui');
+  backend.sessions.write({ id, data: `print ${JSON.stringify('dazwischen')}\r` });
+  await until(() => claudeLog('input').length);
+  let snapshot = '';
+  await until(async () => {
+    ({ snapshot } = await backend.sessions.attach({ id, cols: 100, rows: 30 }));
+    backend.sessions.detachAll();
+    return snapshot.includes('dazwischen');
+  });
+  assert.equal(tui.last('pty-data'), undefined);
+
+  assert.match((await tui.call('attach', { id, cols: 100, rows: 30 })).snapshot, /dazwischen/);
+  await tui.call('write', { id, data: 'exit 0\r' });
+  await until(() => tui.last('pty-exit'));
+});
+
+// Windows answers most queries in the pseudo console, so that they never get here. See displays.test.js for the rest.
+test('a program gets exactly one answer, with a UI and without', { skip: process.platform === 'win32' }, async (t) => {
+  const { openUi, openSession, backend, claudeLog } = await openBackend(t);
+  const ui = await openUi();
+  const { id } = await openSession(ui);
+  const term = openTerminal({ cols: 100, rows: 30 });
+  term.onData((data) => ui.call('write', { id, data }).catch(() => {}));
+  ui.on('pty-data', ({ data }) => term.write(data));
+  const ask = async (query) => {
+    const printed = () => claudeLog('input').filter(({ line }) => line.startsWith('print')).length;
+    const before = printed();
+    backend.sessions.write({ id, data: `print ${JSON.stringify(query)}\r` });
+    await until(() => printed() > before);
+    // The answers have no end of line. The one to the last query comes last, the terminal answers in order.
+    const answered = () => claudeLog('input').map(({ line }) => line).join('').split(JSON.stringify(query)).at(-1);
+    await until(() => {
+      backend.sessions.write({ id, data: '\r' });
+      return answered().includes('$y');
+    });
+    return answered();
+  };
+  const query = '\x1b[5;7H\x1b[6n\x1b[?2004$p';
+  const answer = '\x1b[5;7R\x1b[?2004;2$y';
+  assert.equal(await ask(query), answer);
+  // The backend may still take the UI for connected when the query arrives.
+  ui.close();
+  assert.equal(await ask(query), answer);
 });
 
 test('failures end up in backend.log, without what was in the hook', async (t) => {

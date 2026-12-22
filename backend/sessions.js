@@ -3,10 +3,12 @@ const fs = require('fs');
 const path = require('path');
 const { setTimeout: delay } = require('timers/promises');
 const { promisify } = require('util');
+const { createDisplays } = require('./displays');
 const { isDirectory } = require('./files');
 const { setupShell } = require('./launch-plan');
 const { isWebUrl, linkLabels } = require('./link');
 const { describeError } = require('./log');
+const { softColors, standardColors } = require('./screens');
 const { spawnTerminal } = require('./terminal');
 const { truncate } = require('./text');
 
@@ -84,6 +86,12 @@ function createSessions({ store, status, hooks, emit, claude, env, projectsDir, 
   const ptys = new Map();
   const sizes = new Map();
   let lastSize = DEFAULT_SIZE;
+  const displays = createDisplays({
+    emit,
+    input: (id, data) => ptys.get(id)?.write(data),
+    colors: () => (store.state.softTerminal ? softColors : standardColors),
+    log,
+  });
   const titleProcesses = new Set();
   // Every process with the promise of its end, also those already killed but not gone yet.
   const processes = new Map();
@@ -108,13 +116,16 @@ function createSessions({ store, status, hooks, emit, claude, env, projectsDir, 
     sizes.set(id, lastSize);
   }
 
+  function sizeOf(id) {
+    return sizes.get(id) ?? lastSize;
+  }
+
   function spawnTracked(id, file, args, cwd, onExit) {
-    const size = sizes.get(id) ?? lastSize;
-    const proc = spawnTerminal(file, args, { cwd, ...size, env: sessionEnv(env), log });
+    const proc = spawnTerminal(file, args, { cwd, ...sizeOf(id), env: sessionEnv(env), log });
     const isCurrentProcess = () => ptys.get(id) === proc;
     // After a restart the rest of the old output must not get between the new one.
     proc.onData((data) => {
-      if (isCurrentProcess()) emit('pty-data', { id, data });
+      if (isCurrentProcess()) displays.print(id, data);
     });
     proc.onExit((event) => {
       if (!isCurrentProcess()) return;
@@ -129,11 +140,11 @@ function createSessions({ store, status, hooks, emit, claude, env, projectsDir, 
   function reportExit(id) {
     status.end(id);
     sendRunning();
-    emit('pty-exit', { id });
+    displays.reportExit(id);
   }
 
   function reportFailure(id, text) {
-    emit('pty-data', { id, data: `\x1b[31m${text}\x1b[0m\r\n` });
+    displays.print(id, `\x1b[31m${text}\x1b[0m\r\n`);
     reportExit(id);
   }
 
@@ -141,6 +152,7 @@ function createSessions({ store, status, hooks, emit, claude, env, projectsDir, 
   function start(id) {
     if (isEnding) return;
     const session = store.get(id);
+    displays.open(id, sizeOf(id));
     try {
       if (session.setup) runSetup(session);
       else startClaude(session);
@@ -170,7 +182,7 @@ function createSessions({ store, status, hooks, emit, claude, env, projectsDir, 
       reportFailure(id, `Pfad nicht gefunden: ${setup.cwd}`);
       return;
     }
-    emit('pty-data', { id, data: setup.commands.map((command) => `\x1b[36m> ${command}\x1b[0m\r\n`).join('') });
+    displays.print(id, setup.commands.map((command) => `\x1b[36m> ${command}\x1b[0m\r\n`).join(''));
     const [shell, args] = setupShell(setup.commands);
     spawnTracked(id, shell, args, setup.cwd, ({ exitCode }) => {
       if (exitCode === 0) start(id);
@@ -178,18 +190,25 @@ function createSessions({ store, status, hooks, emit, claude, env, projectsDir, 
     });
   }
 
-  function attach({ id, cols, rows }) {
-    if (ptys.has(id)) return;
-    rememberSize(id, { cols, rows });
-    start(id);
+  // Starts the session if it is not running; what it has shown before stays above. The events with its output follow
+  // after the answer.
+  async function attach({ id, cols, rows }) {
+    const hadSize = sizes.get(id);
+    if (hadSize?.cols !== cols || hadSize.rows !== rows) resize({ id, cols, rows });
+    displays.open(id, { cols, rows });
+    if (!ptys.has(id)) start(id);
+    const running = ptys.has(id);
+    return { snapshot: await displays.attach(id), cols, rows, running };
   }
 
   function write({ id, data }) {
+    displays.noteInput(id, data);
     ptys.get(id)?.write(data);
   }
 
   function resize({ id, cols, rows }) {
     rememberSize(id, { cols, rows });
+    displays.resize(id, { cols, rows });
     try {
       ptys.get(id)?.resize(cols, rows);
     } catch {
@@ -209,23 +228,28 @@ function createSessions({ store, status, hooks, emit, claude, env, projectsDir, 
   function stop({ id }) {
     if (!ptys.has(id)) return;
     kill(id);
-    emit('pty-exit', { id });
+    displays.reportExit(id);
   }
 
   function restart({ id }) {
     store.get(id);
     kill(id);
+    displays.reset(id);
     start(id);
   }
 
   function remove({ id }) {
     kill(id);
+    displays.remove(id);
     sizes.delete(id);
     store.remove(id);
   }
 
   function archive({ id, archived }) {
-    if (archived) kill(id);
+    if (archived) {
+      kill(id);
+      displays.remove(id);
+    }
     store.update(id, { archived, ...(archived && { archivedAt: new Date().toISOString() }) });
   }
 
@@ -324,6 +348,7 @@ function createSessions({ store, status, hooks, emit, claude, env, projectsDir, 
   return {
     create,
     attach,
+    detachAll: displays.detachAll,
     write,
     resize,
     stop,
