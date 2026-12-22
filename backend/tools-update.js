@@ -1,3 +1,4 @@
+const { describeError } = require('./log');
 const { runFile } = require('./run-file');
 const { sessionEnv } = require('./sessions');
 
@@ -19,6 +20,7 @@ function createToolsUpdate({
   homeDir,
   emit,
   startupContext,
+  log = () => {},
   commandTimeoutMs = COMMAND_TIMEOUT_MS,
 }) {
   let running = null;
@@ -86,30 +88,21 @@ function createToolsUpdate({
     return { changes, failures, outdatedCount: startupContext.outdatedIds().length };
   }
 
-  async function updateReportingUnreadableVersions() {
-    try {
-      return await updateTools();
-    } catch (error) {
-      if (!(error instanceof VersionsUnreadableError)) throw error;
-      return { error: `Versionen nicht lesbar: ${error.message}` };
-    }
+  function failureResult(error) {
+    if (error instanceof VersionsUnreadableError) return { error: `Versionen nicht lesbar: ${error.message}` };
+    log(`Aktualisierung fehlgeschlagen: ${describeError(error)}`);
+    return { error: error.message };
   }
 
-  // The result also goes out as an event, for a UI that has connected during the update.
+  // Never rejects: the result also goes out as an event, for a UI that has connected during the update, and a failed
+  // call would show the same error a second time.
   async function updateReportingEnd() {
-    let result;
-    try {
-      result = await updateReportingUnreadableVersions();
-      return result;
-    } catch (error) {
-      result = { error: error.message };
-      throw error;
-    } finally {
-      areCommandsRunning = false;
-      running = null;
-      progress = null;
-      emit('update-tools-ended', { result });
-    }
+    const result = await updateTools().catch(failureResult);
+    areCommandsRunning = false;
+    running = null;
+    progress = null;
+    emit('update-tools-ended', { result });
+    return result;
   }
 
   // An update goes on when its UI leaves. Another one that asks meanwhile gets the result of the same update.

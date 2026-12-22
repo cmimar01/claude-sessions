@@ -467,7 +467,7 @@ test('once a shutdown has begun no update starts', async (t) => {
   const ui = await openUi();
   await openSession(ui);
   const down = ui.call('shutdown');
-  await assert.rejects(ui.call('update-tools'), /beendet/);
+  assert.match((await ui.call('update-tools')).error, /beendet/);
   await down;
   assert.deepEqual(claudeLog('command'), []);
 });

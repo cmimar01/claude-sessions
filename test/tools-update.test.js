@@ -1,6 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { createToolsUpdate } = require('../backend/tools-update');
 const { claudeSetup, until } = require('./claude-setup');
@@ -61,9 +62,11 @@ test('every end is reported with the result, also after a failure and for a seco
   assert.deepEqual(ended, [first, second]);
 
   const startupContext = { check: () => Promise.reject(new Error('kaputt')) };
-  const failing = openUpdate(t, { plugins: {} }, { startupContext });
-  await assert.rejects(failing.toolsUpdate.update(), /kaputt/);
+  const logged = [];
+  const failing = openUpdate(t, { plugins: {} }, { startupContext, log: (text) => logged.push(text) });
+  assert.deepEqual(await failing.toolsUpdate.update(), { error: 'kaputt' }, 'as an answer, so that it shows only once');
   assert.deepEqual(failing.ended, [{ error: 'kaputt' }]);
+  assert.match(logged.join(), /^Aktualisierung fehlgeschlagen/);
 });
 
 test('a failing step is reported and the others still run', async (t) => {
@@ -137,11 +140,14 @@ test('the update no longer counts as running after its commands, even if the che
 });
 
 test('after the end of the backend no further command starts', async (t) => {
-  const { toolsUpdate, progress, commands, alivePids } = openUpdate(t);
-  const update = assert.rejects(toolsUpdate.update(), /beendet/);
+  const gate = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'claude-sessions-test-')), 'gate');
+  t.after(() => fs.rmSync(path.dirname(gate), { recursive: true, force: true }));
+  const { toolsUpdate, progress, commands, alivePids } = openUpdate(t, { updateWaitsFor: gate });
+  const update = toolsUpdate.update();
   await until(() => progress.length === 1);
   toolsUpdate.stop();
-  await update;
+  fs.writeFileSync(gate, '');
+  assert.match((await update).error, /beendet/);
   await until(() => alivePids().length === 0);
   assert.deepEqual(commands().slice(3), ['update']);
 });

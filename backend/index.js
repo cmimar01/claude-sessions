@@ -206,7 +206,7 @@ function createServices({
     sessions,
     startupContext,
     outdatedRestart: createOutdatedRestart({ startupContext, sessions, status, log }),
-    toolsUpdate: createToolsUpdate({ claude, env, homeDir, emit, startupContext }),
+    toolsUpdate: createToolsUpdate({ claude, env, homeDir, emit, startupContext, log }),
     transcripts: createTranscripts({ store, sessions, homeDir, imageDir, env, log }),
     launches: createLaunches({ store, homeDir, env, create: sessions.launch }),
     shutdown,
