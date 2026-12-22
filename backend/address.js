@@ -2,9 +2,8 @@ const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { writeFileAtomically } = require('./files');
 
-const RENAME_ATTEMPTS = 50;
-const RENAME_RETRY_MS = 10;
 const isWindows = process.platform === 'win32';
 
 function defaultDataDir() {
@@ -43,28 +42,8 @@ function readBackendInfo(dataDir) {
   }
 }
 
-function writeBackendInfo(dataDir, { address, token, pid, version }, renameAttempts = RENAME_ATTEMPTS) {
-  const tempPath = `${infoPath(dataDir)}.${crypto.randomUUID()}.tmp`;
-  fs.writeFileSync(tempPath, JSON.stringify({ address, token, pid, version }), { mode: 0o600, flag: 'wx' });
-  try {
-    renameWithRetry(tempPath, infoPath(dataDir), renameAttempts);
-  } catch (err) {
-    fs.rmSync(tempPath, { force: true });
-    throw err;
-  }
-}
-
-// Windows refuses to replace a file while a client that waits for the backend is just reading it.
-function renameWithRetry(from, to, attempts) {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      fs.renameSync(from, to);
-      return;
-    } catch (err) {
-      if (!isWindows || attempt === attempts) throw err;
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, RENAME_RETRY_MS);
-    }
-  }
+function writeBackendInfo(dataDir, { address, token, pid, version }, renameAttempts) {
+  writeFileAtomically(infoPath(dataDir), JSON.stringify({ address, token, pid, version }), { mode: 0o600, renameAttempts });
 }
 
 function removeBackendInfo(dataDir) {

@@ -1,0 +1,188 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { createHooks, handleHookEvent } = require('../backend/hooks');
+
+const hookNames = [
+  'SessionStart',
+  'UserPromptSubmit',
+  'PostToolUse',
+  'PostToolUseFailure',
+  'PermissionRequest',
+  'Stop',
+  'Notification',
+];
+
+// Records what the handler does to the status and the store, in order.
+function handle(event, fields = {}) {
+  const session = { id: 'a', claudeSessionId: 'c1', name: 'Ordner', ...fields };
+  const calls = [];
+  const record = (name) => (...args) => calls.push([name, ...args]);
+  const answer = handleHookEvent({
+    session,
+    event,
+    status: {
+      setBusy: record('setBusy'),
+      setPermission: record('setPermission'),
+      clearPermission: record('clearPermission'),
+    },
+    store: { update: record('update') },
+    onStop: record('onStop'),
+  });
+  return { answer, calls };
+}
+
+function submitted(prompt, fields) {
+  const { calls } = handle({ hook_event_name: 'UserPromptSubmit', prompt }, fields);
+  const [, id, changes] = calls.find(([name]) => name === 'update');
+  assert.equal(id, 'a');
+  return changes;
+}
+
+test('SessionStart ends work and permission', () => {
+  const { answer, calls } = handle({ hook_event_name: 'SessionStart', session_id: 'c1' });
+  assert.equal(answer, undefined);
+  assert.deepEqual(calls, [['setBusy', 'a', false], ['clearPermission', 'a']]);
+});
+
+test('SessionStart with a new session id, as after /clear, saves that id', () => {
+  const { calls } = handle({ hook_event_name: 'SessionStart', session_id: 'c2', source: 'clear' });
+  assert.deepEqual(calls.at(-1), ['update', 'a', { claudeSessionId: 'c2' }]);
+});
+
+test('SessionStart answers with the link of the session as context', () => {
+  const { answer } = handle({ hook_event_name: 'SessionStart' }, { link: 'https://example.com/ABC-1' });
+  assert.deepEqual(JSON.parse(answer), {
+    hookSpecificOutput: {
+      hookEventName: 'SessionStart',
+      additionalContext: 'Diese Session gehört zu https://example.com/ABC-1',
+    },
+  });
+});
+
+test('UserPromptSubmit saves the time, clears the permission and starts work', () => {
+  const { calls } = handle({ hook_event_name: 'UserPromptSubmit', prompt: 'Hallo' });
+  assert.deepEqual(calls.map(([name]) => name), ['update', 'clearPermission', 'setBusy']);
+  assert.ok(Date.now() - Date.parse(calls[0][2].lastPromptAt) < 60000);
+  assert.deepEqual(calls[2], ['setBusy', 'a', true]);
+});
+
+test('the first prompt names a session without a name of its own', () => {
+  const { name, autoNamed } = submitted('  Fix\n the   login ', { autoNamed: true });
+  assert.deepEqual({ name, autoNamed }, { name: 'Fix the login', autoNamed: false });
+});
+
+test('a long prompt is cut after 40 characters', () => {
+  const { name } = submitted(`${'a'.repeat(39)} ${'b'.repeat(20)}`, { autoNamed: true });
+  assert.equal(name, `${'a'.repeat(39)}…`);
+});
+
+test('slash commands, empty prompts and named sessions keep the name', () => {
+  for (const prompt of ['/clear', ' /model opus', '  ', undefined]) {
+    assert.deepEqual(Object.keys(submitted(prompt, { autoNamed: true })), ['lastPromptAt']);
+  }
+  assert.deepEqual(Object.keys(submitted('Fix the login')), ['lastPromptAt']);
+});
+
+for (const name of ['PostToolUse', 'PostToolUseFailure']) {
+  test(`${name} means the permission was answered and work goes on`, () => {
+    const { calls } = handle({ hook_event_name: name, tool_name: 'Bash' });
+    assert.deepEqual(calls, [['clearPermission', 'a'], ['setBusy', 'a', true]]);
+  });
+}
+
+test('PermissionRequest ends work and names tool and target', () => {
+  const summaries = [
+    [{ command: 'npm  run\n test' }, 'npm run test'],
+    [{ file_path: '/a.js', content: 'x' }, '/a.js'],
+    [{ notebook_path: '/n.ipynb' }, '/n.ipynb'],
+    [{ url: 'https://example.com', prompt: 'x' }, 'https://example.com'],
+    [{ pattern: 'foo', path: '/src' }, 'foo'],
+    [{ path: '/src' }, '/src'],
+    [{ other: 1 }, ''],
+    [undefined, ''],
+  ];
+  for (const [input, summary] of summaries) {
+    const { calls } = handle({ hook_event_name: 'PermissionRequest', tool_name: 'Tool', tool_input: input });
+    assert.deepEqual(calls, [['setBusy', 'a', false], ['setPermission', 'a', 'Tool', summary]]);
+  }
+});
+
+test('PermissionRequest without a tool name still shows something', () => {
+  const { calls } = handle({ hook_event_name: 'PermissionRequest' });
+  assert.deepEqual(calls.at(-1), ['setPermission', 'a', 'Werkzeug', '']);
+});
+
+test('Notification about a permission only ends work, an elicitation asks', () => {
+  const permission = handle({ hook_event_name: 'Notification', notification_type: 'permission_prompt', message: 'x' });
+  assert.deepEqual(permission.calls, [['setBusy', 'a', false]]);
+  const question = handle({ hook_event_name: 'Notification', notification_type: 'elicitation_dialog', message: 'Wer?' });
+  assert.deepEqual(question.calls, [['setBusy', 'a', false], ['setPermission', 'a', 'Rückfrage', 'Wer?']]);
+});
+
+test('Stop clears the permission, ends work and is passed on afterwards', () => {
+  const { calls } = handle({ hook_event_name: 'Stop' });
+  assert.deepEqual(calls, [['clearPermission', 'a'], ['setBusy', 'a', false], ['onStop', 'a']]);
+});
+
+test('an unknown event does nothing', () => {
+  assert.deepEqual(handle({ hook_event_name: 'PreCompact' }), { answer: undefined, calls: [] });
+});
+
+async function startHooks(t, onEvent) {
+  const hooks = createHooks({ onEvent });
+  await hooks.start();
+  t.after(() => hooks.stop());
+  const forwarder = JSON.parse(hooks.settingsFor('a')).hooks.Stop[0].hooks[0];
+  const post = async (body, url = forwarder.args.at(-1)) => (await fetch(url, { method: 'POST', body })).text();
+  return { hooks, post, url: forwarder.args.at(-1) };
+}
+
+test('the settings forward every hook with curl to the address of the session', async (t) => {
+  const { hooks, url } = await startHooks(t, () => {});
+  const settings = JSON.parse(hooks.settingsFor('a')).hooks;
+  assert.deepEqual(Object.keys(settings), hookNames);
+  assert.match(url, /^http:\/\/127\.0\.0\.1:\d+\/[0-9a-f-]{36}\/a$/);
+  for (const [name, [entry]] of Object.entries(settings)) {
+    assert.equal(entry.matcher, name === 'Notification' ? 'permission_prompt|elicitation_dialog' : undefined);
+    const [{ type, command, args }] = entry.hooks;
+    assert.equal(type, 'command');
+    assert.match(command, /curl(\.exe)?$/);
+    assert.deepEqual(args, ['-s', '-H', 'Content-Type: application/json', '--data-binary', '@-', url]);
+  }
+});
+
+test('a posted event reaches onEvent and is answered with its result', async (t) => {
+  const events = [];
+  const { post } = await startHooks(t, (id, event) => {
+    events.push([id, event]);
+    return event.hook_event_name === 'SessionStart' ? 'Antwort' : undefined;
+  });
+  assert.equal(await post('{"hook_event_name":"SessionStart"}'), 'Antwort');
+  assert.equal(await post('{"hook_event_name":"Stop"}'), '');
+  assert.deepEqual(events, [
+    ['a', { hook_event_name: 'SessionStart' }],
+    ['a', { hook_event_name: 'Stop' }],
+  ]);
+});
+
+test('without the token in the address nothing is handled', async (t) => {
+  const { post, url } = await startHooks(t, () => assert.fail('handled'));
+  const { origin } = new URL(url);
+  assert.equal(await post('{}', `${origin}/other/a`), '');
+});
+
+test('events that cannot be read or handled are logged and the next one still works', async (t) => {
+  const warnings = [];
+  t.mock.method(console, 'warn', (text) => warnings.push(text));
+  const { post } = await startHooks(t, (_id, { fail }) => {
+    if (fail) throw new Error('Platte voll');
+    return 'ok';
+  });
+  for (const body of ['{"a":', 'null', '5']) assert.equal(await post(body), '');
+  assert.equal(await post('{"fail":true}'), '');
+  assert.equal(await post('{}'), 'ok');
+  assert.deepEqual(warnings, [
+    ...Array(3).fill('Hook mit ungültigem JSON für Eintrag a ignoriert'),
+    'Hook für Eintrag a fehlgeschlagen: Platte voll',
+  ]);
+});
