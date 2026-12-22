@@ -1,0 +1,301 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { claudeArgs, createSessions, resumeCommand, sessionEnv } = require('../backend/sessions');
+const { createStatus } = require('../backend/status');
+const { createStore } = require('../backend/store');
+const { claudeSetup, until } = require('./claude-setup');
+
+const isWindows = process.platform === 'win32';
+const session = { id: 'a', claudeSessionId: 'c1', name: 'Eins' };
+
+function openSessions(t, env) {
+  const setup = claudeSetup(t, env);
+  const events = [];
+  const emit = (event, params) => events.push({ event, ...structuredClone(params) });
+  const store = createStore({ dataDir: setup.dataDir, homeDir: setup.homeDir, onChange: () => {} });
+  const status = createStatus({ emit, isRunning: (id) => sessions.isRunning(id), onWorkingChange: () => {} });
+  const sessions = createSessions({
+    store,
+    status,
+    hooks: { settingsFor: (id) => JSON.stringify({ for: id }) },
+    emit,
+    claude: setup.claude,
+    env: setup.env,
+    projectsDir: setup.projectsDir,
+  });
+  setup.cleanUp(() => sessions.stopAll());
+  return {
+    ...setup,
+    sessions,
+    store,
+    status,
+    events,
+    eventsOf: (event) => events.filter((entry) => entry.event === event),
+    output: (id) => events.filter((entry) => entry.event === 'pty-data' && entry.id === id).map(({ data }) => data).join(''),
+  };
+}
+
+// A session whose fake claude runs in a terminal of 100 x 30.
+async function openRunning(t, env) {
+  const context = openSessions(t, env);
+  const { id } = context.store.create({ name: 'Eins', cwd: context.workDir });
+  context.sessions.attach({ id, cols: 100, rows: 30 });
+  await until(() => context.output(id).includes('bereit'));
+  return { ...context, id };
+}
+
+const argCases = {
+  'a new session gets its id and name': [session, {}, ['--session-id', 'c1', '-n', 'Eins']],
+  'a new session without a name of its own gets none': [{ ...session, autoNamed: true }, {}, ['--session-id', 'c1']],
+  'a session with a transcript is resumed': [session, { hasTranscript: true }, ['--resume', 'c1']],
+  'a fork without a transcript forks its source': [
+    { ...session, forkOf: 'c0' },
+    {},
+    ['--resume', 'c0', '--fork-session'],
+  ],
+  'a fork with a transcript is resumed itself': [
+    { ...session, forkOf: 'c0' },
+    { hasTranscript: true },
+    ['--resume', 'c1'],
+  ],
+  'skipped permissions and extra args follow in this order': [
+    { ...session, extraArgs: ['--plugin-dir', '/p'] },
+    { hasTranscript: true, bypassPermissions: true },
+    ['--resume', 'c1', '--dangerously-skip-permissions', '--plugin-dir', '/p'],
+  ],
+};
+for (const [name, [fields, options, expected]] of Object.entries(argCases)) {
+  test(name, () => {
+    assert.deepEqual(claudeArgs(fields, { ...options, settings: '{}' }), [...expected, '--settings', '{}']);
+  });
+}
+
+test('claude does not take itself for a child session', () => {
+  const env = { PATH: '/bin', CLAUDE_CODE_CHILD_SESSION: '1' };
+  assert.deepEqual(sessionEnv(env), { PATH: '/bin', CLAUDE_CODE_NO_FLICKER: '1' });
+});
+
+test('the resume command changes the folder and quotes args with spaces', () => {
+  const command = resumeCommand({ ...session, cwd: '/my work', extraArgs: ['--plugin-dir', '/a b'] });
+  const separator = isWindows ? ';' : ' &&';
+  assert.equal(command, `cd "/my work"${separator} claude --resume c1 --plugin-dir "/a b"`);
+});
+
+test('attach starts claude in the folder and size of the session, its output arrives', async (t) => {
+  const { id, sessions, log, workDir, eventsOf } = await openRunning(t);
+  const [start] = log('start');
+  assert.deepEqual(start.args, ['--session-id', id, '-n', 'Eins', '--settings', `{"for":"${id}"}`]);
+  assert.equal(start.cwd, workDir);
+  assert.deepEqual([start.cols, start.rows], [100, 30]);
+  assert.equal(start.childSession, undefined);
+  assert.equal(start.noFlicker, '1');
+  assert.deepEqual(sessions.runningIds(), [id]);
+  assert.deepEqual(eventsOf('running-changed'), [{ event: 'running-changed', ids: [id] }]);
+  sessions.attach({ id, cols: 100, rows: 30 });
+  assert.equal(eventsOf('running-changed').length, 1, 'a second attach starts nothing');
+});
+
+test('a session with a transcript is resumed, skipped permissions apply', async (t) => {
+  const { sessions, store, log, workDir, projectsDir } = openSessions(t);
+  const { id } = store.create({ name: 'Eins', cwd: workDir });
+  store.setOptions({ bypassPermissions: true });
+  fs.mkdirSync(path.join(projectsDir, 'some-project'), { recursive: true });
+  fs.writeFileSync(path.join(projectsDir, 'some-project', `${id}.jsonl`), '');
+  sessions.attach({ id, cols: 80, rows: 24 });
+  const [start] = await until(() => log('start').length && log('start'));
+  assert.deepEqual(start.args.slice(0, 3), ['--resume', id, '--dangerously-skip-permissions']);
+});
+
+test('input reaches claude and its own exit is reported', async (t) => {
+  const { id, sessions, status, log, events } = await openRunning(t);
+  status.setBusy(id, true);
+  status.setPermission(id, 'Bash', 'ls');
+  events.length = 0;
+  sessions.write({ id, data: 'exit 3\r' });
+  await until(() => events.some(({ event }) => event === 'pty-exit'));
+  assert.equal(log('input')[0].line, 'exit 3');
+  assert.deepEqual(events.filter(({ event }) => event !== 'pty-data'), [
+    { event: 'busy-changed', ids: [] },
+    { event: 'permissions-changed', entries: [] },
+    { event: 'running-changed', ids: [] },
+    { event: 'pty-exit', id },
+  ]);
+  assert.deepEqual(sessions.runningIds(), []);
+});
+
+test('a process that ended by itself leaves no thread behind', { skip: !isWindows }, async (t) => {
+  const { id, sessions } = await openRunning(t);
+  assert.ok(process.getActiveResourcesInfo().includes('MessagePort'));
+  sessions.write({ id, data: 'exit 0\r' });
+  await until(() => !process.getActiveResourcesInfo().includes('MessagePort'));
+});
+
+test('stop ends the process and reports the exit once', async (t) => {
+  const { id, sessions, alivePids, eventsOf } = await openRunning(t);
+  sessions.stop({ id });
+  sessions.stop({ id });
+  assert.deepEqual(sessions.runningIds(), []);
+  await until(() => alivePids().length === 0 && !sessions.hasProcesses());
+  assert.deepEqual(eventsOf('pty-exit'), [{ event: 'pty-exit', id }]);
+});
+
+test('restart starts a new process in the size of the last resize without reporting an exit', async (t) => {
+  const { id, sessions, log, alivePids, eventsOf } = await openRunning(t);
+  sessions.resize({ id, cols: 91, rows: 27 });
+  await until(() => log('resize').some(({ cols, rows }) => cols === 91 && rows === 27));
+  sessions.restart({ id });
+  const [first, second] = await until(() => log('start').length === 2 && log('start'));
+  assert.deepEqual([second.cols, second.rows], [91, 27]);
+  await until(() => !alivePids().includes(first.pid));
+  assert.deepEqual(sessions.runningIds(), [id]);
+  assert.deepEqual(eventsOf('pty-exit'), []);
+});
+
+test('a size that no terminal can have is refused and forgotten', async (t) => {
+  const { id, sessions, log } = await openRunning(t);
+  assert.throws(() => sessions.resize({ id, cols: 0, rows: 27 }), /Ungültige Terminalgrösse/);
+  sessions.restart({ id });
+  const [, second] = await until(() => log('start').length === 2 && log('start'));
+  assert.deepEqual([second.cols, second.rows], [100, 30]);
+});
+
+test('a session never shown restarts in the size of the last one shown', async (t) => {
+  const { sessions, store, log, workDir } = await openRunning(t);
+  const other = store.create({ name: 'Zwei', cwd: workDir });
+  sessions.restart({ id: other.id });
+  const [, second] = await until(() => log('start').length === 2 && log('start'));
+  assert.deepEqual([second.cols, second.rows], [100, 30]);
+});
+
+test('a missing folder is reported in the terminal', async (t) => {
+  const { sessions, store, dir, events } = openSessions(t);
+  const cwd = path.join(dir, 'missing');
+  const { id } = store.create({ name: 'Eins', cwd });
+  sessions.attach({ id, cols: 80, rows: 24 });
+  assert.deepEqual(events, [
+    { event: 'pty-data', id, data: `\x1b[31mPfad nicht gefunden: ${cwd}\x1b[0m\r\n` },
+    { event: 'running-changed', ids: [] },
+    { event: 'pty-exit', id },
+  ]);
+});
+
+test('a program that cannot be started is reported in the terminal', { skip: !isWindows }, async (t) => {
+  const setup = claudeSetup(t);
+  const events = [];
+  const store = createStore({ ...setup, onChange: () => {} });
+  const sessions = createSessions({
+    ...setup,
+    store,
+    status: { end: () => {} },
+    hooks: { settingsFor: () => '{}' },
+    emit: (event, params) => events.push({ event, ...params }),
+    claude: { file: path.join(setup.dir, 'missing.exe'), args: [] },
+  });
+  const { id } = store.create({ name: 'Eins', cwd: setup.workDir });
+  sessions.attach({ id, cols: 80, rows: 24 });
+  assert.match(events[0].data, /^\x1b\[31mStart fehlgeschlagen: .+\x1b\[0m\r\n$/);
+  assert.deepEqual(events.at(-1), { event: 'pty-exit', id });
+  assert.equal(sessions.hasProcesses(), false);
+});
+
+test('attach to an unknown session fails', (t) => {
+  const { sessions } = openSessions(t);
+  assert.throws(() => sessions.attach({ id: 'gone', cols: 80, rows: 24 }), { code: 'unknown-session' });
+});
+
+test('a changed folder is used at once by a running session, a missing one is refused', async (t) => {
+  const { id, sessions, store, log, dir, homeDir, workDir } = await openRunning(t);
+  assert.throws(() => sessions.setCwd({ id, cwd: path.join(dir, 'missing') }), /Pfad nicht gefunden/);
+  assert.equal(store.find(id).cwd, workDir);
+  sessions.setCwd({ id, cwd: homeDir });
+  const [, second] = await until(() => log('start').length === 2 && log('start'));
+  assert.equal(second.cwd, homeDir);
+});
+
+test('archive and remove end the process', async (t) => {
+  const { id, sessions, store, alivePids } = await openRunning(t);
+  sessions.archive({ id, archived: true });
+  assert.equal(store.find(id).archived, true);
+  const { archivedAt } = store.find(id);
+  assert.ok(Date.now() - Date.parse(archivedAt) < 60000);
+  assert.deepEqual(sessions.runningIds(), []);
+  await until(() => alivePids().length === 0);
+
+  sessions.archive({ id, archived: false });
+  assert.equal(store.find(id).archived, false);
+  sessions.attach({ id, cols: 80, rows: 24 });
+  sessions.remove({ id });
+  assert.equal(store.find(id), undefined);
+  assert.deepEqual(sessions.runningIds(), []);
+});
+
+test('fork creates a session that refers to its source', (t) => {
+  const { sessions, store } = openSessions(t);
+  const source = store.create({ name: 'Eins', cwd: '/work', extraArgs: ['--x'] });
+  const { name, cwd, forkOf, extraArgs, claudeSessionId } = store.find(sessions.fork({ id: source.id }));
+  assert.deepEqual([name, cwd, forkOf, extraArgs], ['Eins (Fork)', '/work', source.claudeSessionId, ['--x']]);
+  assert.notEqual(claudeSessionId, source.claudeSessionId);
+});
+
+test('launch creates a session from a plan', (t) => {
+  const { sessions, store } = openSessions(t);
+  const source = store.create({ name: 'Eins', cwd: '/work' });
+  const launched = (plan) => store.find(sessions.launch({ id: source.id, plan }));
+  const full = launched({ cwd: '/tree', name: 'Fix', claudeArgs: ['--x'], setup: ['git status'] });
+  assert.deepEqual(
+    [full.name, full.cwd, full.autoNamed, full.extraArgs, full.setup],
+    ['Fix', '/tree', false, ['--x'], { cwd: '/work', commands: ['git status'] }],
+  );
+  const bare = launched({ cwd: '/tree', name: null, claudeArgs: [], setup: [] });
+  assert.deepEqual([bare.name, bare.autoNamed], ['tree', true]);
+  assert.equal('extraArgs' in bare || 'setup' in bare, false);
+});
+
+test('setup runs once in its own folder, then claude starts in the same size', async (t) => {
+  const { sessions, store, log, output, homeDir, workDir, eventsOf } = openSessions(t);
+  const setup = { cwd: homeDir, commands: ['mkdir vorbereitet'] };
+  const { id } = store.create({ name: 'Eins', cwd: workDir, setup });
+  sessions.attach({ id, cols: 101, rows: 31 });
+  assert.equal(store.find(id).setup, undefined);
+  assert.deepEqual(sessions.runningIds(), [id]);
+  const [start] = await until(() => log('start').length && log('start'));
+  assert.ok(output(id).startsWith('\x1b[36m> mkdir vorbereitet\x1b[0m\r\n'));
+  assert.equal(fs.existsSync(path.join(homeDir, 'vorbereitet')), true);
+  assert.deepEqual([start.cwd, start.cols, start.rows], [workDir, 101, 31]);
+  assert.deepEqual(eventsOf('pty-exit'), []);
+});
+
+test('a failed setup does not start claude', async (t) => {
+  const { sessions, store, log, output, workDir, eventsOf } = openSessions(t);
+  const setup = { cwd: workDir, commands: ['git keinbefehl', 'mkdir danach'] };
+  const { id } = store.create({ name: 'Eins', cwd: workDir, setup });
+  sessions.attach({ id, cols: 80, rows: 24 });
+  await until(() => eventsOf('pty-exit').length);
+  assert.match(output(id), /\x1b\[31mVorbereitung fehlgeschlagen \(Exit-Code \d+\)\x1b\[0m\r\n$/);
+  assert.deepEqual(sessions.runningIds(), []);
+  assert.deepEqual(log(), []);
+  assert.equal(fs.existsSync(path.join(workDir, 'danach')), false);
+});
+
+test('a setup folder that is missing is reported', (t) => {
+  const { sessions, store, output, dir, workDir } = openSessions(t);
+  const setup = { cwd: path.join(dir, 'missing'), commands: ['mkdir x'] };
+  const { id } = store.create({ name: 'Eins', cwd: workDir, setup });
+  sessions.attach({ id, cols: 80, rows: 24 });
+  assert.equal(output(id), `\x1b[31mPfad nicht gefunden: ${setup.cwd}\x1b[0m\r\n`);
+});
+
+test('stopAll leaves no process and nothing starts afterwards', async (t) => {
+  const { id, sessions, store, workDir, log, alivePids } = await openRunning(t);
+  const other = store.create({ name: 'Zwei', cwd: workDir });
+  sessions.attach({ id: other.id, cols: 80, rows: 24 });
+  await until(() => log('start').length === 2);
+  assert.equal(alivePids().length, 2);
+  await sessions.stopAll();
+  assert.deepEqual(alivePids(), []);
+  assert.equal(sessions.hasProcesses(), false);
+  sessions.attach({ id, cols: 80, rows: 24 });
+  assert.equal(sessions.hasProcesses(), false);
+});

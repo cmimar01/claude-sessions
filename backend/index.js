@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const net = require('net');
+const os = require('os');
 const path = require('path');
 const {
   defaultDataDir,
@@ -10,7 +11,14 @@ const {
   removeBackendInfo,
   writeBackendInfo,
 } = require('./address');
+const { createHooks, handleHookEvent } = require('./hooks');
+const { createMethods } = require('./methods');
+const { createNotify } = require('./notify');
 const { createServer } = require('./server');
+const { createSessions } = require('./sessions');
+const { createStandby } = require('./standby');
+const { createStatus } = require('./status');
+const { createStore } = require('./store');
 const { version } = require('../package.json');
 
 const CHECK_INTERVAL_MS = 1000;
@@ -47,8 +55,15 @@ function onlyShutdown({ shutdown }) {
   return { shutdown: async () => shutdown() };
 }
 
-// Resolves to null if a backend already runs for this folder.
-async function startBackend({ dataDir, idleMs = 60000, createMethods = onlyShutdown, isInUse = () => false }) {
+// Resolves to null if a backend already runs for this folder. Nothing may be thrown in `isInUse` and
+// `onConnectionChange`, it would end the process.
+async function startBackend({
+  dataDir,
+  idleMs = 60000,
+  createMethods = onlyShutdown,
+  isInUse = () => false,
+  onConnectionChange = () => {},
+}) {
   let server;
   let checkTimer;
   let lastUsedAt = Date.now();
@@ -93,11 +108,83 @@ async function startBackend({ dataDir, idleMs = 60000, createMethods = onlyShutd
     emit: (event, params) => server.emit(event, params),
     // Deferred, so that the method that calls this last is still answered.
     shutdown: () => void setImmediate(stop),
+    connectedKind: () => server.connectedKind(),
   });
-  server = createServer({ token, version, methods, onConnectionChange: () => (lastUsedAt = Date.now()) });
+  server = createServer({
+    token,
+    version,
+    methods,
+    onConnectionChange: () => {
+      lastUsedAt = Date.now();
+      onConnectionChange();
+    },
+  });
   writeInfo();
   checkTimer = setInterval(check, Math.min(CHECK_INTERVAL_MS, idleMs / 4));
   return { stop, ended };
+}
+
+function installedClaude(homeDir) {
+  const executableName = process.platform === 'win32' ? 'claude.exe' : 'claude';
+  const nativeInstallPath = path.join(homeDir, '.local', 'bin', executableName);
+  return { file: fs.existsSync(nativeInstallPath) ? nativeInstallPath : executableName, args: [] };
+}
+
+function createServices({ emit, shutdown, connectedKind, dataDir, homeDir, claude, env, hooks, notify, standby }) {
+  const store = createStore({ dataDir, homeDir, onChange: (state) => emit('list-changed', { store: state }) });
+  const status = createStatus({
+    emit,
+    isRunning: (id) => sessions.isRunning(id),
+    onWorkingChange: (isWorking) => standby.setActive(isWorking),
+    onNewPermission: ({ id, tool, summary }) => {
+      if (connectedKind()) return;
+      notify({
+        title: `Freigabe: ${store.find(id)?.name ?? 'Session'}`,
+        body: summary ? `${tool}: ${summary}` : tool,
+      });
+    },
+  });
+  const projectsDir = path.join(homeDir, '.claude', 'projects');
+  const sessions = createSessions({ store, status, hooks, emit, claude, env, projectsDir });
+  return { store, status, sessions, shutdown };
+}
+
+// Resolves to null if a backend already runs for this folder.
+async function startSessionBackend({
+  dataDir,
+  idleMs,
+  homeDir = os.homedir(),
+  claude = installedClaude(homeDir),
+  env = process.env,
+  notify = createNotify(),
+  standby = createStandby(),
+}) {
+  let services;
+  const hooks = createHooks({
+    onEvent: (id, event) => {
+      const { store, status } = services;
+      const session = store.find(id);
+      return session && handleHookEvent({ session, event, status, store, onStop: () => {} });
+    },
+  });
+  await hooks.start();
+  const backend = await startBackend({
+    dataDir,
+    idleMs,
+    // Not before this process has won the folder: reading the list can move it aside.
+    createMethods: (connection) => {
+      services = createServices({ ...connection, dataDir, homeDir, claude, env, hooks, notify, standby });
+      return createMethods(services);
+    },
+    isInUse: () => services.sessions.hasProcesses(),
+    onConnectionChange: () => services.status.setView({ id: null, focused: false }),
+  });
+  if (!backend) {
+    hooks.stop();
+    return null;
+  }
+  void backend.ended.then(hooks.stop);
+  return { ...backend, store: services.store, sessions: services.sessions };
 }
 
 function logCrash(dataDir, error) {
@@ -118,11 +205,11 @@ async function main() {
   // Set by the client for the case that the executable is Electron; programs started from here must not inherit it.
   delete process.env.ELECTRON_RUN_AS_NODE;
 
-  const backend = await startBackend({ dataDir });
+  const backend = await startSessionBackend({ dataDir });
   await backend?.ended;
   process.exit(0);
 }
 
 if (require.main === module) main();
 
-module.exports = { startBackend };
+module.exports = { startBackend, startSessionBackend };

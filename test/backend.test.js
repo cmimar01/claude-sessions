@@ -1,0 +1,186 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { spawn } = require('node:child_process');
+const { once } = require('node:events');
+const fs = require('node:fs');
+const path = require('node:path');
+const { startSessionBackend } = require('../backend/index');
+const { readBackendInfo } = require('../backend/address');
+const { connect } = require('../client/connection');
+const { claudeSetup, until } = require('./claude-setup');
+
+const eventNames = [
+  'pty-data', 'pty-exit', 'running-changed', 'list-changed', 'busy-changed', 'permissions-changed', 'attention-changed',
+];
+
+async function openBackend(t, options) {
+  const setup = claudeSetup(t);
+  const toasts = [];
+  const standby = [];
+  const backend = await startSessionBackend({
+    ...setup,
+    notify: (toast) => toasts.push(toast),
+    standby: { setActive: (isActive) => standby.push(isActive) },
+    ...options,
+  });
+  setup.cleanUp(async () => {
+    backend.stop();
+    await backend.ended;
+  });
+
+  async function openUi(kind = 'gui') {
+    const ui = await connect({ kind, dataDir: setup.dataDir, takeOver: true });
+    setup.cleanUp(() => ui.close());
+    const events = [];
+    eventNames.forEach((event) => ui.on(event, (params) => events.push({ event, ...params })));
+    return { ...ui, events, last: (event) => events.findLast((entry) => entry.event === event) };
+  }
+
+  async function openSession(ui) {
+    const id = await ui.call('create', { name: 'Eins', cwd: setup.workDir });
+    // A cleanup of its own, as an ended backend does not wait for its sessions. Runs after the UIs have closed.
+    setup.cleanUp(async () => backend.sessions.stopAll());
+    await ui.call('attach', { id, cols: 100, rows: 30 });
+    await until(() => setup.log('start').length);
+    const hook = async (event) => {
+      const before = setup.log('hook').length;
+      backend.sessions.write({ id, data: `hook ${JSON.stringify(event)}\r` });
+      await until(() => setup.log('hook').length > before);
+    };
+    return { id, hook };
+  }
+
+  return { ...setup, backend, toasts, standby, openUi, openSession };
+}
+
+test('a UI follows a session over the pipe from start to end', async (t) => {
+  const { openUi, openSession, standby, toasts } = await openBackend(t);
+  const ui = await openUi();
+  const { id, hook } = await openSession(ui);
+  await until(() => ui.events.some(({ event, data }) => event === 'pty-data' && data.includes('bereit')));
+  assert.deepEqual(ui.last('running-changed').ids, [id]);
+  assert.equal(ui.last('list-changed').store.sessions[0].id, id);
+
+  await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'Hallo' });
+  assert.deepEqual((await ui.call('list')).busy, [id]);
+  await hook({ hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: { command: 'ls' } });
+  const { busy, attention, permissions } = await ui.call('list');
+  assert.deepEqual([busy, attention], [[], [id]]);
+  assert.deepEqual([permissions[0].id, permissions[0].tool, permissions[0].summary], [id, 'Bash', 'ls']);
+  assert.deepEqual(standby, [true, false]);
+  assert.deepEqual(toasts, [], 'a connected UI shows permissions itself');
+
+  await ui.call('write', { id, data: 'exit 0\r' });
+  await until(() => ui.last('pty-exit'));
+  const ended = await ui.call('list');
+  assert.deepEqual([ended.running, ended.attention, ended.permissions], [[], [], []]);
+});
+
+test('without a UI nothing is in view and a new permission is notified once', async (t) => {
+  const { openUi, openSession, toasts } = await openBackend(t);
+  const ui = await openUi();
+  const { id, hook } = await openSession(ui);
+  await ui.call('view', { id, focused: true });
+  await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'Hallo' });
+  await hook({ hook_event_name: 'Stop' });
+  assert.deepEqual((await ui.call('list')).attention, [], 'in view');
+
+  ui.close();
+  await until(async () => {
+    await hook({ hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: { command: 'ls' } });
+    return toasts.length || (await hook({ hook_event_name: 'Stop' }));
+  });
+  await hook({ hook_event_name: 'PermissionRequest', tool_name: 'Edit' });
+  assert.deepEqual(toasts, [{ title: 'Freigabe: Eins', body: 'Bash: ls' }]);
+  await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'Weiter' });
+  await hook({ hook_event_name: 'Stop' });
+  assert.deepEqual((await (await openUi()).call('list')).attention, [id]);
+});
+
+test('another UI starts without a session in view', async (t) => {
+  const { openUi, openSession } = await openBackend(t);
+  const gui = await openUi('gui');
+  const { id, hook } = await openSession(gui);
+  await gui.call('view', { id, focused: true });
+  const tui = await openUi('tui');
+  await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'Hallo' });
+  await hook({ hook_event_name: 'Stop' });
+  assert.deepEqual((await tui.call('list')).attention, [id]);
+});
+
+test('claude gets the link of the session as the answer to its hook', async (t) => {
+  const { backend, openUi, openSession, log } = await openBackend(t);
+  const { id, hook } = await openSession(await openUi());
+  backend.store.update(id, { link: 'https://example.com/ABC-1' });
+  await hook({ hook_event_name: 'SessionStart', session_id: 'neu' });
+  assert.match(log('hook')[0].answer, /Diese Session gehört zu https:\/\/example\.com\/ABC-1/);
+  assert.equal(backend.store.find(id).claudeSessionId, 'neu');
+});
+
+test('the backend lives without a UI as long as a session runs', async (t) => {
+  const { backend, openUi, openSession } = await openBackend(t, { idleMs: 200 });
+  let hasEnded = false;
+  void backend.ended.then(() => (hasEnded = true));
+  const ui = await openUi();
+  const { id } = await openSession(ui);
+  ui.close();
+  await new Promise((resolve) => setTimeout(resolve, 600));
+  assert.equal(hasEnded, false);
+  backend.sessions.stop({ id });
+  await backend.ended;
+});
+
+test('shutdown leaves no process of a session and ends the backend', async (t) => {
+  const { backend, openUi, openSession, alivePids, dataDir } = await openBackend(t);
+  const ui = await openUi();
+  await openSession(ui);
+  await openSession(ui);
+  await until(() => alivePids().length === 2);
+  assert.equal(await ui.call('shutdown'), null);
+  assert.deepEqual(alivePids(), []);
+  await backend.ended;
+  assert.equal(readBackendInfo(dataDir), null);
+});
+
+test('a corrupt list is reported to the UI', async (t) => {
+  const setup = claudeSetup(t);
+  fs.mkdirSync(setup.dataDir);
+  fs.writeFileSync(path.join(setup.dataDir, 'sessions.json'), '{');
+  const backend = await startSessionBackend({ ...setup, notify: () => {}, standby: {} });
+  setup.cleanUp(async () => {
+    backend.stop();
+    await backend.ended;
+  });
+  const ui = await connect({ kind: 'gui', dataDir: setup.dataDir });
+  const { store, warning } = await ui.call('list');
+  ui.close();
+  assert.deepEqual(store.sessions, []);
+  assert.match(warning, /sessions\.json\.corrupt-/);
+});
+
+test('a second backend for the same folder does not touch the list', async (t) => {
+  const { dataDir, homeDir } = await openBackend(t);
+  fs.writeFileSync(path.join(dataDir, 'sessions.json'), '{');
+  assert.equal(await startSessionBackend({ dataDir, homeDir }), null);
+  assert.equal(fs.readFileSync(path.join(dataDir, 'sessions.json'), 'utf8'), '{');
+});
+
+test('the backend process serves the methods', async (t) => {
+  const { dataDir, homeDir, cleanUp } = claudeSetup(t);
+  const child = spawn(process.execPath, [path.join(__dirname, '..', 'backend', 'index.js'), dataDir], {
+    env: { ...process.env, HOME: homeDir, USERPROFILE: homeDir },
+    stdio: 'ignore',
+    windowsHide: true,
+  });
+  const exited = once(child, 'exit');
+  cleanUp(async () => {
+    child.kill('SIGKILL');
+    await exited;
+  });
+  await until(() => readBackendInfo(dataDir));
+  const ui = await connect({ kind: 'gui', dataDir });
+  const { store, running, warning } = await ui.call('list');
+  assert.deepEqual([store, running, warning], [{ defaultCwd: homeDir, sessions: [] }, [], null]);
+  await ui.call('shutdown');
+  assert.deepEqual(await exited, [0, null]);
+});

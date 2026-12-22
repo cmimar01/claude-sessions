@@ -1,0 +1,64 @@
+// Stands in for claude. Appends what happens to it to the file in FAKE_CLAUDE_LOG, one JSON object per line, because
+// a pseudo console wraps long output. Lines typed into it: "exit <code>" and "hook <event as JSON>".
+const { execFileSync } = require('child_process');
+const fs = require('fs');
+
+const args = process.argv.slice(2);
+const { FAKE_CLAUDE_LOG, FAKE_CLAUDE_TITLE, CLAUDE_CODE_CHILD_SESSION, CLAUDE_CODE_NO_FLICKER } = process.env;
+
+function log(type, fields) {
+  fs.appendFileSync(FAKE_CLAUDE_LOG, `${JSON.stringify({ type, pid: process.pid, ...fields })}\n`);
+}
+
+function size() {
+  return { cols: process.stdout.columns, rows: process.stdout.rows };
+}
+
+function runHook(event) {
+  const settings = JSON.parse(args[args.indexOf('--settings') + 1]);
+  const { command, args: hookArgs } = settings.hooks[event.hook_event_name][0].hooks[0];
+  return execFileSync(command, hookArgs, { input: JSON.stringify(event), encoding: 'utf8', windowsHide: true });
+}
+
+function handleLine(line) {
+  log('input', { line });
+  const [command, rest] = [line.split(' ')[0], line.slice(line.indexOf(' ') + 1)];
+  if (command === 'exit') process.exit(Number(rest));
+  if (command === 'hook') log('hook', { answer: runHook(JSON.parse(rest)) });
+}
+
+function answerTitle() {
+  log('title', { args, cwd: process.cwd(), childSession: CLAUDE_CODE_CHILD_SESSION });
+  if (FAKE_CLAUDE_TITLE === 'hang') {
+    setInterval(() => {}, 1000);
+  } else if (FAKE_CLAUDE_TITLE === 'fail') {
+    console.error('kein Zugriff');
+    process.exitCode = 1;
+  } else {
+    console.log(JSON.stringify({ structured_output: { title: FAKE_CLAUDE_TITLE } }));
+  }
+}
+
+function runInteractive() {
+  let typed = '';
+  process.stdin.setRawMode(true);
+  process.stdin.setEncoding('utf8');
+  process.stdin.on('data', (data) => {
+    typed += data;
+    const lines = typed.split('\r');
+    typed = lines.pop();
+    lines.forEach(handleLine);
+  });
+  process.stdout.on('resize', () => log('resize', size()));
+  log('start', {
+    args,
+    cwd: process.cwd(),
+    childSession: CLAUDE_CODE_CHILD_SESSION,
+    noFlicker: CLAUDE_CODE_NO_FLICKER,
+    ...size(),
+  });
+  process.stdout.write('fake claude bereit\r\n');
+}
+
+if (args[0] === '-p') answerTitle();
+else runInteractive();
