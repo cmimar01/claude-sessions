@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
 const path = require('node:path');
-const { launchPlan, setupShell } = require('../launch-plan');
+const { launchPlan, setupShell } = require('../backend/launch-plan');
 
 const isWindows = process.platform === 'win32';
 const startCwd = path.resolve('project');

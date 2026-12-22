@@ -20,8 +20,8 @@ const { execFile, execFileSync } = require('child_process');
 const { promisify } = require('util');
 const pty = require('node-pty');
 const { autoUpdater } = require('electron-updater');
-const { launchPlan, setupShell } = require('./launch-plan');
-const { isWebUrl, linkLabels } = require('./link');
+const { launchPlan, setupShell } = require('./backend/launch-plan');
+const { isWebUrl, linkLabels } = require('./backend/link');
 
 app.setPath('userData', path.join(app.getPath('appData'), 'claude-sessions'));
 const storePath = path.join(app.getPath('userData'), 'sessions.json');

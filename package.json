@@ -43,8 +43,6 @@
       "main.js",
       "backend/**/*",
       "client/**/*",
-      "launch-plan.js",
-      "link.js",
       "preload.js",
       "index.html",
       "renderer.js",

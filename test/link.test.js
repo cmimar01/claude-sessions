@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { isWebUrl, linkLabels } = require('../link');
+const { isWebUrl, linkLabels } = require('../backend/link');
 
 test('an issue key names the session and tags the project', () => {
   assert.deepEqual(linkLabels('https://youtrack.example.com/issue/ABC-123/some-title'), { name: 'ABC-123', tag: 'ABC' });
