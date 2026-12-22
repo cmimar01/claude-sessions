@@ -382,7 +382,9 @@ app.whenReady().then(() => {
   win.on('page-title-updated', (event) => event.preventDefault());
   win.on('focus', () => win.flashFrame(false));
   win.loadFile('index.html');
-  void client.start();
+  // Not before: while Chromium starts its own processes, the backend would inherit a handle of theirs on Windows, and
+  // this process could not exit as long as the backend runs.
+  win.webContents.once('did-finish-load', () => void client.start());
   checkForUpdates();
   setInterval(checkForUpdates, UPDATE_INTERVAL_MS);
 });
