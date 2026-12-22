@@ -5,6 +5,7 @@ const { createTextField } = require('./text-field');
 // What stands in the middle of the screen and gets all keys until it closes. Every dialog has
 // - `type(char)`, `pressKey(event)`, `paste(text)` for what the user does. `takesText()` says that characters go into a
 //   text and mean nothing else
+// - `click(control, { column, isText })` for the row or button that `view()` gives this `control`
 // - `cancel()` as Esc and Ctrl+C do it: closes without changing anything
 // - `view()` for the drawing: { title, rows, buttons, hints, isWide, scroll }, see dialog-box.js
 // A dialog closes itself with `onClose`, and asks for a new drawing with `onChange` if it changes later than its input.
@@ -154,6 +155,17 @@ function createForm({
     } else if (item.isChecked !== undefined && char === ' ') item.isChecked = !item.isChecked;
   }
 
+  // `isText` says that `column` is one of the text and not of its label.
+  function click(control, { column, isText }) {
+    if (isSubmitting) return;
+    if (control !== focus) forgetNames();
+    focus = control;
+    const { text, isChecked } = focused();
+    if (!text && isChecked === undefined) pressEnter();
+    else if (!text) type(' ');
+    else if (isText) text.moveToColumn(column);
+  }
+
   const problemRow = () => ({ kind: 'text', text: problem.text, style: 'problem' });
 
   function belowPath(isFocused, wrong) {
@@ -180,7 +192,7 @@ function createForm({
     const inFocus = general.length ? -1 : Math.min(focus, items.length - 1);
     const blocks = items.map((item, index) => {
       const isInFocus = index === inFocus;
-      return rowsOf(item, index).map((row) => ({ ...row, isInFocus }));
+      return rowsOf(item, index).map((row) => ({ ...row, isInFocus, control: index }));
     });
     return [...blocks, general]
       .filter((block) => block.length)
@@ -202,13 +214,17 @@ function createForm({
     type,
     paste: (text) => focused().text && type(text),
     pressKey,
+    click,
     cancel: onClose,
     values,
     isChanged: () => changedNames().length > 0,
     view: () => ({
       title,
       rows: rows(),
-      buttons: buttons.map(({ label }, index) => ({ label, isSelected: focus === items.length + index })),
+      buttons: buttons.map(({ label }, index) => {
+        const control = items.length + index;
+        return { label, control, isSelected: focus === control };
+      }),
       hints: [
         ...(items.length > 1 ? [['Tab', 'nächstes Feld']] : []),
         ['Enter', enterHint()],
@@ -244,6 +260,7 @@ function createQuestion({ title = DEFAULT_TITLE, message, detail, confirm, cance
       else if (mostScroll > 0 && name in steps) scroll = Math.max(0, Math.min(scroll + steps[name], mostScroll));
       else if (name === 'up' || name === 'down') move(steps[name]);
     },
+    click: (control) => onAnswer(answers[control].isYes),
     cancel: () => onAnswer(false),
     view: () => ({
       title,
@@ -253,7 +270,7 @@ function createQuestion({ title = DEFAULT_TITLE, message, detail, confirm, cance
         { kind: 'text', text: message, style: 'name' },
         ...(detail ? [{ kind: 'gap' }, { kind: 'text', text: detail, style: 'text' }] : []),
       ],
-      buttons: answers.map(({ label, key }, index) => ({ label, key, isSelected: index === selected })),
+      buttons: answers.map(({ label, key }, index) => ({ label, key, control: index, isSelected: index === selected })),
       hints: [
         ...(confirm ? [['←→', 'wählen']] : []),
         ['Enter', confirm ? 'bestätigen' : 'schliessen'],
@@ -286,12 +303,13 @@ function createMenu({ title, entries, onChoose, onClose }) {
       else if (name === 'up' || (name === 'tab' && shift)) move(-1);
       else if (name === 'down' || name === 'tab') move(1);
     },
+    click: (control) => choose(entries()[control]),
     cancel: onClose,
     view: () => ({
       title,
       rows: entries().map((entry, index) => {
         const isFocused = index === selected;
-        return { ...entry, kind: 'entry', isFocused, isInFocus: isFocused };
+        return { ...entry, kind: 'entry', control: index, isFocused, isInFocus: isFocused };
       }),
       buttons: [],
       hints: [['↑↓', 'wählen'], ['Enter', 'ausführen'], ['Esc', 'schliessen']],

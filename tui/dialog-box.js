@@ -42,7 +42,7 @@ const linesOf = {
     const { text, cursor } = field.view(width);
     return [
       line([[0, label, isFocused ? styles.focus : styles.secondary]]),
-      line([[0, ' '.repeat(width), styles.field], [0, text, styles.field]], isFocused ? { cursor } : {}),
+      line([[0, ' '.repeat(width), styles.field], [0, text, styles.field]], { isText: true, ...(isFocused && { cursor }) }),
     ];
   },
   switch: ({ label, isChecked, isFocused }) => [
@@ -68,8 +68,8 @@ function dialogLayout({ rows, buttons, isWide, scroll = 0 }, area) {
   const width = Math.min(isWide ? WIDE_COLS : COLS, area.width - 4);
   const textWidth = width - 2 * INDENT;
   const lines = rows.flatMap((row) => {
-    const { kind, isInFocus } = row;
-    return linesOf[kind](row, textWidth).map((each) => ({ ...each, isInFocus }));
+    const { kind, isInFocus, control } = row;
+    return linesOf[kind](row, textWidth).map((each) => ({ ...each, isInFocus, control }));
   });
   // The border, an empty line above and below the lines, and the buttons.
   const others = BORDER_ROWS + 2 + (buttons.length ? 1 : 0);
@@ -92,11 +92,13 @@ function drawHidden(grid, { x, width }, y, arrow, count) {
 
 function drawButtons(grid, x, y, buttons) {
   let column = x;
-  buttons.forEach(({ label, key, isSelected }) => {
+  buttons.forEach(({ label, key, isSelected, control }) => {
+    const start = column;
     if (isSelected) grid.put(column, y, '▸', styles.focus);
     column += 2;
     if (key) column = grid.put(column, y, `${key.toUpperCase()} `, styles.hint);
     column = grid.put(column, y, label, isSelected ? styles.title : styles.text) + 2;
+    grid.target({ x: start, y, width: column - start, height: 1 }, 'control', control);
   });
 }
 
@@ -105,6 +107,7 @@ function drawButtons(grid, x, y, buttons) {
 // - { kind: 'field', label, field, isFocused } with a text field
 // - { kind: 'switch', label, isChecked, isFocused } and { kind: 'entry', label, key, isAllowed, isFocused }
 // - { kind: 'names', names } for what a path can become
+// `control` of a row or a button is what its dialog calls it when it is clicked.
 // If not all have room, those with `isInFocus` stay visible, or else what `scroll` says.
 function drawDialog(grid, area, view) {
   const { box, lines, first, page } = dialogLayout(view, area);
@@ -112,8 +115,10 @@ function drawDialog(grid, area, view) {
   for (let row = 0; row < height; row++) grid.put(x, y + row, ' '.repeat(width));
   grid.box(x, y, width, height, view.title, styles.focus);
   grid.cursor = null;
-  lines.slice(first, first + page).forEach(({ parts, cursor }, index) => {
+  lines.slice(first, first + page).forEach(({ parts, cursor, control, isText }, index) => {
     const lineY = y + 2 + index;
+    const area = { x: x + INDENT, y: lineY, width: width - 2 * INDENT, height: 1 };
+    if (control !== undefined) grid.target(area, 'control', control, { isText });
     parts.forEach(([column, text, style]) => grid.put(x + INDENT + column, lineY, text, style));
     if (cursor !== undefined) grid.cursor = { x: x + INDENT + cursor, y: lineY };
   });

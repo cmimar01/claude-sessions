@@ -31,7 +31,7 @@
     return { openFile, openImage, openFolder: open, openLink };
   }
 
-  const desktop = { createDesktop };
+  const desktop = { createDesktop, isWebUrl };
   if (typeof module === 'object') module.exports = desktop;
   else globalThis.desktop = desktop;
 })();

@@ -84,6 +84,24 @@ test('the mouse can be given back to the terminal for a while', async (t) => {
   assert.deepEqual(await mouse(), ['DRAG', 'SGR']);
 });
 
+test('every movement of the mouse is only asked for as long as it is needed', async (t) => {
+  const { input, output, written } = fakeStreams();
+  const terminal = createTerminal({ input, output, onInput: () => {}, onResize: () => {} });
+  t.after(terminal.close);
+  const term = openTerminal({ cols: 80, rows: 24 });
+  const mouseAfter = async (change) => {
+    change();
+    await writeTo(term, written.splice(0).join(''));
+    return terminalState(term).mouse[0];
+  };
+  assert.equal(await mouseAfter(() => terminal.trackMovement(true)), 'ANY');
+  terminal.trackMovement(true);
+  assert.deepEqual(written, []);
+  assert.equal(await mouseAfter(() => terminal.trackMovement(false)), 'DRAG');
+  terminal.trackMovement(true);
+  assert.equal(await mouseAfter(terminal.close), 'NONE');
+});
+
 test('the key mode depends on the terminal', () => {
   assert.equal(defaultKeyMode('linux', {}), 'kitty');
   assert.equal(defaultKeyMode('win32', { WT_SESSION: 'x' }), 'win32');

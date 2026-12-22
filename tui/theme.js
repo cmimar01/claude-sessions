@@ -9,6 +9,7 @@ const colors = {
   text: '#cccccc',
   name: '#f2f2f2',
   bar: '#2b2b2b',
+  selection: '#2f5f86',
 };
 
 const styles = {
@@ -21,6 +22,8 @@ const styles = {
   title: { fg: colors.name, bold: true },
   permission: { fg: colors.permission },
   waiting: { fg: colors.waiting },
+  // Text that is selected, whatever its own colours are.
+  selection: { fg: colors.name, bg: colors.selection },
   // What is typed into a dialog.
   field: { fg: colors.name, bg: colors.bar },
 };

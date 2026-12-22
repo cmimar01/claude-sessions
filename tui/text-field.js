@@ -64,6 +64,14 @@ function createTextField(initial = '') {
     else if (Object.hasOwn(keys, name)) keys[name](ctrl || alt);
   }
 
+  // To a column of what is visible.
+  function moveToColumn(column) {
+    let used = first > 0 ? 1 : 0;
+    let index = first;
+    while (index < clusters.length && used + clusters[index].width <= column) used += clusters[index++].width;
+    cursor = index;
+  }
+
   // From which character on everything before `end` has room, with a mark for what is hidden.
   function earliestFirst(end, room) {
     let used = 0;
@@ -111,6 +119,7 @@ function createTextField(initial = '') {
     },
     insert,
     pressKey,
+    moveToColumn,
     view,
   };
 }

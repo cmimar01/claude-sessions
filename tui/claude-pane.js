@@ -11,6 +11,8 @@ const WHEEL_ROWS = 3;
 // As xterm.js numbers them.
 const WHEEL_BUTTON = 4;
 const wheelActions = { 'wheel-up': 0, 'wheel-down': 1 };
+// Before it is decoded.
+const MAX_COPY_LENGTH = 1000000;
 const cursorKey = /^\x1b\[([ABCDFH])$/;
 
 const isSameSize = (a, b) => a.cols === b.cols && a.rows === b.rows;
@@ -18,8 +20,10 @@ const ignoreFailure = () => {};
 
 // The sessions as the right pane shows them: a terminal model for each one that was attached, fed by its snapshot and
 // the output that follows. It stays while another session is shown, as in the window. `report(error)` tells the user
-// about a session that could not be attached, `onChange` asks for a new drawing.
-function createClaudePane({ client, onChange, report }) {
+// about a session that could not be attached, `onChange` asks for a new drawing. `onCopy(id, data)` gets what the visible
+// claude writes into the clipboard, as it is in its OSC 52, and null if that is too long. `onTyped(id)` is called for
+// everything that the user types or pastes.
+function createClaudePane({ client, onChange, report, onCopy = () => {}, onTyped = () => {} }) {
   const entries = new Map();
   // The session in the pane as { id, size }, null if there is none.
   let shown = null;
@@ -170,6 +174,13 @@ function createClaudePane({ client, onChange, report }) {
       // Each answer on its own, or the backend does not recognise it.
       onReply: (data) => send('write', { id, data }),
     });
+    // The older form of the reports of the mouse.
+    entry.model.term.onBinary((data) => send('write', { id, data }));
+    // Whatever it is, it goes no further from here. A program that wants to read gets no answer.
+    entry.model.term.parser.registerOscHandler(52, (data) => {
+      entry.copied = data.length > MAX_COPY_LENGTH ? null : data;
+      return true;
+    });
     entry.picture = createPicture(entry.model, onChange);
   }
 
@@ -182,9 +193,24 @@ function createClaudePane({ client, onChange, report }) {
     entry.isAttached = true;
     entry.toldFocus = null;
     print(entry, snapshot);
+    entry.copied = undefined;
     entry.model.term.scrollToBottom();
     entry.picture.renew();
     if (!running) showEnd(entry);
+  }
+
+  // Only the last one of a piece of output.
+  function passOnCopy(entry) {
+    const { id, copied } = entry;
+    entry.copied = undefined;
+    if (copied !== undefined && shown?.id === id) onCopy(id, copied);
+  }
+
+  function printOutput({ id, data }) {
+    const entry = entries.get(id);
+    if (!entry?.isAttached) return;
+    print(entry, data);
+    passOnCopy(entry);
   }
 
   function dispose(entry) {
@@ -210,7 +236,7 @@ function createClaudePane({ client, onChange, report }) {
 
   const handlers = {
     screen: showScreen,
-    'pty-data': ({ id, data }) => entries.get(id)?.isAttached && print(entries.get(id), data),
+    'pty-data': printOutput,
     'pty-exit': ({ id }) => entries.get(id)?.isAttached && showEnd(entries.get(id)),
     'list-changed': removeOld,
     state: removeOld,
@@ -218,7 +244,8 @@ function createClaudePane({ client, onChange, report }) {
   };
 
   // What is typed belongs to the end of the output.
-  function toEnd({ model, picture }) {
+  function toEnd({ id, model, picture }) {
+    onTyped(id);
     const buffer = model?.term.buffer.active;
     if (!buffer || buffer.viewportY === buffer.baseY) return;
     model.term.scrollToBottom();
@@ -263,13 +290,27 @@ function createClaudePane({ client, onChange, report }) {
     entry.input.type(() => (modesOf(entry).bracketedPasteMode ? bracketed(typed) : typed));
   }
 
+  // A claude that has ended leaves its modes behind.
+  const wantsMouse = ({ id, model }) =>
+    model.term._core.coreMouseService.areMouseEventsActive && isRunning(client.state, id);
+
+  // What the mouse needs of a session, null as long as nothing of it is known here. `takesMouse` says that claude wants
+  // to have the mouse, and can get it.
+  function terminalOf(id) {
+    const entry = entries.get(id);
+    if (!entry?.model) return null;
+    const { model, picture, isAttached } = entry;
+    return { term: model.term, renew: picture.renew, takesMouse: isAttached && wantsMouse(entry) };
+  }
+
   // `x` and `y` count from the first cell of the pane.
   function turnWheel(id, { action, x, y, ctrl, alt, shift }) {
-    const { model, picture, isAttached } = entries.get(id) ?? {};
-    if (!model) return;
+    const entry = entries.get(id);
+    if (!entry?.model) return;
+    const { model, picture, isAttached } = entry;
     const { term } = model;
     const { coreMouseService } = term._core;
-    if (coreMouseService.areMouseEventsActive) {
+    if (wantsMouse(entry)) {
       const place = { col: x, row: y, x: 0, y: 0 };
       if (isAttached) {
         coreMouseService.triggerMouseEvent({ ...place, button: WHEEL_BUTTON, action: wheelActions[action], ctrl, alt, shift });
@@ -290,6 +331,7 @@ function createClaudePane({ client, onChange, report }) {
     pressKey,
     paste,
     turnWheel,
+    terminalOf,
     // Null as long as nothing of the session is known here.
     pictureOf: (id) => entries.get(id)?.picture?.current() ?? null,
     isStarting: (id) => Boolean(entries.get(id)?.attaching),

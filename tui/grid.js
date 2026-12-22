@@ -27,7 +27,7 @@ const isSameCell = (a, b) => a === b || (a.text === b.text && a.width === b.widt
 
 // The cells of a screen. A cell is { text, width, style }; behind a character of two cells follows one without text and
 // with the width 0. A style is { fg, bg, bold } with colours as `#rrggbb`, or { sequence } for one that a program has
-// chosen. `cursor` is { x, y, shape }, or null to hide it. The shape is the number for DECSCUSR, 0 is that of the user.
+// chosen. `targets` are the areas that can be clicked. `cursor` is { x, y, shape }, or null to hide it. The shape is the number for DECSCUSR, 0 is that of the user.
 function createGrid(cols, rows) {
   const cells = Array.from({ length: rows }, () => Array(cols).fill(blank));
 
@@ -80,7 +80,23 @@ function createGrid(cols, rows) {
     });
   }
 
-  return { cols, rows, cells, cursor: null, put, place, box };
+  function paint(x, y, width, style) {
+    const row = cells[y];
+    for (let i = Math.max(0, x); row && i < Math.min(cols, x + width); i++) row[i] = { ...row[i], style };
+  }
+
+  // The later one lies above the one before.
+  const targets = [];
+  const target = (area, kind, value, details) => targets.push({ area, kind, value, ...details });
+
+  // With the column in it, or null.
+  function targetAt(x, y) {
+    const isThere = ({ area }) => x >= area.x && x < area.x + area.width && y >= area.y && y < area.y + area.height;
+    const found = targets.findLast(isThere);
+    return found ? { ...found, column: x - found.area.x } : null;
+  }
+
+  return { cols, rows, cells, targets, cursor: null, put, place, box, paint, target, targetAt };
 }
 
 const shapeOf = (cursor) => cursor?.shape ?? 0;

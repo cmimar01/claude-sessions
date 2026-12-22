@@ -49,7 +49,7 @@ function start() {
     onChange: requestDraw,
     onBell: () => terminal.write(BELL),
     leave,
-    shell: createDesktopShell(),
+    shell: createDesktopShell({ say: (text) => controller.say(text) }),
     copy: terminal.copy,
     ...(defaultKeyMode() === 'win32' && { repeatMs: KNOWN_REPEAT_MS }),
   });
@@ -90,6 +90,7 @@ function start() {
     if (output) terminal.write(output);
     shown = grid;
     showTitle(controller.title());
+    terminal.trackMovement(controller.wantsMovement());
     // Also if a terminal takes long for it, at least half of the time is left for the keys and the output.
     const endedAt = performance.now();
     nextDrawAt = Math.max(startedAt + DRAW_INTERVAL_MS, endedAt + (endedAt - startedAt));

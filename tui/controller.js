@@ -4,7 +4,9 @@ const { countText, findSession, nextWaiting, waitingCounts } = require('../clien
 const { actionsFor } = require('./actions');
 const { createAppUpdate } = require('./app-update');
 const { clustersOf } = require('./cells');
+const { createClaudeMouse } = require('./claude-mouse');
 const { createClaudePane } = require('./claude-pane');
+const { createClicks } = require('./clicks');
 const { areasOf, dialogArea, visibleList } = require('./cockpit');
 const { dialogLayout } = require('./dialog-box');
 const { createQuestion } = require('./dialogs');
@@ -51,6 +53,8 @@ function createController({
     filter: '',
     isFiltering: false,
     scroll: 0,
+    // The session that was selected when the wheel has scrolled the list, null if it has not.
+    scrolledFor: null,
     isArchiveOpen: false,
     isFullScreen: false,
   };
@@ -73,6 +77,8 @@ function createController({
   // Those that have come by themselves while another one was open.
   let waiting = [];
   let message = null;
+  // The one that was shown when a button of the mouse was pressed.
+  let messageBefore = null;
   let leaveUntil = 0;
   let lastLetter = { key: null, at: 0 };
   let strayUntil = 0;
@@ -80,7 +86,13 @@ function createController({
   let pressed = null;
   let opener = null;
 
-  const pane = createClaudePane({ client, onChange, report: showFailure });
+  const pane = createClaudePane({
+    client,
+    onChange,
+    report: showFailure,
+    onCopy: (id, data) => !current && id === view.selectedId && claudeMouse.takeCopy(id, data),
+    onTyped: (id) => claudeMouse.typed(id),
+  });
 
   const drawLater = (ms) => setTimeout(onChange, ms).unref();
   const selectedSession = () => findSession(client.state, view.selectedId);
@@ -88,6 +100,11 @@ function createController({
   function showMessage(text, ms = MESSAGE_MS) {
     message = { text, until: now() + ms };
     drawLater(ms);
+  }
+
+  function say(text) {
+    showMessage(text);
+    onChange();
   }
 
   function showFailure(error) {
@@ -124,6 +141,7 @@ function createController({
     if (sessions) view.scroll = visibleList({ state: client.state, view }, sessions).first;
     reportView();
     if (isLinked) showInPane();
+    claudeMouse.show(claudeArea() ? view.selectedId : null);
   }
 
   function showInPane() {
@@ -150,6 +168,7 @@ function createController({
     if (!items.some((item) => item.id === id)) view.filter = '';
     items = listItems(client.state, view);
     view.selectedId = id;
+    view.scrolledFor = null;
   }
 
   const currentAreas = () => areasOf(layoutModel(), size());
@@ -158,6 +177,22 @@ function createController({
   function claudeSize() {
     const { claude } = currentAreas();
     return claude ? { cols: claude.width - 2, rows: claude.height - 2 } : null;
+  }
+
+  // Null if they are not visible.
+  function claudeArea() {
+    const { claude } = currentAreas();
+    return claude && !current ? { x: claude.x + 1, y: claude.y + 1, width: claude.width - 2, height: claude.height - 2 } : null;
+  }
+
+  // Starts nothing, as the user may only want to select some text. Tells whether claude has the focus now.
+  function focusClaude() {
+    const session = selectedSession();
+    if (!session || session.archived) return false;
+    view.focus = 'claude';
+    view.isFiltering = false;
+    reportView();
+    return true;
   }
 
   function open() {
@@ -294,6 +329,18 @@ function createController({
 
   const appUpdate = createAppUpdate({ client, ask, attempt, request });
   const tools = createToolsUpdate({ client, ask, request, onChange });
+  const desktop = createDesktop({ call: client.call, shell: { ...shell, beep: onBell } });
+  const claudeMouse = createClaudeMouse({
+    pane,
+    desktop,
+    findFile: (id, candidates) => request('find-file', { id, candidates }),
+    attempt,
+    copy,
+    say,
+    bell: onBell,
+    onChange,
+    now,
+  });
   const dialogs = createSessionDialogs({
     client,
     open: openDialog,
@@ -309,7 +356,7 @@ function createController({
       changed();
     },
     onChange,
-    desktop: createDesktop({ call: client.call, shell }),
+    desktop,
     copy,
     appUpdate,
   });
@@ -458,7 +505,7 @@ function createController({
   function handleEnter() {
     if (isStray() || reconnect()) return;
     if (view.isFiltering) view.isFiltering = false;
-    else if (view.selectedId === ARCHIVE_ID) view.isArchiveOpen = !view.isArchiveOpen;
+    else if (view.selectedId === ARCHIVE_ID) toggleArchive();
     else open();
   }
 
@@ -471,7 +518,21 @@ function createController({
     return sessions ? Math.max(1, visibleList({ state: client.state, view }, sessions).count) : 1;
   }
 
-  const moveBy = (step) => (view.selectedId = movedBy(items, view.selectedId, step));
+  function moveBy(step) {
+    view.selectedId = movedBy(items, view.selectedId, step);
+    view.scrolledFor = null;
+  }
+
+  const toggleArchive = () => (view.isArchiveOpen = !view.isArchiveOpen);
+
+  // Tells whether there was something to start.
+  function launchCopied() {
+    const id = view.selectedId;
+    if (!claudeMouse.canLaunch(id)) return false;
+    ignoreStray();
+    void dialogs.launchFromText(id, claudeMouse.takeLaunch());
+    return true;
+  }
 
   const listKeys = {
     up: () => moveBy(-1),
@@ -530,6 +591,8 @@ function createController({
       pressInDialog(event);
       return;
     }
+    const canLaunch = name === 'f5' && !ctrl && !event.alt && !event.shift && !isEnding && !isTooSmall();
+    if (canLaunch && launchCopied()) return;
     if (isClaudeTyping()) {
       handleClaudeKey(event);
       return;
@@ -561,19 +624,51 @@ function createController({
     }
   }
 
-  // Also while the list has the focus, as in the window.
-  function handleWheel(event) {
-    const { claude } = currentAreas();
-    const session = selectedSession();
-    if (!claude || !session || current) return;
-    const [x, y] = [event.x - claude.x - 1, event.y - claude.y - 1];
-    const isInside = x >= 0 && x < claude.width - 2 && y >= 0 && y < claude.height - 2;
-    if (isInside) pane.turnWheel(session.id, { ...event, x, y });
+  const noModifiers = { ctrl: false, alt: false, shift: false };
+  const clicks = createClicks({
+    size,
+    model,
+    isBlocked: () => isEnding || isTooSmall() || now() < strayUntil,
+    dialog: () => current?.dialog ?? null,
+    scrollRoom,
+    claudeArea,
+    selectedId: () => view.selectedId,
+    focusClaude,
+    listArea: () => currentAreas().sessions,
+    scrollList(step) {
+      view.scroll = Math.max(0, view.scroll + step);
+      view.scrolledFor = view.selectedId;
+    },
+    cockpit: {
+      toList,
+      select,
+      open,
+      toggleArchive() {
+        select(ARCHIVE_ID);
+        toggleArchive();
+      },
+      filterBy: (tag) => (view.filter = `#${tag}`),
+      startFilter: () => (view.isFiltering = true),
+      endFilter: () => (view.isFiltering = false),
+      pressLetter: (letter) => (letter === '/' ? typeInList(letter) : handleLetter(letter)),
+      pressKey: (name) => handleKey({ type: 'key', name, ...noModifiers, raw: '' }),
+    },
+    claudeMouse,
+    now,
+  });
+
+  // Tells whether something can have changed. A message stays until the button is let go, as it can have moved what stands
+  // in the footer. One that has come since then is new.
+  function handleMouse(event) {
+    if (event.action === 'down') {
+      messageBefore = message;
+      leaveUntil = 0;
+    }
+    const isHandled = clicks.handle(event);
+    if (event.action === 'up' && message === messageBefore) message = null;
+    return isHandled;
   }
 
-  const isWheel = ({ type, action }) => type === 'mouse' && action.startsWith('wheel');
-
-  // Everything except pointing with the mouse, which has no meaning here yet.
   function handleInput(event) {
     const isPressed = event.type === 'text' || event.type === 'key';
     // What is ignored has not been an answer to the message.
@@ -583,8 +678,7 @@ function createController({
     else if (event.type === 'key') handleKey(event);
     else if (event.type === 'focus') isTerminalFocused = event.focused;
     else if (event.type === 'paste') handlePaste(event);
-    else if (isWheel(event)) handleWheel(event);
-    else return;
+    else if (event.type !== 'mouse' || !handleMouse(event)) return;
     changed();
   }
 
@@ -698,6 +792,8 @@ function createController({
       message: shownMessage(),
       now: now(),
       picture: pane.pictureOf(selectedId),
+      selected: claudeMouse.selectedCells(selectedId),
+      canLaunch: claudeMouse.canLaunch(selectedId),
       isStarting: pane.isStarting(selectedId),
     };
   }
@@ -714,6 +810,9 @@ function createController({
     confirmTakeOver: (kind) => confirm(messages.otherUiQuestion(kind)),
     confirmReplace: (answer) => confirm(messages.otherVersionQuestion(answer)),
     launchFromText: dialogs.launchFromText,
+    say,
+    // Whether the terminal has to tell every movement of the mouse, for a claude that wants to know.
+    wantsMovement: () => Boolean(claudeArea()) && claudeMouse.wantsMovement(view.selectedId),
     model,
     title,
   };

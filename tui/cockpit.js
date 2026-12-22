@@ -35,6 +35,7 @@ const MAX_NOTICE_LINES = 100;
 
 const clamp = (value, min, max) => Math.max(min, Math.min(value, max));
 const rect = (x, y, width, height) => ({ x, y, width, height });
+const launchHint = ['F5', 'Als Session starten'];
 
 const listCols = (cols) =>
   cols < SPLIT_COLS ? cols : clamp(LIST_COLS + Math.floor((cols - 120) / 10), LIST_COLS, MAX_LIST_COLS);
@@ -114,11 +115,15 @@ function visibleList({ state, view }, sessionsArea) {
   return { items, ...visibleRange(items, view, itemRows(sessionsArea).rows) };
 }
 
-// Draws parts as [text, style] one behind the other. The last one that does not fit is cut.
+// Draws parts as [text, style, key] one behind the other, a click on one with a `key` presses it. The last one that does
+// not fit is cut.
 function drawParts(grid, x, y, width, parts) {
   let column = x;
-  parts.forEach(([text, style]) => {
-    if (column < x + width) column = grid.put(column, y, cut(text, x + width - column), style);
+  parts.forEach(([text, style, key]) => {
+    if (column >= x + width) return;
+    const start = column;
+    column = grid.put(column, y, cut(text, x + width - column), style);
+    if (key) grid.target(rect(start, y, column - start, 1), 'hint', key);
   });
   return column;
 }
@@ -161,6 +166,7 @@ function drawPermissions(grid, area, { state, now }) {
   drawBox(grid, area, `Freigaben (${entries.length})`);
   shown.forEach(({ id, tool, summary, since }, index) => {
     const y = area.y + 1 + index * PERMISSION_ROWS;
+    grid.target(rect(area.x + 1, y, area.width - 2, PERMISSION_ROWS), 'permission', id);
     const { char, style } = marks.permission;
     grid.put(area.x + 2, y, char, style);
     drawWithEnd(grid, area.x + 4, y, width, [findSession(state, id).name, styles.name], [` · ${tool}`, styles.name]);
@@ -173,6 +179,7 @@ function drawPermissions(grid, area, { state, now }) {
 
 function drawFilter(grid, { x, y, width }, { filter, isFiltering }) {
   const text = filter || (isFiltering ? '' : 'filtern, #tag');
+  grid.target(rect(x + 1, y + 1, width - 2, 1), 'filter');
   grid.put(x + 2, y + 1, '/', styles.hint);
   // One cell stays for the cursor.
   const column = grid.put(x + 4, y + 1, cutStart(text, width - 7), filter ? styles.name : styles.secondary);
@@ -181,6 +188,16 @@ function drawFilter(grid, { x, y, width }, { filter, isFiltering }) {
 
 function tagText({ tags }) {
   return (tags ?? []).map((tag) => `#${tag} `).join('');
+}
+
+// Only those that are shown whole.
+function addTagTargets(grid, x, y, width, { tags }) {
+  let column = x;
+  (tags ?? []).forEach((tag) => {
+    const tagWidth = widthOf(`#${tag}`);
+    if (column + tagWidth <= x + width) grid.target(rect(column, y, tagWidth, 1), 'tag', tag);
+    column += tagWidth + 1;
+  });
 }
 
 function drawSession(grid, x, y, width, session, { state, isSelected }) {
@@ -194,6 +211,7 @@ function drawSession(grid, x, y, width, session, { state, isSelected }) {
   const rest = textWidth - widthOf(tags);
   const detail = session.note ? cut(session.note, rest) : cutPath(session.cwd, rest);
   drawParts(grid, x + 2, y + 1, textWidth, [[`${tags}${detail}`, styles.secondary]]);
+  addTagTargets(grid, x + 2, y + 1, textWidth, session);
 }
 
 function emptyText({ state, view, isLoaded }) {
@@ -214,6 +232,8 @@ function drawSessions(grid, area, model) {
   items.slice(first, first + count).forEach((item) => {
     const headRow = item.session ? y : y + item.rows - 1;
     const isSelected = item.id === view.selectedId;
+    const [kind, rowCount] = item.session ? ['session', item.rows] : ['archive', 1];
+    grid.target(rect(area.x + 1, headRow, area.width - 2, rowCount), kind, item.id);
     if (isSelected) grid.put(x, headRow, '▸', isFocused ? styles.focus : styles.text);
     if (item.session) drawSession(grid, x + 2, y, area.width - 6, item.session, { state, isSelected });
     else grid.put(x + 2, headRow, `${item.isOpen ? '-' : '+'} Archiv (${item.archivedCount})`, styles.secondary);
@@ -232,6 +252,7 @@ function drawActions(grid, area, { state, view, toolsPhase }) {
   actionsFor(state, view.selectedId, toolsPhase).forEach(({ key, label, isAllowed }, index) => {
     const x = area.x + 1 + Math.floor(index / rows) * width;
     const y = area.y + 1 + (index % rows);
+    grid.target(rect(x, y, width, 1), 'action', key);
     grid.put(x + 2, y, label, isAllowed ? styles.text : styles.secondary);
     grid.put(x + width - 5, y, `[${key.toUpperCase()}]`, isAllowed ? styles.hint : styles.secondary);
   });
@@ -245,6 +266,7 @@ function drawHints(grid, { x, y, width }, hints) {
   hints.every((hint) => {
     if (column + hintWidth(hint) > x + width) return false;
     if (Array.isArray(hint)) {
+      grid.target(rect(column, y, hintWidth(hint), 1), 'hint', hint[0]);
       column = grid.put(column, y, `${hint[0]} `, styles.hint);
       column = grid.put(column, y, hint[1], styles.text);
     } else column = grid.put(column, y, hint, styles.text);
@@ -275,6 +297,7 @@ function shownInLine(actions, width) {
 function drawActionLine(grid, { x, y, width }, { state, view, toolsPhase }) {
   let column = x + 1;
   shownInLine(actionsFor(state, view.selectedId, toolsPhase), width).forEach(({ key, short, isAllowed }) => {
+    grid.target(rect(column, y, widthOf(short) + 2, 1), 'action', key);
     column = grid.put(column, y, `${key.toUpperCase()} `, isAllowed ? styles.hint : styles.secondary);
     column = grid.put(column, y, short, isAllowed ? styles.text : styles.secondary) + ACTION_GAP;
   });
@@ -312,9 +335,14 @@ function detailLines({ state, now, isStarting }, id, width, maxLines) {
 }
 
 // While the pane changes its size, the picture still has the one from before.
-function drawPicture(grid, area, { picture }, isFocused) {
+function drawPicture(grid, area, { picture, selected = [] }, isFocused) {
   const inner = rect(area.x + 1, area.y + 1, area.width - 2, area.height - 2);
   grid.place(inner, picture.rows);
+  selected
+    .filter(({ y }) => y < inner.height)
+    .forEach(({ y, from, to }) =>
+      grid.paint(inner.x + from, inner.y + y, Math.min(to, inner.width) - from, styles.selection),
+    );
   const { cursor, hiddenBelow } = picture;
   if (hiddenBelow) {
     const text = ` ↓ ${hiddenBelow} ${hiddenBelow === 1 ? 'Zeile' : 'Zeilen'} `;
@@ -348,12 +376,13 @@ function drawClaude(grid, area, model) {
     });
 }
 
-function listHints({ state, view, notice }) {
+function listHints({ state, view, notice, canLaunch }) {
   if (view.isFiltering) return [['Enter', 'übernehmen'], ['Esc', 'löschen'], ['↑↓', 'wählen'], 'Text oder #tag'];
   const session = findSession(state, view.selectedId);
   const isActive = Boolean(session) && !session.archived;
   const isOnArchive = view.selectedId === ARCHIVE_ID;
   return [
+    ...(canLaunch ? [launchHint] : []),
     ['↑↓', 'wählen'],
     ...(isActive ? [['Enter', 'öffnen']] : []),
     ...(isOnArchive ? [['Enter', view.isArchiveOpen ? 'Archiv schliessen' : 'Archiv öffnen']] : []),
@@ -371,7 +400,7 @@ const claudeHints = [
   'alle anderen Tasten gehen an Claude',
 ];
 
-function drawBar(grid, area, { state, view }) {
+function drawBar(grid, area, { state, view, canLaunch }) {
   const { x, y, width } = area;
   const text = onBar(styles.text);
   grid.put(x, y, ' '.repeat(width), text);
@@ -380,22 +409,28 @@ function drawBar(grid, area, { state, view }) {
     ...(permissions ? [[marks.permission, `${permissions} ${permissions === 1 ? 'Freigabe' : 'Freigaben'}`]] : []),
     ...(attention ? [[marks.attention, `${attention} ${attention === 1 ? 'wartet' : 'warten'}`]] : []),
   ];
-  const parts = [
+  const keys = [
+    ...(canLaunch ? [[`${launchHint[0]} `, styles.hint, 'F5'], [`${launchHint[1]}   `, styles.text, 'F5']] : []),
+    ['F2 ', styles.hint, 'F2'],
+    ['Liste   ', styles.text, 'F2'],
+    ['F4 ', styles.hint, 'F4'],
+    ['zurück ', styles.text, 'F4'],
+  ];
+  const waiting = [
     ...counts.flatMap(([{ char, style }, label], index) => [
       ...(index ? [[' · ', styles.secondary]] : []),
       [`${char} `, style],
       [label, styles.text],
     ]),
     ...(counts.length ? [['   ', styles.text]] : []),
-    ['F2 ', styles.hint],
-    ['Liste   ', styles.text],
-    ['F4 ', styles.hint],
-    ['zurück ', styles.text],
   ];
-  const partsWidth = parts.reduce((sum, [part]) => sum + widthOf(part), 0);
+  const totalWidth = (list) => list.reduce((sum, [part]) => sum + widthOf(part), 0);
+  // The keys come first if not everything has room.
+  const parts = totalWidth([...waiting, ...keys]) <= width - 4 ? [...waiting, ...keys] : keys;
+  const partsWidth = totalWidth(parts);
   const name = findSession(state, view.selectedId)?.name ?? '';
   grid.put(x + 1, y, cut(name, width - partsWidth - 4), onBar(styles.name));
-  drawParts(grid, x + width - partsWidth, y, partsWidth, parts.map(([part, style]) => [part, onBar(style)]));
+  drawParts(grid, x + width - partsWidth, y, partsWidth, parts.map(([part, style, key]) => [part, onBar(style), key]));
 }
 
 // A dialog stands in the middle of the area of Claude, or of the screen if that is not shown.
@@ -403,11 +438,17 @@ const dialogArea = ({ claude }, { cols, rows }) => claude ?? rect(0, 0, cols, ro
 
 function drawFooter(grid, areas, model) {
   const area = areas.footer;
-  const { view, dialog, message } = model;
-  if (message) grid.put(area.x + 1, area.y, cut(message, area.width - 2), styles.hint);
+  const { view, dialog, message, canLaunch } = model;
+  if (message) {
+    // What was just copied can be started at once, not only when the message has gone.
+    const launchWidth = canLaunch ? hintWidth(launchHint) + 3 : 0;
+    const end = grid.put(area.x + 1, area.y, cut(message, area.width - 2 - launchWidth), styles.hint);
+    if (canLaunch) drawHints(grid, { ...area, x: end + 2, width: area.width - end - 2 }, [launchHint]);
+  }
   else if (dialog) drawHints(grid, area, dialogHints(dialog, dialogArea(areas, grid)));
   else if (view.focus === 'claude' && view.isFullScreen) drawBar(grid, area, model);
-  else drawHints(grid, area, view.focus === 'claude' ? claudeHints : listHints(model));
+  else if (view.focus === 'claude') drawHints(grid, area, canLaunch ? [launchHint, ...claudeHints] : claudeHints);
+  else drawHints(grid, area, listHints(model));
 }
 
 // `model` is { state, view, isLoaded, notice, dialog, message, toolsPhase, now, picture, isStarting }:
@@ -420,6 +461,11 @@ function drawFooter(grid, areas, model) {
 //   `isStarting` says that it will come soon
 // - `dialog` what a dialog of dialogs.js gives as its `view()`, null if none is open
 // - `toolsPhase` as in tools-update.js
+// - `selected` the selected cells of the picture as { y, from, to }, `canLaunch` whether they or a copy of claude can be
+//   started as a session
+// What can be clicked becomes a target of the grid: `session`, `permission` and `tag` with their id or text, `action` with
+// its letter, `hint` with the key as the footer names it, `control` for a part of a dialog, `archive`, `filter`, and
+// `list` and `claude` for the rest of the two sides.
 function drawCockpit(grid, model) {
   const areas = areasOf(model, grid);
   if (areas.isTooSmall) {
@@ -432,6 +478,11 @@ function drawCockpit(grid, model) {
     drawFooter(grid, areas, model);
     return;
   }
+  const isListShown = Boolean(areas.sessions);
+  [areas.notice, areas.permissions, areas.sessions, areas.actions, areas.actionLine]
+    .filter((area) => area && isListShown)
+    .forEach((area) => grid.target(area, 'list'));
+  if (areas.claude) grid.target(areas.claude, 'claude');
   if (areas.notice) drawNotice(grid, areas.notice, model.notice);
   if (areas.permissions) drawPermissions(grid, areas.permissions, model);
   if (areas.sessions) drawSessions(grid, areas.sessions, model);

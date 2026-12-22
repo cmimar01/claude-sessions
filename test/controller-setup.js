@@ -1,5 +1,7 @@
 const { applyEvent, emptyState } = require('../client/session-list');
+const { drawCockpit } = require('../tui/cockpit');
 const { createController } = require('../tui/controller');
+const { createGrid } = require('../tui/grid');
 
 const session = (id, fields) => ({ id, name: `Name ${id}`, cwd: 'C:\\src', archived: false, ...fields });
 const asked = ({ dialog }) => dialog.rows.map(({ text }) => text).join('\n');
@@ -58,6 +60,7 @@ function setup({ state = {}, answers = {}, size = { cols: 120, rows: 32 }, repea
     leave: (code, text) => left.push([code, text]),
     shell: {
       openPath: async (target) => (opened.push(target), answers.openPath ?? ''),
+      showItemInFolder: async (file) => void opened.push(file),
       openExternal: async (url) => void opened.push(url),
     },
     copy: (text) => copied.push(text),
@@ -71,6 +74,22 @@ function setup({ state = {}, answers = {}, size = { cols: 120, rows: 32 }, repea
   }
   const key = (name, modifiers) => controller.handleInput({ type: 'key', name, ...modifiers });
   const type = (text) => controller.handleInput({ type: 'text', text, raw: text });
+  const mouse = (action, x, y, { button = 0, ...modifiers } = {}) =>
+    controller.handleInput({ type: 'mouse', action, button, x, y, ctrl: false, alt: false, shift: false, ...modifiers });
+  // Where a text stands on the screen.
+  function placeOf(text) {
+    const grid = createGrid(size.cols, size.rows);
+    drawCockpit(grid, controller.model());
+    const rows = grid.cells.map((row) => row.map((cell) => cell.text || '\0').join(''));
+    const y = rows.findIndex((row) => row.includes(text));
+    if (y === -1) throw new Error(`"${text}" is not on\n${rows.join('\n')}`);
+    return { x: rows[y].indexOf(text), y };
+  }
+  function click(target, options) {
+    const { x, y } = typeof target === 'string' ? placeOf(target) : target;
+    mouse('down', x, y, options);
+    mouse('up', x, y, options);
+  }
   const paste = (text) => controller.handleInput({ type: 'paste', text });
   event('connection-changed', { status: 'connected', wasLost: false });
   event('state', client.state);
@@ -84,6 +103,9 @@ function setup({ state = {}, answers = {}, size = { cols: 120, rows: 32 }, repea
     key,
     type,
     paste,
+    mouse,
+    placeOf,
+    click,
     opened,
     copied,
     bells: () => bells,

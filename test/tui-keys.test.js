@@ -66,6 +66,7 @@ const plain = [
   ['\x1b[<0;1;1M', mouse('down', 0, 0, 0)],
   ['\x1b[<2;5;6m', mouse('up', 2, 4, 5)],
   ['\x1b[<32;120;32M', mouse('drag', 0, 119, 31)],
+  ['\x1b[<35;3;4M', mouse('move', null, 2, 3)],
   ['\x1b[<20;300;7M', mouse('down', 0, 299, 6, { ctrl: true, shift: true })],
   ['\x1b[<64;3;4M', mouse('wheel-up', null, 2, 3)],
   ['\x1b[<73;3;4M', mouse('wheel-down', null, 2, 3, ALT)],
@@ -230,7 +231,7 @@ test('Alt with [ and O waits like Esc, but the rest of a sequence may take longe
 
 test('what is no key gives nothing: answers of the terminal, broken sequences, keys without a character', (t) => {
   const silent = [
-    '\x1b[?1;2c', '\x1b[?1u', '\x1b[24;80R', '\x1b[0n', '\x1b[?2026;2$y', '\x1b[<35;5;5M', '\x1b[<66;5;5M',
+    '\x1b[?1;2c', '\x1b[?1u', '\x1b[24;80R', '\x1b[0n', '\x1b[?2026;2$y', '\x1b[<3;5;5M', '\x1b[<35;5;5m', '\x1b[<66;5;5M',
     '\x1b[57441;2u', '\x1b[201~', '\x1b[1;5', press(16, 42, '\0', SHIFTED), press(44, 0, '\0', 0), press(221, 13, '\0', 0),
   ];
   for (const sequence of silent) assertReads(t, [`${sequence}\x1b[B`], [key('down', '\x1b[B')]);

@@ -31,9 +31,10 @@ function countFitting(items, first, rows) {
 }
 
 // The items to show in so many rows, as { first, count }. It starts from `scroll`, the first one shown until now, and
-// moves only as far as the selected one needs.
-function visibleRange(items, { selectedId, scroll }, rows) {
-  const selected = Math.max(0, indexOf(items, selectedId));
+// moves only as far as the selected one needs. With `scrolledFor` the user has scrolled away from that one.
+function visibleRange(items, { selectedId, scroll, scrolledFor }, rows) {
+  const isFree = Boolean(scrolledFor) && scrolledFor === selectedId;
+  const selected = Math.max(0, isFree ? Math.min(scroll, items.length - 1) : indexOf(items, selectedId));
   let first = Math.max(0, Math.min(scroll, selected));
   while (first < selected && first + countFitting(items, first, rows) <= selected) first++;
   // Nothing stays empty at the end while something is hidden at the beginning.

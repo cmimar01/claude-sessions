@@ -1,7 +1,10 @@
 const { createKeyReader } = require('./keys');
 
 const MOUSE_ON = '\x1b[?1000h\x1b[?1002h';
-const MOUSE_OFF = '\x1b[?1002l\x1b[?1000l';
+const MOUSE_OFF = '\x1b[?1003l\x1b[?1002l\x1b[?1000l';
+// Every movement, not only with a button held. Without it the others have to be asked for again.
+const MOVEMENT_ON = '\x1b[?1003h';
+const MOVEMENT_OFF = `\x1b[?1003l${MOUSE_ON}`;
 const isWindows = process.platform === 'win32';
 
 // Modes in which the terminal tells Shift+Enter from Enter. Terminals that do not know theirs ignore it.
@@ -43,6 +46,7 @@ function resetSequence(keyMode = defaultKeyMode()) {
 function createTerminal({ input, output, onInput, onResize, keyMode = defaultKeyMode() }) {
   const reset = resetSequence(keyMode);
   let isClosed = false;
+  let isMovementOn = false;
   const reader = createKeyReader({
     onInput: (event) => !isClosed && onInput(event),
     hasWin32Input: keyMode === 'win32',
@@ -56,6 +60,12 @@ function createTerminal({ input, output, onInput, onResize, keyMode = defaultKey
   // Node.js writes to a terminal synchronously on every platform. So nothing is lost if the process ends right after.
   function write(text) {
     if (!isClosed) output.write(text);
+  }
+
+  function trackMovement(isOn) {
+    if (isOn === isMovementOn) return;
+    isMovementOn = isOn;
+    write(isOn ? MOVEMENT_ON : MOVEMENT_OFF);
   }
 
   function close() {
@@ -87,6 +97,7 @@ function createTerminal({ input, output, onInput, onResize, keyMode = defaultKey
     write,
     setTitle: (text) => write(titleSequence(text)),
     copy: (text) => write(copySequence(text)),
+    trackMovement,
     // Without the mouse the terminal itself can select text.
     suspendMouse: (isSuspended) => write(isSuspended ? MOUSE_OFF : MOUSE_ON),
     close,

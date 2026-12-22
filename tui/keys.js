@@ -37,7 +37,7 @@ const HELD_MS = 1200;
 // The console makes records of pasted characters too, but a control character has no key there and so no scan code.
 const isPressedCtrlC = ([vk, scan, code, isDown]) => vk === 67 && scan !== 0 && code === 3 && isDown === 1;
 
-// Null for the mouse events nobody has asked for: other buttons and movement without a button.
+// Null for the buttons that nobody has asked for.
 function describeMouse(raw) {
   const [, code, column, row, final] = raw.match(/^\x1b\[<(\d+);(\d+);(\d+)([Mm])$/) ?? [];
   if (!code) return null;
@@ -53,7 +53,7 @@ function describeMouse(raw) {
   const event = (action, pressed) => ({ type: 'mouse', action, button: pressed, ...place });
   if (bits >= 128) return null;
   if (bits & 64) return button < 2 ? event(button ? 'wheel-down' : 'wheel-up', null) : null;
-  if (button === 3) return null;
+  if (button === 3) return bits & 32 && final === 'M' ? event('move', null) : null;
   if (final === 'm') return event('up', button);
   return event(bits & 32 ? 'drag' : 'down', button);
 }
@@ -63,6 +63,7 @@ function describeMouse(raw) {
 // - `text` { text, raw }: everything typed that came together, so it can be several characters
 // - `paste` { text }, `focus` { focused }
 // - `mouse` { action, button, x, y, ctrl, alt, shift }: button 0 left, 1 middle, 2 right, null for the wheel
+//   and for `move`, which only comes if the terminal was asked for it
 // `isRepeat` is true for a text or key that comes from a key held down, as far as the terminal tells.
 // `raw` is what a terminal without extensions would have sent. `hasWin32Input` says that the terminal was asked for the
 // key mode of Windows. Then also pasted text can come as records.
