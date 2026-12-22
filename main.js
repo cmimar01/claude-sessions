@@ -14,7 +14,6 @@ const { once } = require('events');
 const fs = require('fs');
 const path = require('path');
 const { setTimeout: delay } = require('timers/promises');
-const { autoUpdater } = require('electron-updater');
 const { defaultDataDir } = require('./backend/address');
 const { createLog, describeError } = require('./backend/log');
 const { connect, endBackend } = require('./client/connection');
@@ -28,15 +27,13 @@ app.setPath('userData', dataDir);
 const crashLogPath = path.join(dataDir, 'crash.log');
 const log = createLog(dataDir, { fileName: 'gui.log' });
 const NOTIFICATION_TIMEOUT_MS = 1000;
-const END_TIMEOUT_MS = 10 * 1000;
-const UPDATE_INTERVAL_MS = 4 * 60 * 60 * 1000;
 // They run while the user types or moves the window. That the backend has gone is already shown then.
 const incidentalMethods = new Set(['write', 'resize', 'view', 'mark-waiting']);
 // What the window may ask of the backend itself. Everything else goes through this process, which may ask the user.
 const windowMethods = new Set([
   ...incidentalMethods,
   'set-default-cwd', 'set-bypass-permissions', 'set-soft-terminal', 'create', 'rename', 'set-note', 'set-tags',
-  'paste-image', 'prompt-history', 'find-file', 'restart-outdated', 'update-tools',
+  'paste-image', 'prompt-history', 'find-file', 'restart-outdated', 'update-tools', 'check-app-update',
 ]);
 let win;
 let isWindowReady = false;
@@ -72,7 +69,7 @@ function handleConnectionChange(change) {
   const { status, error } = change;
   if (status === 'restarting') log('Das Backend hat sich beendet, ein neues wird gestartet');
   if (status === 'failed') log(`Backend nicht erreichbar: ${describeError(error)}`);
-  if (['declined', 'taken-over'].includes(status)) leaveToOtherUi();
+  if (['declined', 'taken-over', 'updating'].includes(status)) leaveAtOnce();
 }
 
 function reportFailure(name, error) {
@@ -210,7 +207,6 @@ ipcMain.on('ready', () => {
   // Otherwise it follows with the connection.
   const hasBeenConnected = connectionState.status === 'connected' || connectionState.wasLost;
   if (hasBeenConnected) send('state', client.state);
-  send('app-update-changed', appUpdate);
 });
 ipcMain.handle('request', (_e, method, params) => {
   if (!windowMethods.has(method)) throw new Error(`Not for the window: ${method}`);
@@ -225,7 +221,6 @@ ipcMain.handle('read-clipboard', async () => ({
 ipcMain.handle('pick-folder', (_e, startPath) => pickFolder(startPath));
 ipcMain.on('retry-connection', () => void client.start());
 ipcMain.on('end-everything', endEverything);
-ipcMain.on('check-app-update', checkForUpdatesOnRequest);
 ipcMain.on('install-app-update', installAppUpdate);
 ipcMain.on('context-menu', (_e, id) => showContextMenu(id));
 ipcMain.on('launch-from-selection', (_e, id, text) => launchFromSelection(id, text));
@@ -256,46 +251,11 @@ function showBadge(count, text, dataUrl) {
   win.setOverlayIcon(overlay, text);
 }
 
-let appUpdate = { state: 'idle', installed: app.getVersion() };
-// Stays true whatever a later check says.
-let isUpdateDownloaded = false;
-
-function setAppUpdate(next) {
-  appUpdate = { ...next, installed: app.getVersion() };
-  send('app-update-changed', appUpdate);
-}
-
-autoUpdater.on('checking-for-update', () => setAppUpdate({ state: 'checking' }));
-autoUpdater.on('update-not-available', () => setAppUpdate({ state: 'current' }));
-autoUpdater.on('update-available', (info) => setAppUpdate({ state: 'downloading', version: info.version, percent: 0 }));
-autoUpdater.on('download-progress', (progress) => setAppUpdate({ ...appUpdate, percent: Math.round(progress.percent) }));
-autoUpdater.on('update-downloaded', (info) => {
-  isUpdateDownloaded = true;
-  setAppUpdate({ state: 'downloaded', version: info.version });
-});
-autoUpdater.on('error', (err) => setAppUpdate({ state: 'failed', message: err.message }));
-
-function checkForUpdates() {
-  autoUpdater.checkForUpdatesAndNotify().catch((err) => console.error('Update-Prüfung fehlgeschlagen:', err.message));
-}
-
-function checkForUpdatesOnRequest() {
-  if (!app.isPackaged) {
-    setAppUpdate({ state: 'failed', message: 'Aus dem Quellcode gestartet, prüft die App nicht auf Updates.' });
-    return;
-  }
-  checkForUpdates();
-}
-
-// The installer cannot replace files that the backend uses. If that cannot be reached, it is no reason to do without
-// an update that may put things right.
+// Afterwards the backend and this process end, and the installer starts the new version.
 async function installAppUpdate() {
-  const canEndBackend = await client.isConnected();
-  const workingCount = client.state.busy.length;
-  if (workingCount && !(await isConfirmed('warning', messages.appUpdateQuestion(workingCount)))) return;
-  if (canEndBackend && !(await shutdownBackend())) return;
-  isReadyToQuit = true;
-  autoUpdater.quitAndInstall();
+  const confirm = () => isConfirmed('warning', messages.appUpdateQuestion(client.state));
+  const wish = { pids: [process.pid], restart: true, confirm };
+  await attempt('install-app-update', () => client.installAppUpdate(wish));
 }
 
 async function shutdownBackend() {
@@ -316,10 +276,6 @@ async function endEverything() {
 // The window may already be closed, so this must not take long.
 async function leave() {
   const runningCount = isBackendEnded ? 0 : client.state.running.length;
-  // Without a connection sessions may be running that this process does not know of.
-  const canInstall = isUpdateDownloaded && !runningCount && (isBackendEnded || connectionState.status === 'connected');
-  autoUpdater.autoInstallOnAppQuit =
-    canInstall && (isBackendEnded || (await Promise.race([shutdownBackend(), delay(END_TIMEOUT_MS, false)])));
   client.close();
   if (runningCount) {
     // From here on the app can be opened again.
@@ -339,9 +295,9 @@ async function notifySessionsGoOn(count) {
   await Promise.race([isShown, delay(NOTIFICATION_TIMEOUT_MS)]);
 }
 
-// The other UI goes on with the backend. Nothing is asked or said any more, not even if a dialog is still open.
-function leaveToOtherUi() {
-  autoUpdater.autoInstallOnAppQuit = false;
+// Another UI goes on with the backend, or the installer waits. Nothing is asked or said any more, not even if a dialog
+// is still open.
+function leaveAtOnce() {
   logProcessEnd('Hauptprozess regulär beendet');
   app.exit(0);
 }
@@ -385,8 +341,6 @@ app.whenReady().then(() => {
   // Not before: while Chromium starts its own processes, the backend would inherit a handle of theirs on Windows, and
   // this process could not exit as long as the backend runs.
   win.webContents.once('did-finish-load', () => void client.start());
-  checkForUpdates();
-  setInterval(checkForUpdates, UPDATE_INTERVAL_MS);
 });
 
 app.on('before-quit', (event) => {

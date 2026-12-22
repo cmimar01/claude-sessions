@@ -178,6 +178,7 @@ test('events replace the part of the state they belong to', () => {
     ['permissions-changed', { entries: [permission('d')] }],
     ['outdated-changed', { ids: ['e'] }],
     ['update-tools-progress', { text: '1/4 Claude Code' }],
+    ['app-update-changed', { state: 'current', installed: '0.7.0' }],
   ].reduce((current, [event, params]) => applyEvent(current, event, params), emptyState);
   assert.deepEqual(state, {
     store,
@@ -188,6 +189,7 @@ test('events replace the part of the state they belong to', () => {
     outdated: ['e'],
     updatingTools: true,
     toolsProgress: '1/4 Claude Code',
+    appUpdate: { state: 'current', installed: '0.7.0' },
     warning: null,
   });
 });
@@ -214,6 +216,7 @@ test('once the backend is gone nothing runs any more, the list stays', () => {
     outdated: ['a'],
     updatingTools: true,
     toolsProgress: '1/4 Claude Code',
+    appUpdate: { state: 'downloading', installed: '0.7.0', version: '0.8.0', percent: 5 },
   });
   assert.deepEqual(applyEvent(state, 'close'), stateWith([session('a')]));
 });

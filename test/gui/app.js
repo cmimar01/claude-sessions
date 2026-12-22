@@ -1,5 +1,5 @@
 // Starts the app through wrapper.js in folders of its own, with the fake claude, and drives it over the DevTools
-// protocol.
+// protocol. With GUI_PACKAGED it is the packaged app in that folder instead of the source, such as dist/win-unpacked.
 const assert = require('node:assert/strict');
 const { execFileSync, spawn } = require('node:child_process');
 const { once } = require('node:events');
@@ -7,15 +7,16 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
-const electronPath = require('electron');
 const { readBackendInfo } = require('../../backend/address');
+const { nodeOptions } = require('../../backend/installed');
 const { isolatedEnv } = require('../isolated-env');
 const { endOwnProcesses, recordedProcesses } = require('../own-processes');
 
 const WAIT_MS = 20000;
 const isWindows = process.platform === 'win32';
 const fakeClaudePath = path.join(__dirname, '..', 'fixtures', 'fake-claude.js');
-const backendPath = path.join(__dirname, '..', '..', 'backend', 'index.js');
+const wrapperPath = path.join(__dirname, 'wrapper.js');
+const { GUI_PACKAGED } = process.env;
 const claudeName = isWindows ? 'claude.exe' : 'claude';
 
 async function until(condition, describe = () => String(condition)) {
@@ -41,7 +42,36 @@ function buildFakeClaude(dir) {
   return file;
 }
 
-function guiEnv({ dir, homeDir, dataDir, logFile }) {
+// Links to the packaged app in `dir`, but it starts with wrapper.js: a packaged app takes no script as an argument.
+function linkPackagedApp(dir) {
+  const packagedDir = path.resolve(GUI_PACKAGED);
+  const link = (source, target) => {
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.linkSync(source, target);
+  };
+  const appFiles = fs.readdirSync(packagedDir, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile());
+  appFiles
+    .map(({ parentPath, name }) => path.relative(packagedDir, path.join(parentPath, name)))
+    .forEach((file) => link(path.join(packagedDir, file), path.join(dir, file)));
+  const appDir = path.join(dir, 'resources', 'app');
+  const packageFile = path.join(appDir, 'package.json');
+  const info = JSON.parse(fs.readFileSync(packageFile, 'utf8'));
+  // Not written into the file: it is the one of the packaged app.
+  fs.rmSync(packageFile);
+  fs.writeFileSync(packageFile, JSON.stringify({ ...info, main: 'gui-test.js' }));
+  fs.writeFileSync(path.join(appDir, 'gui-test.js'), `require(${JSON.stringify(wrapperPath)});\n`);
+  const nodePath = path.join(dir, 'resources', 'node', isWindows ? 'node.exe' : 'node');
+  return { file: path.join(dir, isWindows ? 'Claude Sessions.exe' : 'claude-sessions'), args: [], appDir, node: [nodePath, ...nodeOptions] };
+}
+
+// What the tests start: `file` with `args` is the app, `node` runs its backend.
+function prepareApp(dir) {
+  if (GUI_PACKAGED) return linkPackagedApp(dir);
+  const appDir = path.join(__dirname, '..', '..');
+  return { file: require('electron'), args: [wrapperPath], appDir, node: [process.execPath] };
+}
+
+function guiEnv({ dir, homeDir, dataDir, logFile, appDir }) {
   const tempDir = path.join(dir, 'temp');
   fs.mkdirSync(tempDir);
   return isolatedEnv({
@@ -49,6 +79,9 @@ function guiEnv({ dir, homeDir, dataDir, logFile }) {
     tempDir,
     dataDir,
     GUI_REPORT_DIR: dir,
+    GUI_APP_DIR: appDir,
+    // Nobody listens there. The packaged app looks for updates, but the tests do not depend on the network.
+    HTTPS_PROXY: 'http://127.0.0.1:9',
     npm_node_execpath: process.execPath,
     FAKE_CLAUDE_NODE: process.execPath,
     FAKE_CLAUDE_SCRIPT: fakeClaudePath,
@@ -87,9 +120,8 @@ async function openDevTools(url) {
   return { send, problems, close: () => socket.close() };
 }
 
-function startElectron(env) {
-  const args = [path.join(__dirname, 'wrapper.js'), '--remote-debugging-port=0'];
-  const child = spawn(electronPath, args, { env, stdio: ['ignore', 'pipe', 'pipe', 'ipc'], windowsHide: true });
+function startElectron({ file, args }, env) {
+  const child = spawn(file, [...args, '--remote-debugging-port=0'], { env, stdio: ['ignore', 'pipe', 'pipe', 'ipc'], windowsHide: true });
   let output = '';
   child.stdout.on('data', (data) => (output += data));
   child.stderr.on('data', (data) => (output += data));
@@ -303,7 +335,7 @@ async function removeFolder(dir) {
 }
 
 // The folders of one test. Whatever still runs at its end is ended by the PIDs it has told, never by a name.
-function guiSetup(t, claudeFile) {
+function guiSetup(t, claudeFile, installed) {
   const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'claude-sessions-gui-')));
   const [dataDir, homeDir, workDir] = ['data', 'home', 'work'].map((name) => path.join(dir, name));
   [dataDir, workDir, path.join(homeDir, '.claude', 'projects'), path.join(homeDir, '.local', 'bin')].forEach((folder) =>
@@ -311,7 +343,7 @@ function guiSetup(t, claudeFile) {
   );
   fs.copyFileSync(claudeFile, path.join(homeDir, '.local', 'bin', claudeName));
   const logFile = path.join(dir, 'fake-claude.log');
-  const env = guiEnv({ dir, homeDir, dataDir, logFile });
+  const env = guiEnv({ dir, homeDir, dataDir, logFile, appDir: installed.appDir });
   const apps = [];
   const children = [];
   function claudeLog(type) {
@@ -343,7 +375,7 @@ function guiSetup(t, claudeFile) {
   ];
 
   function startProcess(extraEnv = {}) {
-    const started = startElectron({ ...env, ...extraEnv });
+    const started = startElectron(installed, { ...env, ...extraEnv });
     children.push(started.child);
     return started;
   }
@@ -368,7 +400,9 @@ function guiSetup(t, claudeFile) {
 
   // The backend as the app starts it, for a test in which another UI comes first.
   async function startBackend() {
-    const child = spawn(process.execPath, [backendPath, dataDir], { env, stdio: 'ignore', windowsHide: true });
+    const [file, ...args] = installed.node;
+    const backendPath = path.join(installed.appDir, 'backend', 'index.js');
+    const child = spawn(file, [...args, backendPath, dataDir], { env, stdio: 'ignore', windowsHide: true });
     fs.appendFileSync(path.join(dir, 'pids'), `${JSON.stringify({ pid: child.pid, at: Date.now() })}\n`);
     await until(() => readBackendInfo(dataDir));
   }
@@ -388,4 +422,4 @@ function guiSetup(t, claudeFile) {
   };
 }
 
-module.exports = { buildFakeClaude, guiSetup, removeFolder, until };
+module.exports = { buildFakeClaude, guiSetup, prepareApp, removeFolder, until };

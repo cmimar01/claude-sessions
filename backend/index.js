@@ -11,8 +11,10 @@ const {
   removeBackendInfo,
   writeBackendInfo,
 } = require('./address');
+const { createAppUpdate } = require('./app-update');
 const { createRepeater } = require('./background');
 const { createHooks, handleHookEvent } = require('./hooks');
+const { findInstalledApp } = require('./installed');
 const { createLaunches } = require('./launches');
 const { createRunningFile, endLeftovers } = require('./leftovers');
 const { createLog, describeError } = require('./log');
@@ -164,6 +166,7 @@ function createServices({
   standby,
   startupCheckMs,
   runningFile,
+  appUpdate,
   log,
 }) {
   const store = createStore({ dataDir, homeDir, onChange: (state) => emit('list-changed', { store: state }) });
@@ -211,6 +214,7 @@ function createServices({
     toolsUpdate: createToolsUpdate({ claude, env, homeDir, emit, startupContext, log }),
     transcripts: createTranscripts({ store, sessions, homeDir, imageDir, env, log }),
     launches: createLaunches({ store, homeDir, env, create: sessions.launch }),
+    appUpdate: createAppUpdate({ version, dataDir, emit, log, ...appUpdate }),
     shutdown,
   };
 }
@@ -238,6 +242,7 @@ async function startSessionBackend({
   startupCheckMs,
   cleanupMs = CLEANUP_INTERVAL_MS,
   endLeftovers: endOldProcesses = endLeftovers,
+  appUpdate = { app: findInstalledApp() },
 }) {
   let services;
   let runningFile;
@@ -272,6 +277,7 @@ async function startSessionBackend({
         standby,
         startupCheckMs,
         runningFile,
+        appUpdate,
         log,
       });
       return createMethods(services);
@@ -286,11 +292,14 @@ async function startSessionBackend({
       services.sessions.detachAll();
       services.launches.forget();
       services.toolsUpdate.sendProgress();
+      // Whoever wanted the update has gone. Sessions that run on for the next UI must not end for it.
+      services.appUpdate.cancel();
     },
     onStop: () => {
       stopCleanups();
       services.startupContext.stop();
       services.toolsUpdate.stop();
+      services.appUpdate.stop();
     },
     log,
   });
@@ -298,6 +307,7 @@ async function startSessionBackend({
     hooks.stop();
     return null;
   }
+  services.appUpdate.start();
   stopCleanups = startCleanups(services.transcripts, cleanupMs, log);
   void backend.ended.then(hooks.stop);
   return { ...backend, store: services.store, sessions: services.sessions };

@@ -35,23 +35,26 @@ const validParams = {
   'launch-plan': { id: '', text: 'claude' },
   launch: { id: '', plan: {} },
   'list-dir': { path: '/work' },
+  'install-app-update': { pids: [1], restart: true, endSessions: false },
 };
-const withoutParams = ['list', 'permissions', 'restart-outdated', 'update-tools', 'shutdown'];
+const withoutParams = ['list', 'permissions', 'restart-outdated', 'update-tools', 'check-app-update', 'shutdown'];
 const wrongValues = {
   candidates: [undefined, 5.5, {}, 'x', ['x', 5]],
   plan: [undefined, 5.5, null, 'x', ['x']],
   number: [undefined, 5.5, {}, '1', 0],
+  pids: [undefined, 5.5, {}, 'x', ['1'], [0], [-1], Array(11).fill(1)],
 };
 
 const methodNames = [
   'list', 'permissions', 'set-default-cwd', 'set-bypass-permissions', 'set-soft-terminal', 'create', 'rename',
   'set-note', 'set-tags', 'attach', 'mark-waiting', 'write', 'paste-image', 'resize', 'view', 'stop', 'restart',
   'remove', 'set-archived', 'set-cwd', 'fork', 'resume-command', 'restart-outdated', 'update-tools',
-  'prompt-history', 'pasted-image', 'find-file', 'launch-plan', 'launch', 'list-dir', 'shutdown',
+  'prompt-history', 'pasted-image', 'find-file', 'launch-plan', 'launch', 'list-dir',
+  'check-app-update', 'install-app-update', 'shutdown',
 ];
 
 // Real store and status; what the methods ask of the sessions is recorded.
-function openMethods(t, { isUpdating = false } = {}) {
+function openMethods(t, { isUpdating = false, running = ['running'], appUpdate } = {}) {
   const setup = claudeSetup(t);
   const store = createStore({ dataDir: setup.dataDir, homeDir: setup.homeDir, onChange: () => {} });
   const status = createStatus({ emit: () => {}, isRunning: () => true, onWorkingChange: () => {} });
@@ -63,12 +66,13 @@ function openMethods(t, { isUpdating = false } = {}) {
   const methods = createMethods({
     store,
     status,
-    sessions: recorder({ runningIds: () => ['running'] }),
+    sessions: recorder({ runningIds: () => running }),
     startupContext: { outdatedIds: () => ['outdated'] },
     outdatedRestart: recorder(),
     toolsUpdate: recorder({ isRunning: () => isUpdating }),
     transcripts: recorder(),
     launches: recorder(),
+    appUpdate: appUpdate ?? recorder({ state: () => 'the update' }),
     shutdown: () => calls.push(['shutdown']),
   });
   const session = store.create({ name: 'work', cwd: setup.workDir, archived: false });
@@ -94,6 +98,7 @@ test('list returns the whole state', (t) => {
     permissions,
     outdated: ['outdated'],
     updatingTools: false,
+    appUpdate: 'the update',
     warning: null,
   });
   assert.deepEqual(methods.permissions(), permissions);
@@ -191,6 +196,31 @@ test('shutdown is refused during an update of the tools and ends nothing', async
     message: 'Claude Code und Plugins werden gerade aktualisiert. Bitte warte, bis das fertig ist.',
   });
   assert.deepEqual(calls, []);
+});
+
+// Takes the place of the real update and tells what it may do.
+function openInstall(t, options, params) {
+  const asked = {};
+  const appUpdate = { state: () => null, install: async (given) => void Object.assign(asked, given) };
+  const opened = openMethods(t, { ...options, appUpdate });
+  opened.methods['install-app-update']({ pids: [7], restart: true, endSessions: false, ...params });
+  return { ...opened, asked };
+}
+
+test('an update of the app may end nothing that runs without consent, and never an update of the tools', (t) => {
+  const idle = openInstall(t, { running: [] });
+  assert.deepEqual([idle.asked.pids, idle.asked.restart], [[7], true]);
+  assert.doesNotThrow(idle.asked.check);
+  assert.throws(openInstall(t).asked.check, { code: 'sessions-running' });
+  assert.doesNotThrow(openInstall(t, {}, { endSessions: true }).asked.check);
+  const updating = openInstall(t, { running: [], isUpdating: true }, { endSessions: true });
+  assert.throws(updating.asked.check, { code: 'update-running' });
+});
+
+test('an update of the app ends sessions and backend like a shutdown', async (t) => {
+  const { asked, calls } = openInstall(t);
+  await asked.end();
+  assert.deepEqual(calls.map(([name]) => name), ['stop', 'stopAll', 'shutdown']);
 });
 
 test('list-dir returns the names of the sub-folders, also linked ones', async (t) => {

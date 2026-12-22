@@ -85,11 +85,29 @@
     };
   }
 
-  function appUpdateQuestion(workingCount) {
+  const appUpdateLabels = {
+    idle: ({ installed }) => `v${installed} · Nach Updates suchen`,
+    checking: ({ installed }) => `v${installed} · Suche Update…`,
+    current: ({ installed }) => `v${installed} · aktuell`,
+    available: ({ version }) => `Version ${version} ist da. Client und Backend jetzt aktualisieren?`,
+    downloading: ({ version, percent }) => `Version ${version} wird geladen (${percent} %)`,
+    installing: ({ version }) => `Version ${version} wird installiert…`,
+    failed: ({ installed, version }) =>
+      version ? `Update auf ${version} fehlgeschlagen` : `v${installed} · Update-Suche fehlgeschlagen`,
+  };
+
+  // For `appUpdate` of the state.
+  function appUpdateLabel(appUpdate) {
+    return appUpdateLabels[appUpdate.state](appUpdate);
+  }
+
+  function appUpdateQuestion({ running, busy, appUpdate }) {
     return {
-      message: `${workingCount} Session(s) arbeiten noch`,
-      detail: 'Der Neustart bricht ihre laufenden Antworten ab. Danach lassen sich alle Sessions fortsetzen.',
-      confirm: 'Neu starten',
+      message: `Auf Version ${appUpdate.version} aktualisieren und alle Sessions beenden?`,
+      detail:
+        `${running.length} Session(s) laufen, ${busy.length} davon arbeiten. Nach dem Laden der neuen Version enden ` +
+        'sie, laufende Antworten brechen ab. Danach lassen sich alle Sessions fortsetzen.',
+      confirm: 'Aktualisieren',
       cancel: 'Abbrechen',
     };
   }
@@ -151,6 +169,7 @@
 
   const messages = {
     actionLabel,
+    appUpdateLabel,
     appUpdateQuestion,
     backendNotice,
     endEverythingQuestion,

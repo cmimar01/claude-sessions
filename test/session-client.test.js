@@ -387,3 +387,67 @@ test('without somebody to ask the sessions of another version go on', async () =
   await client.start();
   assert.equal(statuses().at(-1), 'connected');
 });
+
+// Asks nothing if `answers` is empty. The outcome of each call to install is one of `outcomes`.
+async function openUpdate({ running = ['a'], outcomes = [null], answers = [] }) {
+  const appUpdate = { state: 'available', installed: '1', version: '2' };
+  const connection = fakeConnection({ list: { ...listAnswer, running, appUpdate } });
+  const { client, statuses, events } = openClient([connection, fakeConnection()]);
+  await client.start();
+  const { call } = connection;
+  const wishes = [];
+  connection.call = async (method, params, onAnswer) => {
+    if (method !== 'install-app-update') return call(method, params, onAnswer);
+    wishes.push(params);
+    const outcome = outcomes.shift();
+    if (outcome instanceof Error) throw outcome;
+    return outcome;
+  };
+  let questions = 0;
+  const confirm = async () => {
+    assert.ok(questions < answers.length, 'one question too many');
+    return answers[questions++];
+  };
+  const install = () => client.installAppUpdate({ pids: [7], restart: true, confirm });
+  return { client, connection, install, wishes, statuses, events, questions: () => questions };
+}
+
+test('an update of the app asks only if sessions run', async () => {
+  const idle = await openUpdate({ running: [] });
+  assert.equal(await idle.install(), true);
+  assert.deepEqual(idle.wishes, [{ pids: [7], restart: true, endSessions: false }]);
+  const agreed = await openUpdate({ answers: [true] });
+  await agreed.install();
+  assert.deepEqual(agreed.wishes, [{ pids: [7], restart: true, endSessions: true }]);
+  const declined = await openUpdate({ answers: [false] });
+  assert.equal(await declined.install(), false);
+  assert.deepEqual(declined.wishes, []);
+});
+
+test('if a session was started during the download, the update asks then', async () => {
+  const running = () => failure('sessions-running');
+  const agreed = await openUpdate({ running: [], outcomes: [running(), null], answers: [true] });
+  assert.equal(await agreed.install(), true);
+  assert.deepEqual(agreed.wishes.map(({ endSessions }) => endSessions), [false, true]);
+  const declined = await openUpdate({ running: [], outcomes: [running()], answers: [false] });
+  assert.equal(await declined.install(), false);
+  const failed = await openUpdate({ running: [], outcomes: [failure('update-running')] });
+  await assert.rejects(failed.install(), { code: 'update-running' });
+});
+
+test('the end of the backend for an update is no loss, the UI has to go', async () => {
+  const { client, connection, install, statuses, events } = await openUpdate({ running: [], outcomes: [failure('closed')] });
+  connection.emit('app-update-changed', { state: 'installing', installed: '1', version: '2' });
+  assert.equal(await install(), true, 'the answer can get lost at the end');
+  connection.emit('close');
+  assert.deepEqual(statuses(), ['connecting', 'connected', 'updating']);
+  assert.equal(events.at(-1).event, 'connection-changed');
+  await assert.rejects(client.call('stop', { id: 'a' }), { code: 'closed' });
+});
+
+test('a backend that is lost during the download of an update is replaced as always', async () => {
+  const { connection, statuses } = await openUpdate({});
+  connection.emit('app-update-changed', { state: 'downloading', installed: '1', version: '2', percent: 3 });
+  connection.emit('close');
+  await until(() => statuses().at(-1) === 'connected' && statuses().length === 4);
+});

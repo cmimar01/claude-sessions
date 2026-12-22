@@ -56,6 +56,29 @@ test('the question before replacing another version names it and its sessions', 
   assert.match(detail, /^1 davon arbeiten\./);
 });
 
+test('the version line offers a known update and says what goes on', () => {
+  const update = { installed: '0.7.0', version: '0.8.0', percent: 12 };
+  const labels = {
+    idle: 'v0.7.0 · Nach Updates suchen',
+    checking: 'v0.7.0 · Suche Update…',
+    current: 'v0.7.0 · aktuell',
+    available: 'Version 0.8.0 ist da. Client und Backend jetzt aktualisieren?',
+    downloading: 'Version 0.8.0 wird geladen (12 %)',
+    installing: 'Version 0.8.0 wird installiert…',
+    failed: 'Update auf 0.8.0 fehlgeschlagen',
+  };
+  Object.entries(labels).forEach(([state, label]) => assert.equal(messages.appUpdateLabel({ ...update, state }), label));
+  const failedCheck = { state: 'failed', installed: '0.7.0', message: 'kein Netz' };
+  assert.equal(messages.appUpdateLabel(failedCheck), 'v0.7.0 · Update-Suche fehlgeschlagen');
+});
+
+test('the question before an update of the app counts running and working sessions', () => {
+  const state = { ...emptyState, running: ['a', 'b'], busy: ['b'], appUpdate: { version: '0.8.0' } };
+  const { message, detail } = messages.appUpdateQuestion(state);
+  assert.equal(message, 'Auf Version 0.8.0 aktualisieren und alle Sessions beenden?');
+  assert.match(detail, /^2 Session\(s\) laufen, 1 davon arbeiten\./);
+});
+
 test('a kind of UI that only a later version knows has no name', () => {
   assert.equal(messages.otherUiQuestion('web').message, 'Eine andere Oberfläche ist offen. Hierher wechseln?');
 });
@@ -69,10 +92,6 @@ test('texts for both UIs leave it to the UI how something is done there', () => 
   ];
   texts.forEach((text) => assert.doesNotMatch(text, /Enter|Einstellungen|Terminal|Fenster/));
   assert.deepEqual(messages.sessionsGoOnNotice(2, 'Hinweis.'), { title: '2 Session(s) laufen weiter', body: 'Hinweis.' });
-});
-
-test('the question before updating the app counts the working sessions', () => {
-  assert.equal(messages.appUpdateQuestion(2).message, '2 Session(s) arbeiten noch');
 });
 
 test('the question about the other UI names it', () => {

@@ -10,6 +10,7 @@
     outdated: [],
     updatingTools: false,
     toolsProgress: null,
+    appUpdate: null,
     warning: null,
   };
 
@@ -23,6 +24,7 @@
     'outdated-changed': ({ ids }) => ({ outdated: ids }),
     'update-tools-progress': ({ text }) => ({ updatingTools: true, toolsProgress: text }),
     'update-tools-ended': () => ({ updatingTools: false, toolsProgress: null }),
+    'app-update-changed': (appUpdate) => ({ appUpdate }),
     close: () => {
       const { store, warning, ...nothingRuns } = emptyState;
       return nothingRuns;

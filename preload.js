@@ -30,7 +30,7 @@ contextBridge.exposeInMainWorld('api', {
   showContextMenu: (id) => ipcRenderer.send('context-menu', id),
   launchFromSelection: (id, text) => ipcRenderer.send('launch-from-selection', id, text),
   setAttentionCount: (counts, dataUrl) => ipcRenderer.send('attention-count', counts, dataUrl),
-  checkAppUpdate: () => ipcRenderer.send('check-app-update'),
+  checkAppUpdate: () => request('check-app-update'),
   installAppUpdate: () => ipcRenderer.send('install-app-update'),
   retryConnection: () => ipcRenderer.send('retry-connection'),
   endEverything: () => ipcRenderer.send('end-everything'),

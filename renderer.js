@@ -627,7 +627,6 @@ const eventHandlers = {
     showUpdateResult(messages.updateResult(result));
     showToolsButton();
   },
-  'app-update-changed': showAppUpdate,
   failure: (notice) => showNotice($('failure'), notice),
   'select-requested': ({ id }) => findSession(state, id) && select(id),
   'rename-requested': ({ id }) => startRename(id),
@@ -640,6 +639,7 @@ function handleEvent(event, params) {
   state = applyEvent(state, event, params);
   eventHandlers[event]?.(params, before);
   if (state !== before) renderList();
+  if (state.appUpdate !== before.appUpdate) showAppUpdate();
 }
 
 setInterval(() => {
@@ -712,27 +712,18 @@ $('close-update-result').addEventListener('click', () => {
   $('update-result').hidden = true;
 });
 
-const appUpdateLabels = {
-  idle: (update) => `v${update.installed} · Nach Updates suchen`,
-  checking: (update) => `v${update.installed} · Suche Update…`,
-  downloading: (update) => `Update ${update.version} wird geladen (${update.percent} %)`,
-  current: (update) => `v${update.installed} · aktuell`,
-  downloaded: (update) => `Auf ${update.version} aktualisieren und neu starten`,
-  failed: (update) => `v${update.installed} · Update-Suche fehlgeschlagen`,
-};
-let appUpdate;
-
-function showAppUpdate(update) {
-  appUpdate = update;
+// Without a backend nothing is known of updates.
+function showAppUpdate() {
+  const { appUpdate } = state;
   const button = $('app-update');
-  button.textContent = appUpdateLabels[update.state](update);
-  button.title = update.message ?? 'Sucht bei GitHub nach einer neueren Version von Claude Sessions.';
-  button.disabled = ['checking', 'downloading'].includes(update.state);
-  button.classList.toggle('ready', update.state === 'downloaded');
+  button.textContent = appUpdate ? messages.appUpdateLabel(appUpdate) : '';
+  button.title = appUpdate?.message ?? 'Sucht bei GitHub nach einer neueren Version von Claude Sessions.';
+  button.disabled = !appUpdate || ['checking', 'downloading', 'installing'].includes(appUpdate.state);
+  button.classList.toggle('ready', appUpdate?.state === 'available');
 }
 
 $('app-update').addEventListener('click', () => {
-  if (appUpdate.state === 'downloaded') window.api.installAppUpdate();
+  if (state.appUpdate.state === 'available') window.api.installAppUpdate();
   else window.api.checkAppUpdate();
 });
 
