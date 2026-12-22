@@ -34,6 +34,12 @@ const END_TIMEOUT_MS = 10 * 1000;
 const UPDATE_INTERVAL_MS = 4 * 60 * 60 * 1000;
 // They run while the user types or moves the window. That the backend has gone is already shown then.
 const incidentalMethods = new Set(['write', 'resize', 'view', 'mark-waiting']);
+// What the window may ask of the backend itself. Everything else goes through this process, which may ask the user.
+const windowMethods = new Set([
+  ...incidentalMethods,
+  'set-default-cwd', 'set-bypass-permissions', 'set-soft-terminal', 'create', 'rename', 'set-note', 'set-tags',
+  'paste-image', 'prompt-history', 'find-file', 'restart-outdated', 'update-tools',
+]);
 let win;
 let isWindowReady = false;
 let connectionState = { status: 'connecting', wasLost: false };
@@ -203,7 +209,10 @@ ipcMain.on('ready', () => {
   send('state', client.state);
   send('app-update-changed', appUpdate);
 });
-ipcMain.handle('request', (_e, method, params) => request(method, params));
+ipcMain.handle('request', (_e, method, params) => {
+  if (!windowMethods.has(method)) throw new Error(`Not for the window: ${method}`);
+  return request(method, params);
+});
 // The screen goes to the window as an event, see `send`.
 ipcMain.handle('attach', (_e, params) => attempt('attach', () => client.attach(params).then(() => null)));
 ipcMain.handle('read-clipboard', async () => ({
