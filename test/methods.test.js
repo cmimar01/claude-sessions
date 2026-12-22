@@ -51,7 +51,7 @@ const methodNames = [
 ];
 
 // Real store and status; what the methods ask of the sessions is recorded.
-function openMethods(t) {
+function openMethods(t, { isUpdating = false } = {}) {
   const setup = claudeSetup(t);
   const store = createStore({ dataDir: setup.dataDir, homeDir: setup.homeDir, onChange: () => {} });
   const status = createStatus({ emit: () => {}, isRunning: () => true, onWorkingChange: () => {} });
@@ -66,7 +66,7 @@ function openMethods(t) {
     sessions: recorder({ runningIds: () => ['running'] }),
     startupContext: { outdatedIds: () => ['outdated'] },
     outdatedRestart: recorder(),
-    toolsUpdate: recorder(),
+    toolsUpdate: recorder({ isRunning: () => isUpdating }),
     transcripts: recorder(),
     launches: recorder(),
     shutdown: () => calls.push(['shutdown']),
@@ -93,6 +93,7 @@ test('list returns the whole state', (t) => {
     attention: ['b'],
     permissions,
     outdated: ['outdated'],
+    updatingTools: false,
     warning: null,
   });
   assert.deepEqual(methods.permissions(), permissions);
@@ -179,7 +180,17 @@ test('paste-image presses the key with which claude reads the clipboard', (t) =>
 test('shutdown ends the backend after the sessions', async (t) => {
   const { methods, calls } = openMethods(t);
   await methods.shutdown();
-  assert.deepEqual(calls.map(([name]) => name), ['stopAll', 'shutdown']);
+  assert.deepEqual(calls.map(([name]) => name), ['stop', 'stopAll', 'shutdown']);
+});
+
+test('shutdown is refused during an update of the tools and ends nothing', async (t) => {
+  const { methods, calls } = openMethods(t, { isUpdating: true });
+  assert.equal(methods.list().updatingTools, true);
+  await assert.rejects(methods.shutdown(), {
+    code: 'update-running',
+    message: 'Claude Code und Plugins werden gerade aktualisiert. Bitte warte, bis das fertig ist.',
+  });
+  assert.deepEqual(calls, []);
 });
 
 test('list-dir returns the names of the sub-folders, also linked ones', async (t) => {

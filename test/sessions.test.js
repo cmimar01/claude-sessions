@@ -282,6 +282,17 @@ test('fork creates a session that refers to its source', (t) => {
   assert.notEqual(claudeSessionId, source.claudeSessionId);
 });
 
+test('an archived session is neither restarted nor forked', (t) => {
+  const { sessions, store, workDir } = openSessions(t);
+  const { id } = store.create({ name: 'Eins', cwd: workDir });
+  sessions.archive({ id, archived: true });
+  for (const refused of [sessions.restart, sessions.fork]) {
+    assert.throws(() => refused({ id }), { code: 'archived-session', message: 'Session ist archiviert.' });
+  }
+  assert.equal(store.state.sessions.length, 1);
+  assert.deepEqual(sessions.runningIds(), []);
+});
+
 test('launch creates a session from a plan', (t) => {
   const { sessions, store } = openSessions(t);
   const launched = (plan) => store.find(sessions.launch({ setupCwd: '/work', ...plan }));

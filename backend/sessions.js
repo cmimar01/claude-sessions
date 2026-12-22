@@ -194,7 +194,7 @@ function createSessions({
       return;
     }
     displays.print(id, setup.commands.map((command) => `\x1b[36m> ${command}\x1b[0m\r\n`).join(''));
-    const [shell, args] = setupShell(setup.commands);
+    const [shell, args] = setupShell(setup.commands, env);
     spawnTracked(id, shell, args, setup.cwd, ({ exitCode }) => {
       if (exitCode === 0) start(id);
       else reportFailure(id, `Vorbereitung fehlgeschlagen (Exit-Code ${exitCode})`);
@@ -246,13 +246,19 @@ function createSessions({
   }
 
   function replaceProcess(id, options) {
-    store.get(id);
     kill(id, options);
     displays.startOver(id);
     start(id);
   }
 
+  function getActive(id) {
+    const session = store.get(id);
+    if (session.archived) throw Object.assign(new Error('Session ist archiviert.'), { code: 'archived-session' });
+    return session;
+  }
+
   function restart({ id }) {
+    getActive(id);
     replaceProcess(id);
   }
 
@@ -330,7 +336,7 @@ function createSessions({
   }
 
   function fork({ id }) {
-    const session = store.get(id);
+    const session = getActive(id);
     return store.create({
       name: `${session.name} (Fork)`,
       cwd: session.cwd,

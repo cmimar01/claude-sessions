@@ -43,6 +43,25 @@ test('a repeater does not start again while it is still running', async (t) => {
   await until(() => runs.length === 2);
 });
 
+test('a run learns that the repeater was stopped meanwhile', async () => {
+  const { runs, run } = openRuns();
+  let signal;
+  const { runNow, stop } = createRepeater({
+    run: (options) => {
+      ({ signal } = options);
+      return run();
+    },
+    intervalMs: 60000,
+    onError: assert.fail,
+  });
+  const done = runNow();
+  assert.equal(signal.aborted, false);
+  stop();
+  assert.equal(signal.aborted, true);
+  runs[0].resolve();
+  await done;
+});
+
 test('a single run is followed by one more for all who asked meanwhile, also after an error', async () => {
   const { runs, run } = openRuns();
   const request = createSingleRun(run);

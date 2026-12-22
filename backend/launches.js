@@ -10,7 +10,7 @@ function describePlan({ cwd, setup, claudeLine }, setupCwd) {
 }
 
 // The UI can only launch what the backend has read from a selection itself: the last plan it got for a session, once.
-function createLaunches({ store, create }) {
+function createLaunches({ store, homeDir, env, create }) {
   let plans = new Map();
 
   async function plan({ id, text }) {
@@ -18,7 +18,7 @@ function createLaunches({ store, create }) {
     // After `forget` this is no longer the current one, a plan for a UI that has gone is then dropped.
     const plansOfUi = plans;
     plansOfUi.delete(id);
-    const plan = launchPlan(text, cwd, await findExecutables(text));
+    const plan = launchPlan(text, cwd, { homeDir, env, isExecutable: await findExecutables(text, env) });
     if (!plan) return null;
     const offered = { ...plan, setupCwd: cwd, detail: describePlan(plan, cwd) };
     plansOfUi.set(id, offered);

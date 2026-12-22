@@ -182,6 +182,17 @@ test('a session started while the transcripts are being read stays', async (t) =
   assert.deepEqual(removed, []);
 });
 
+test('nothing is removed if the backend ends while the transcripts are being read', async (t) => {
+  const { transcripts, store, removed, writeTranscript, lines } = openTranscripts(t);
+  createPrompted(store, 'gone');
+  writeTranscript('other');
+  const stopping = new AbortController();
+  const done = transcripts.removeOrphans({ signal: stopping.signal });
+  stopping.abort();
+  await done;
+  assert.deepEqual([removed, lines], [[], []]);
+});
+
 test('nothing is removed without the folder of the projects or if one cannot be read', async (t) => {
   const { transcripts, store, removed, writeTranscript } = openTranscripts(t);
   createPrompted(store, 'gone');

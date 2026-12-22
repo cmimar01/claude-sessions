@@ -12,11 +12,19 @@ const { openTerminal, terminalState, writeTo } = require('./terminal-state');
 
 const eventNames = [
   'pty-data', 'pty-exit', 'running-changed', 'list-changed', 'busy-changed', 'permissions-changed', 'attention-changed',
-  'outdated-changed',
+  'outdated-changed', 'update-tools-progress',
 ];
 
-async function openBackend(t, options) {
+// The environment in which the fake claude answers the commands of an update. That waits for the file UPDATE_GATE.
+function withTools({ dir, env }) {
+  const [file, gate] = ['tools.json', 'gate'].map((name) => path.join(dir, name));
+  fs.writeFileSync(file, JSON.stringify({ cli: '1', newCli: '2', plugins: {}, marketplaces: [], updateWaitsFor: gate }));
+  return { ...env, FAKE_CLAUDE_TOOLS: file, UPDATE_GATE: gate };
+}
+
+async function openBackend(t, { useTools = false, ...options } = {}) {
   const setup = claudeSetup(t);
+  if (useTools) setup.env = withTools(setup);
   const toasts = [];
   const standby = [];
   const backend = await startSessionBackend({
@@ -305,7 +313,7 @@ test('a second backend for the same folder does not touch the list', async (t) =
 });
 
 test('outdated sessions restart in the background and keep the mark that an answer is waiting', async (t) => {
-  const { openUi, openSession, homeDir, claudeLog } = await openBackend(t, { startupCheckMs: 20 });
+  const { openUi, openSession, homeDir, claudeLog, alivePids } = await openBackend(t, { startupCheckMs: 20 });
   const ui = await openUi();
   const { id, hook } = await openSession(ui);
   const changeMemory = async (content) => {
@@ -326,7 +334,8 @@ test('outdated sessions restart in the background and keep the mark that an answ
   await changeMemory('zwei');
   await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'Hallo' });
   await ui.call('restart-outdated');
-  assert.equal(claudeLog('start').length, 2);
+  assert.deepEqual((await ui.call('list')).busy, [id], 'a restart would have ended the work');
+  assert.ok(alivePids().includes(claudeLog('start')[1].pid));
   await hook({ hook_event_name: 'Stop' });
   await until(() => claudeLog('start').length === 3);
   const { running, busy, attention } = await ui.call('list');
@@ -386,9 +395,7 @@ test('at the start and again later entries without a transcript and old images g
 
 test('the backend stays until an update of the tools is done', async (t) => {
   const setup = claudeSetup(t);
-  const file = path.join(setup.dir, 'tools.json');
-  fs.writeFileSync(file, JSON.stringify({ cli: '1', newCli: '2', plugins: {}, marketplaces: [] }));
-  const env = { ...setup.env, FAKE_CLAUDE_TOOLS: file };
+  const env = withTools(setup);
   const backend = await startSessionBackend({ ...setup, env, notify: () => {}, standby: {}, idleMs: 20 });
   setup.cleanUp(async () => {
     backend.stop();
@@ -399,9 +406,96 @@ test('the backend stays until an update of the tools is done', async (t) => {
   await new Promise((resolve) => ui.on('update-tools-progress', resolve));
   ui.close();
   await left;
+  fs.writeFileSync(env.UPDATE_GATE, '');
   await backend.ended;
   assert.equal(setup.claudeLog('command').length, 7, 'also the versions after the update');
-  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).cli, '2');
+  assert.equal(JSON.parse(fs.readFileSync(env.FAKE_CLAUDE_TOOLS, 'utf8')).cli, '2');
+});
+
+test('an update goes on when another UI takes over, which sees it and can join it', async (t) => {
+  const { openUi, env } = await openBackend(t, { useTools: true });
+  const gui = await openUi('gui');
+  assert.equal((await gui.call('list')).updatingTools, false);
+  const left = assert.rejects(gui.call('update-tools'), { code: 'closed' });
+  await until(() => gui.last('update-tools-progress'));
+  const tui = await openUi('tui');
+  await left;
+  assert.equal((await tui.call('list')).updatingTools, true);
+  assert.equal(tui.last('update-tools-progress').text, '1/2 Claude Code');
+  const joined = tui.call('update-tools');
+  fs.writeFileSync(env.UPDATE_GATE, '');
+  assert.deepEqual((await joined).changes, ['Claude Code: 1 → 2']);
+  assert.equal(tui.last('update-tools-progress').text, '2/2 Marketplaces');
+  assert.equal((await tui.call('list')).updatingTools, false);
+});
+
+test('a backend process refuses to end during an update and ends after it', async (t) => {
+  const setup = claudeSetup(t);
+  const { dataDir, homeDir, imageDir, workDir, claude, claudeLog } = setup;
+  const env = withTools(setup);
+  const options = JSON.stringify({ dataDir, homeDir, imageDir, claude, env });
+  const child = spawn(process.execPath, [path.join(__dirname, 'fixtures', 'backend-process.js'), options], {
+    stdio: 'ignore',
+    windowsHide: true,
+  });
+  const exited = once(child, 'exit');
+  setup.cleanUp(async () => {
+    child.kill('SIGKILL');
+    await exited;
+  });
+  await until(() => readBackendInfo(dataDir));
+  const ui = await connect({ kind: 'gui', dataDir });
+  const id = await ui.call('create', { name: 'Eins', cwd: workDir });
+  await ui.call('attach', { id, cols: 80, rows: 24 });
+  const update = ui.call('update-tools');
+  await until(() => claudeLog('command').some(({ command }) => command === 'update'));
+  await assert.rejects(ui.call('shutdown'), { code: 'update-running' });
+  assert.deepEqual((await ui.call('list')).running, [id], 'the sessions go on');
+
+  fs.writeFileSync(env.UPDATE_GATE, '');
+  assert.deepEqual((await update).changes, ['Claude Code: 1 → 2']);
+  assert.ok(claudeLog('command-end').some(({ command }) => command === 'update'));
+  await ui.call('shutdown');
+  assert.deepEqual(await exited, [0, null]);
+  assert.deepEqual(setup.alivePids(), []);
+});
+
+test('once a shutdown has begun no update starts', async (t) => {
+  const { openUi, openSession, claudeLog } = await openBackend(t, { useTools: true });
+  const ui = await openUi();
+  await openSession(ui);
+  const down = ui.call('shutdown');
+  await assert.rejects(ui.call('update-tools'), /beendet/);
+  await down;
+  assert.deepEqual(claudeLog('command'), []);
+});
+
+test('a cleanup that is still reading when the backend stops does not touch the list', async (t) => {
+  const setup = claudeSetup(t);
+  const { dataDir, projectsDir } = setup;
+  const list = JSON.stringify({ sessions: [{ id: 'gone', name: 'Eins', lastPromptAt: '2026-01-01T00:00:00.000Z' }] });
+  [dataDir, path.join(projectsDir, 'project')].forEach((dir) => fs.mkdirSync(dir, { recursive: true }));
+  fs.writeFileSync(path.join(dataDir, 'sessions.json'), list);
+  const { readdir } = fs.promises;
+  const reading = Promise.withResolvers();
+  const goOn = Promise.withResolvers();
+  t.mock.method(fs.promises, 'readdir', async (...args) => {
+    reading.resolve();
+    await goOn.promise;
+    return readdir(...args);
+  });
+  const backend = await startSessionBackend({ ...setup, notify: () => {}, standby: {} });
+  setup.cleanUp(async () => {
+    backend.stop();
+    await backend.ended;
+  });
+  // Another backend can already own the folder while this one still waits for its connections to end.
+  await reading.promise;
+  backend.stop();
+  goOn.resolve();
+  await backend.ended;
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(fs.readFileSync(path.join(dataDir, 'sessions.json'), 'utf8'), list);
 });
 
 test('the backend process serves the methods', async (t) => {

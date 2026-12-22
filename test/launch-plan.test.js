@@ -1,6 +1,8 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { findExecutables, launchPlan, setupShell } = require('../backend/launch-plan');
 
@@ -43,9 +45,27 @@ test('looking up all commands at once finds the same as one by one', async () =>
   const node = isWindows ? 'NODE' : 'node';
   const lines = ['git fetch', `${node} -v`, `"${process.execPath}" -v`, 'nosuchcommand x', './git x', `${__dirname} x`];
   const selection = [...lines, 'claude'].join('\n');
-  const { setup } = launchPlan(selection, startCwd, await findExecutables(selection));
+  const { setup } = launchPlan(selection, startCwd, { isExecutable: await findExecutables(selection) });
   assert.deepEqual(setup, lines.slice(0, 3));
   assert.deepEqual(setup, launchPlan(selection, startCwd).setup);
+});
+
+test('commands and home folder are taken from the given environment', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-sessions-test-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(dir, isWindows ? 'mytool.foo' : 'mytool'), '');
+  fs.writeFileSync(path.join(dir, 'pwsh.exe'), '');
+  // A copy of the environment of Windows has the name in this case.
+  const env = isWindows ? { Path: dir, PathExt: '.FOO;.EXE' } : { PATH: dir };
+  const selection = 'git x\nmytool x\ncd ~/sub\nclaude';
+  const expected = { cwd: path.join(dir, 'sub'), setup: ['mytool x', 'cd ~/sub'] };
+  for (const isExecutable of [undefined, await findExecutables(selection, env)]) {
+    const { cwd, setup } = launchPlan(selection, startCwd, { env, homeDir: dir, isExecutable });
+    assert.deepEqual({ cwd, setup }, expected);
+  }
+  if (!isWindows) return;
+  assert.equal(setupShell(['x'], env)[0], 'pwsh.exe');
+  assert.equal(setupShell(['x'], { Path: path.join(dir, 'missing') })[0], 'powershell.exe');
 });
 
 test('PowerShell setup stops after a failing command', { skip: !isWindows && 'PowerShell setup is Windows only' }, () => {

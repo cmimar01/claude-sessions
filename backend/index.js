@@ -63,13 +63,14 @@ function onlyShutdown({ shutdown }) {
   return { shutdown: async () => shutdown() };
 }
 
-// Resolves to null if a backend already runs for this folder. Nothing may be thrown in `isInUse` and
-// `onConnectionChange`, it would end the process.
+// Resolves to null if a backend already runs for this folder. Nothing may be thrown in `isInUse`, `onStop` and
+// `onConnectionChange`, it would end the process. `onStop` comes before another backend can take over the folder.
 async function startBackend({
   dataDir,
   idleMs = 60000,
   createMethods = onlyShutdown,
   isInUse = () => false,
+  onStop = () => {},
   onConnectionChange = () => {},
   log = createLog(dataDir),
 }) {
@@ -87,6 +88,7 @@ async function startBackend({
     if (isStopping) return;
     isStopping = true;
     clearInterval(checkTimer);
+    onStop();
     removeBackendInfo(dataDir);
     pipe.close();
     server.close();
@@ -198,7 +200,7 @@ function createServices({
     outdatedRestart: createOutdatedRestart({ startupContext, sessions, status, log }),
     toolsUpdate: createToolsUpdate({ claude, env, homeDir, emit, startupContext }),
     transcripts: createTranscripts({ store, sessions, homeDir, imageDir, env, log }),
-    launches: createLaunches({ store, create: sessions.launch }),
+    launches: createLaunches({ store, homeDir, env, create: sessions.launch }),
     shutdown,
   };
 }
@@ -227,6 +229,7 @@ async function startSessionBackend({
   cleanupMs = CLEANUP_INTERVAL_MS,
 }) {
   let services;
+  let stopCleanups = () => {};
   const hooks = createHooks({
     onEvent: (id, event) => {
       const { store, status, outdatedRestart } = services;
@@ -262,6 +265,12 @@ async function startSessionBackend({
       services.status.setView({ id: null, focused: false });
       services.sessions.detachAll();
       services.launches.forget();
+      services.toolsUpdate.sendProgress();
+    },
+    onStop: () => {
+      stopCleanups();
+      services.startupContext.stop();
+      services.toolsUpdate.stop();
     },
     log,
   });
@@ -269,13 +278,8 @@ async function startSessionBackend({
     hooks.stop();
     return null;
   }
-  const stopCleanups = startCleanups(services.transcripts, cleanupMs, log);
-  void backend.ended.then(() => {
-    hooks.stop();
-    stopCleanups();
-    services.startupContext.stop();
-    services.toolsUpdate.stop();
-  });
+  stopCleanups = startCleanups(services.transcripts, cleanupMs, log);
+  void backend.ended.then(hooks.stop);
   return { ...backend, store: services.store, sessions: services.sessions };
 }
 

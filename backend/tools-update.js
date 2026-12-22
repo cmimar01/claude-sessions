@@ -13,19 +13,38 @@ function versionChanges(before, after) {
 }
 
 // Updates Claude Code and its plugins, one command after the other.
-function createToolsUpdate({ claude, env, homeDir, emit, startupContext }) {
+function createToolsUpdate({
+  claude,
+  env,
+  homeDir,
+  emit,
+  startupContext,
+  commandTimeoutMs = COMMAND_TIMEOUT_MS,
+}) {
   let running = null;
+  // Nobody can end the backend meanwhile. The check of the sessions afterwards does not count: it has no time limit.
+  let areCommandsRunning = false;
+  let progress = null;
   let isStopped = false;
 
   async function runClaude(args) {
-    if (isStopped) throw new Error('Das Backend wurde beendet.');
+    if (isStopped) throw new Error('Das Backend wird beendet.');
     try {
-      const options = { cwd: homeDir, env: sessionEnv(env), timeout: COMMAND_TIMEOUT_MS, windowsHide: true };
+      const options = {
+        cwd: homeDir,
+        env: sessionEnv(env),
+        timeout: commandTimeoutMs,
+        // On Linux a program can ignore the default signal and would then run for ever.
+        killSignal: 'SIGKILL',
+        windowsHide: true,
+      };
       const { stdout } = await runFile(claude.file, [...claude.args, ...args], options);
       return { ok: true, output: stdout.trim() };
     } catch (error) {
       const isCommandFailure = 'code' in error;
       if (!isCommandFailure) throw error;
+      const isTimeout = error.killed && error.signal === 'SIGKILL';
+      if (isTimeout) return { ok: false, output: 'Dauerte zu lange und wurde abgebrochen.' };
       return { ok: false, output: (error.stderr || error.message).trim() };
     }
   }
@@ -55,11 +74,14 @@ function createToolsUpdate({ claude, env, homeDir, emit, startupContext }) {
     ];
     const failures = [];
     for (const [index, [label, args]] of steps.entries()) {
-      emit('update-tools-progress', { text: `${index + 1}/${steps.length} ${label}` });
+      progress = `${index + 1}/${steps.length} ${label}`;
+      sendProgress();
       const result = await runClaude(args);
       if (!result.ok) failures.push(`${label}: ${result.output}`);
     }
     const changes = versionChanges(before, await installedVersions());
+    progress = null;
+    areCommandsRunning = false;
     await startupContext.check();
     return { changes, failures, outdatedCount: startupContext.outdatedIds().length };
   }
@@ -71,22 +93,33 @@ function createToolsUpdate({ claude, env, homeDir, emit, startupContext }) {
       if (!(error instanceof VersionsUnreadableError)) throw error;
       return { error: `Versionen nicht lesbar: ${error.message}` };
     } finally {
+      areCommandsRunning = false;
       running = null;
+      progress = null;
     }
   }
 
   // An update goes on when its UI leaves. Another one that asks meanwhile gets the result of the same update.
   function update() {
-    running ??= updateReportingUnreadableVersions();
+    if (!running) {
+      areCommandsRunning = true;
+      running = updateReportingUnreadableVersions();
+    }
     return running;
   }
 
-  // The current command is left to finish: ended halfway it could leave a broken installation behind.
+  // For a UI that connects during an update.
+  function sendProgress() {
+    if (progress) emit('update-tools-progress', { text: progress });
+  }
+
+  // For good: no command starts any more. One that is running must be waited for first. On Windows it would end
+  // together with the backend and could leave a broken installation behind.
   function stop() {
     isStopped = true;
   }
 
-  return { update, isRunning: () => running !== null, stop };
+  return { update, sendProgress, isRunning: () => areCommandsRunning, stop };
 }
 
 module.exports = { createToolsUpdate };

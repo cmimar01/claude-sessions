@@ -68,6 +68,7 @@ function createMethods({
         running: sessions.runningIds(),
         ...status.snapshot(),
         outdated: startupContext.outdatedIds(),
+        updatingTools: toolsUpdate.isRunning(),
         warning: store.warning,
       }),
     ],
@@ -109,6 +110,11 @@ function createMethods({
     shutdown: [
       {},
       async () => {
+        if (toolsUpdate.isRunning()) {
+          const message = 'Claude Code und Plugins werden gerade aktualisiert. Bitte warte, bis das fertig ist.';
+          throw Object.assign(new Error(message), { code: 'update-running' });
+        }
+        toolsUpdate.stop();
         await sessions.stopAll();
         shutdown();
       },

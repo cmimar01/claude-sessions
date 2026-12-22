@@ -3,8 +3,10 @@
 // "print <output as JSON>", "count <number>" and "flood".
 // With FAKE_CLAUDE_TOOLS it answers the commands around versions and updates. That file holds { cli, plugins },
 // { marketplaces }, the versions after an update as { newCli, newPlugins } and the commands that fail as { failing }.
+// "update" only ends once the file named in { updateWaitsFor } exists.
 const { execFileSync } = require('child_process');
 const fs = require('fs');
+const { setTimeout: delay } = require('timers/promises');
 
 const args = process.argv.slice(2);
 const { FAKE_CLAUDE_LOG, FAKE_CLAUDE_TITLE, FAKE_CLAUDE_IGNORES_HANGUP } = process.env;
@@ -86,7 +88,7 @@ function runInteractive() {
   process.stdout.write('fake claude bereit\r\n');
 }
 
-function answerToolCommand() {
+async function answerToolCommand() {
   const command = args.join(' ');
   const tools = JSON.parse(fs.readFileSync(FAKE_CLAUDE_TOOLS, 'utf8'));
   log('command', { command, cwd: process.cwd(), childSession: CLAUDE_CODE_CHILD_SESSION });
@@ -101,11 +103,15 @@ function answerToolCommand() {
     console.log(JSON.stringify(Object.entries(tools.plugins).map(([id, version]) => ({ id, version }))));
   }
   if (command === 'plugin marketplace list --json') console.log(JSON.stringify(tools.marketplaces.map((name) => ({ name }))));
-  if (command === 'update') update({ cli: tools.newCli ?? tools.cli });
+  if (command === 'update') {
+    while (tools.updateWaitsFor && !fs.existsSync(tools.updateWaitsFor)) await delay(10);
+    update({ cli: tools.newCli ?? tools.cli });
+  }
   if (command.startsWith('plugin update ')) {
     const id = args.at(-1);
     update({ plugins: { ...tools.plugins, [id]: tools.newPlugins?.[id] ?? tools.plugins[id] } });
   }
+  log('command-end', { command });
 }
 
 if (args[0] === '-p') answerTitle();

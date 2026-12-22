@@ -14,7 +14,7 @@ const state = {
 };
 const readCommands = ['--version', 'plugin list --json', 'plugin marketplace list --json'];
 
-function openUpdate(t, changes) {
+function openUpdate(t, changes, options) {
   const setup = claudeSetup(t);
   const file = path.join(setup.dir, 'tools.json');
   fs.writeFileSync(file, JSON.stringify({ ...state, ...changes }));
@@ -26,6 +26,7 @@ function openUpdate(t, changes) {
     homeDir: setup.homeDir,
     emit: (event, { text }) => progress.push([event, text]),
     startupContext: { check: async () => void checks++, outdatedIds: () => (checks ? ['x', 'y'] : []) },
+    ...options,
   });
   const commands = () => setup.claudeLog('command').map(({ command }) => command);
   return { ...setup, toolsUpdate, progress, commands, file };
@@ -75,6 +76,44 @@ test('who asks during an update gets the result of the same one', async (t) => {
   const [first, second] = await Promise.all(both);
   assert.equal(first, second);
   assert.equal(commands().filter((command) => command === 'update').length, 1);
+  assert.equal(toolsUpdate.isRunning(), false);
+});
+
+test('a step that takes too long is ended and reported, the others still run', async (t) => {
+  // Long enough for the other commands on a slow machine.
+  const { toolsUpdate, commands, alivePids } = openUpdate(t, { updateWaitsFor: 'never' }, { commandTimeoutMs: 2000 });
+  const { changes, failures } = await toolsUpdate.update();
+  assert.deepEqual(failures, ['Claude Code: Dauerte zu lange und wurde abgebrochen.']);
+  assert.deepEqual(changes, ['a@m: 1 → 2']);
+  assert.ok(commands().includes('plugin update b@m'));
+  await until(() => alivePids().length === 0);
+});
+
+test('the step that is running can be sent again, before and after there is none', async (t) => {
+  const { toolsUpdate, progress } = openUpdate(t, { plugins: {} });
+  toolsUpdate.sendProgress();
+  assert.deepEqual(progress, []);
+  const update = toolsUpdate.update();
+  await until(() => progress.length === 1);
+  toolsUpdate.sendProgress();
+  assert.deepEqual(progress[1], progress[0]);
+  await update;
+  const { length } = progress;
+  toolsUpdate.sendProgress();
+  assert.equal(progress.length, length);
+});
+
+test('the update no longer counts as running after its commands, even if the check hangs', async (t) => {
+  let isChecking = false;
+  const startupContext = {
+    check: () => {
+      isChecking = true;
+      return new Promise(() => {});
+    },
+  };
+  const { toolsUpdate } = openUpdate(t, { plugins: {} }, { startupContext });
+  void toolsUpdate.update();
+  await until(() => isChecking);
   assert.equal(toolsUpdate.isRunning(), false);
 });
 

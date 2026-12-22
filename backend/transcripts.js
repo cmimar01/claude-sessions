@@ -132,12 +132,14 @@ function createTranscripts({ store, sessions, homeDir, imageDir, env, log }) {
   }
 
   // Someone has deleted the transcript, for example in Claude Desktop. If a folder cannot be read this throws before
-  // anything is removed. A session that is started while the folders are being read stays.
-  async function removeOrphans() {
+  // anything is removed. A session that is started while the folders are being read stays. If the backend stops
+  // meanwhile, the list may already belong to the next one.
+  async function removeOrphans({ signal } = {}) {
     const canBeOrphan = (session) => Boolean(session.lastPromptAt) && !sessions.isRunning(session.id);
     const candidates = store.state.sessions.filter(canBeOrphan);
     if (candidates.length === 0 || !(await exists(projectsDir))) return;
     const existing = await transcriptIds();
+    if (signal?.aborted) return;
     const orphans = candidates
       .filter((session) => canBeOrphan(session) && !existing.has(session.claudeSessionId))
       .map(({ id }) => id);

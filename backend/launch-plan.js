@@ -21,24 +21,32 @@ async function isFileAsync(file) {
   }
 }
 
-const pathDirs = () => (process.env.PATH ?? '').split(path.delimiter).filter(Boolean);
-const extensionsOnPath = () => (isWindows ? ['', ...(process.env.PATHEXT ?? '.EXE;.CMD;.BAT').split(';')] : ['']);
+// Windows ignores the case of the names, but a copy of process.env does not.
+function variable(env, name) {
+  const key = isWindows ? Object.keys(env).find((candidate) => candidate.toUpperCase() === name) : name;
+  return env[key];
+}
 
-function isOnPath(name) {
+const pathDirs = (env) => (variable(env, 'PATH') ?? '').split(path.delimiter).filter(Boolean);
+const extensionsOnPath = (env) =>
+  isWindows ? ['', ...(variable(env, 'PATHEXT') ?? '.EXE;.CMD;.BAT').split(';')] : [''];
+
+function isOnPath(name, env) {
   if (path.isAbsolute(name)) return isFile(name);
   if (name.includes('/') || name.includes('\\')) return false;
-  const extensions = extensionsOnPath();
-  return pathDirs().some((dir) => extensions.some((ext) => isFile(path.join(dir, name + ext))));
+  const extensions = extensionsOnPath(env);
+  return pathDirs(env).some((dir) => extensions.some((ext) => isFile(path.join(dir, name + ext))));
 }
 
 const fileKey = (name) => (isWindows ? name.toLowerCase() : name);
 
 // The same as isOnPath for all first words of a selection, but read asynchronously and folder by folder: isOnPath
 // needs more than 10 ms per word on Windows. Resolves to the function to pass to launchPlan.
-async function findExecutables(selection) {
+async function findExecutables(selection, env = process.env) {
   const words = new Set(linesOf(selection).map((line) => tokenize(line)[0]));
   const names = [...words].filter((word) => !word.includes('/') && !word.includes('\\'));
-  const keysOf = (name) => extensionsOnPath().map((ext) => fileKey(name + ext));
+  const extensions = extensionsOnPath(env);
+  const keysOf = (name) => extensions.map((ext) => fileKey(name + ext));
   const wanted = new Set(names.flatMap(keysOf));
   const found = new Set();
 
@@ -54,7 +62,7 @@ async function findExecutables(selection) {
     if (await isFileAsync(file)) found.add(file);
   }
 
-  await Promise.all([...pathDirs().map(lookIn), ...[...words].filter((word) => path.isAbsolute(word)).map(lookAt)]);
+  await Promise.all([...pathDirs(env).map(lookIn), ...[...words].filter((word) => path.isAbsolute(word)).map(lookAt)]);
   return (word) => found.has(word) || keysOf(word).some((key) => found.has(key));
 }
 
@@ -67,9 +75,9 @@ function isCommandLine(line, isExecutable) {
   return isCd(first) || isClaude(first) || pwshCmdlet.test(first) || isExecutable(first);
 }
 
-function cdTarget(args) {
+function cdTarget(args, homeDir) {
   const target = args.filter((arg) => !arg.startsWith('-') && arg.toLowerCase() !== '/d').at(-1);
-  return target?.replace(/^~(?=$|[\\/])/, os.homedir());
+  return target?.replace(/^~(?=$|[\\/])/, () => homeDir);
 }
 
 function splitName(args) {
@@ -85,7 +93,11 @@ function linesOf(selection) {
     .filter(Boolean);
 }
 
-function launchPlan(selection, startCwd, isExecutable = isOnPath) {
+function launchPlan(
+  selection,
+  startCwd,
+  { homeDir = os.homedir(), env = process.env, isExecutable = (word) => isOnPath(word, env) } = {},
+) {
   const commands = linesOf(selection).filter((line) => isCommandLine(line, isExecutable));
   const claudeIndex = commands.findLastIndex((line) => isClaude(tokenize(line)[0]));
   if (claudeIndex === -1) return null;
@@ -93,7 +105,7 @@ function launchPlan(selection, startCwd, isExecutable = isOnPath) {
   let cwd = startCwd;
   for (const line of setup) {
     const [command, ...args] = tokenize(line);
-    const target = isCd(command) && cdTarget(args);
+    const target = isCd(command) && cdTarget(args, homeDir);
     if (target) cwd = path.resolve(cwd, target);
   }
   const { name, args } = splitName(tokenize(commands[claudeIndex]).slice(1));
@@ -101,12 +113,12 @@ function launchPlan(selection, startCwd, isExecutable = isOnPath) {
   return { cwd, name, claudeArgs: args, setup: needsSetup ? setup : [], claudeLine: commands[claudeIndex] };
 }
 
-function setupShell(commands) {
+function setupShell(commands, env = process.env) {
   if (!isWindows) return ['sh', ['-c', ['set -e', ...commands].join('\n')]];
   // $? is false after a failing native command in both Windows PowerShell and pwsh, so this stops at the first failure.
   const script = commands.map((command) => `${command}\nif (-not $?) { exit 1 }`).join('\n');
   const encoded = Buffer.from(script, 'utf16le').toString('base64');
-  const shell = isOnPath('pwsh') ? 'pwsh.exe' : 'powershell.exe';
+  const shell = isOnPath('pwsh', env) ? 'pwsh.exe' : 'powershell.exe';
   return [shell, ['-NoProfile', '-NoLogo', '-EncodedCommand', encoded]];
 }
 

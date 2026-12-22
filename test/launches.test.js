@@ -11,6 +11,8 @@ function openLaunches() {
   const created = [];
   const launches = createLaunches({
     store: { get: (id) => ({ cwd: cwds[id] }) },
+    homeDir: path.resolve('home'),
+    env: process.env,
     create: (plan) => `session ${created.push(plan)}`,
   });
   return { ...launches, created, cwds };
@@ -42,6 +44,11 @@ test('a plan is returned with the text to confirm and starts nothing', async () 
   });
   assert.equal((await plan({ id: 'a', text: 'claude' })).detail, `Arbeitsverzeichnis: ${startCwd}\n\nclaude`);
   assert.deepEqual(created, []);
+});
+
+test('~ is the home folder of the backend', async () => {
+  const { plan } = openLaunches();
+  assert.equal((await plan({ id: 'a', text: 'cd ~/sub\nclaude' })).cwd, path.resolve('home', 'sub'));
 });
 
 test('a returned plan can be launched once, also after the folder of the session has changed', async () => {
