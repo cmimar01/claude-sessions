@@ -28,14 +28,26 @@ const validParams = {
   'set-archived': { id: '', archived: true },
   'set-cwd': { id: '', cwd: '/work' },
   fork: { id: '' },
+  'resume-command': { id: '' },
+  'prompt-history': { id: '' },
+  'pasted-image': { id: '', number: 1 },
+  'find-file': { id: '', candidates: ['main.js'] },
+  'launch-plan': { id: '', text: 'claude' },
+  launch: { id: '', plan: {} },
   'list-dir': { path: '/work' },
 };
-const withoutParams = ['list', 'permissions', 'shutdown'];
+const withoutParams = ['list', 'permissions', 'restart-outdated', 'update-tools', 'shutdown'];
+const wrongValues = {
+  candidates: [undefined, 5.5, {}, 'x', ['x', 5]],
+  plan: [undefined, 5.5, null, 'x', ['x']],
+  number: [undefined, 5.5, {}, '1', 0],
+};
 
 const methodNames = [
   'list', 'permissions', 'set-default-cwd', 'set-bypass-permissions', 'set-soft-terminal', 'create', 'rename',
   'set-note', 'set-tags', 'attach', 'mark-waiting', 'write', 'paste-image', 'resize', 'view', 'stop', 'restart',
-  'remove', 'set-archived', 'set-cwd', 'fork', 'list-dir', 'shutdown',
+  'remove', 'set-archived', 'set-cwd', 'fork', 'resume-command', 'restart-outdated', 'update-tools',
+  'prompt-history', 'pasted-image', 'find-file', 'launch-plan', 'launch', 'list-dir', 'shutdown',
 ];
 
 // Real store and status; what the methods ask of the sessions is recorded.
@@ -44,11 +56,21 @@ function openMethods(t) {
   const store = createStore({ dataDir: setup.dataDir, homeDir: setup.homeDir, onChange: () => {} });
   const status = createStatus({ emit: () => {}, isRunning: () => true, onWorkingChange: () => {} });
   const calls = [];
-  const sessions = new Proxy(
-    { runningIds: () => ['running'] },
-    { get: (own, name) => own[name] ?? ((params) => (calls.push([name, params]), `result of ${name}`)) },
-  );
-  const methods = createMethods({ store, status, sessions, shutdown: () => calls.push(['shutdown']) });
+  const recorder = (own = {}) =>
+    new Proxy(own, {
+      get: (_own, name) => own[name] ?? ((params) => (calls.push([name, params]), `result of ${name}`)),
+    });
+  const methods = createMethods({
+    store,
+    status,
+    sessions: recorder({ runningIds: () => ['running'] }),
+    startupContext: { outdatedIds: () => ['outdated'] },
+    outdatedRestart: recorder(),
+    toolsUpdate: recorder(),
+    transcripts: recorder(),
+    launches: recorder(),
+    shutdown: () => calls.push(['shutdown']),
+  });
   const session = store.create({ name: 'work', cwd: setup.workDir, archived: false });
   return { ...setup, store, status, methods, calls, session };
 }
@@ -70,6 +92,7 @@ test('list returns the whole state', (t) => {
     busy: ['a'],
     attention: ['b'],
     permissions,
+    outdated: ['outdated'],
     warning: null,
   });
   assert.deepEqual(methods.permissions(), permissions);
@@ -122,13 +145,28 @@ test('mark-waiting ends work and permission, view clears the mark', (t) => {
 
 test('session methods pass their params on and return the result', (t) => {
   const { methods, calls, session } = openMethods(t);
-  const names = { 'set-archived': 'archive', 'set-cwd': 'setCwd' };
-  for (const name of ['create', 'attach', 'write', 'resize', 'stop', 'restart', 'remove', 'set-archived', 'set-cwd', 'fork']) {
-    const params = { id: session.id, name: 'Eins', cwd: '/work', data: 'x', cols: 80, rows: 24, archived: true };
+  const names = {
+    'set-archived': 'archive',
+    'set-cwd': 'setCwd',
+    'restart-outdated': 'restartAll',
+    'update-tools': 'update',
+    'prompt-history': 'promptHistory',
+    'pasted-image': 'pastedImage',
+    'find-file': 'findFile',
+    'launch-plan': 'plan',
+  };
+  const sameName = ['create', 'attach', 'write', 'resize', 'stop', 'restart', 'remove', 'fork', 'launch'];
+  for (const name of [...sameName, ...Object.keys(names)]) {
+    const params = { ...Object.assign({}, ...Object.values(validParams)), id: session.id };
     const called = names[name] ?? name;
     assert.equal(methods[name](params), `result of ${called}`);
     assert.deepEqual(calls.pop(), [called, params]);
   }
+});
+
+test('resume-command returns the command of the session', (t) => {
+  const { methods, session } = openMethods(t);
+  assert.match(methods['resume-command']({ id: session.id }), new RegExp(`claude --resume ${session.claudeSessionId}$`));
 });
 
 test('paste-image presses the key with which claude reads the clipboard', (t) => {
@@ -168,7 +206,7 @@ test('missing params and params of another type are refused and change nothing',
   for (const [name, params] of Object.entries(validParams)) {
     const valid = 'id' in params ? { ...params, id: session.id } : params;
     for (const key of Object.keys(valid)) {
-      for (const wrong of [undefined, 5.5, {}, ['x']]) {
+      for (const wrong of wrongValues[key] ?? [undefined, 5.5, {}, ['x']]) {
         assert.throws(() => methods[name]({ ...valid, [key]: wrong }), { code: 'bad-params' }, `${name} ${key} ${wrong}`);
       }
     }

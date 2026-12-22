@@ -284,8 +284,7 @@ test('fork creates a session that refers to its source', (t) => {
 
 test('launch creates a session from a plan', (t) => {
   const { sessions, store } = openSessions(t);
-  const source = store.create({ name: 'Eins', cwd: '/work' });
-  const launched = (plan) => store.find(sessions.launch({ id: source.id, plan }));
+  const launched = (plan) => store.find(sessions.launch({ setupCwd: '/work', ...plan }));
   const full = launched({ cwd: '/tree', name: 'Fix', claudeArgs: ['--x'], setup: ['git status'] });
   assert.deepEqual(
     [full.name, full.cwd, full.autoNamed, full.extraArgs, full.setup],

@@ -1,0 +1,89 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { createToolsUpdate } = require('../backend/tools-update');
+const { claudeSetup, until } = require('./claude-setup');
+
+const state = {
+  cli: '1.0.0',
+  newCli: '1.1.0',
+  plugins: { 'a@m': '1', 'b@m': '5', 'c@synced': '3' },
+  newPlugins: { 'a@m': '2' },
+  marketplaces: ['m'],
+};
+const readCommands = ['--version', 'plugin list --json', 'plugin marketplace list --json'];
+
+function openUpdate(t, changes) {
+  const setup = claudeSetup(t);
+  const file = path.join(setup.dir, 'tools.json');
+  fs.writeFileSync(file, JSON.stringify({ ...state, ...changes }));
+  const progress = [];
+  let checks = 0;
+  const toolsUpdate = createToolsUpdate({
+    claude: setup.claude,
+    env: { ...setup.env, FAKE_CLAUDE_TOOLS: file },
+    homeDir: setup.homeDir,
+    emit: (event, { text }) => progress.push([event, text]),
+    startupContext: { check: async () => void checks++, outdatedIds: () => (checks ? ['x', 'y'] : []) },
+  });
+  const commands = () => setup.claudeLog('command').map(({ command }) => command);
+  return { ...setup, toolsUpdate, progress, commands, file };
+}
+
+test('updates claude, the marketplaces and their plugins and returns what has changed', async (t) => {
+  const { toolsUpdate, progress, commands, claudeLog, homeDir } = openUpdate(t);
+  const result = await toolsUpdate.update();
+  assert.deepEqual(result, { changes: ['Claude Code: 1.0.0 → 1.1.0', 'a@m: 1 → 2'], failures: [], outdatedCount: 2 });
+  const updates = ['update', 'plugin marketplace update', 'plugin update a@m', 'plugin update b@m'];
+  assert.deepEqual(commands().slice(3, 7), updates);
+  assert.deepEqual(commands().slice(0, 3).sort(), [...readCommands].sort());
+  assert.deepEqual(
+    progress,
+    ['1/4 Claude Code', '2/4 Marketplaces', '3/4 a@m', '4/4 b@m'].map((text) => ['update-tools-progress', text]),
+  );
+  const [{ cwd, childSession }] = claudeLog('command');
+  assert.deepEqual([cwd, childSession], [homeDir, undefined]);
+});
+
+test('a failing step is reported and the others still run', async (t) => {
+  const { toolsUpdate, commands } = openUpdate(t, { failing: ['update', 'plugin update a@m'] });
+  const { changes, failures } = await toolsUpdate.update();
+  assert.deepEqual(changes, []);
+  assert.deepEqual(failures, ['Claude Code: update geht nicht', 'a@m: plugin update a@m geht nicht']);
+  assert.ok(commands().includes('plugin update b@m'));
+});
+
+for (const [command, label] of [
+  ['--version', 'claude --version'],
+  ['plugin list --json', 'claude plugin list'],
+  ['plugin marketplace list --json', 'claude plugin marketplace list'],
+]) {
+  test(`nothing is updated if this fails: ${command}`, async (t) => {
+    const { toolsUpdate, commands } = openUpdate(t, { failing: [command] });
+    assert.deepEqual(await toolsUpdate.update(), { error: `Versionen nicht lesbar: ${label}: ${command} geht nicht` });
+    assert.deepEqual(commands().filter((run) => !readCommands.includes(run)), []);
+    assert.equal(toolsUpdate.isRunning(), false);
+  });
+}
+
+test('who asks during an update gets the result of the same one', async (t) => {
+  const { toolsUpdate, commands } = openUpdate(t, { plugins: {} });
+  assert.equal(toolsUpdate.isRunning(), false);
+  const both = [toolsUpdate.update(), toolsUpdate.update()];
+  assert.equal(toolsUpdate.isRunning(), true);
+  const [first, second] = await Promise.all(both);
+  assert.equal(first, second);
+  assert.equal(commands().filter((command) => command === 'update').length, 1);
+  assert.equal(toolsUpdate.isRunning(), false);
+});
+
+test('after the end of the backend no further command starts', async (t) => {
+  const { toolsUpdate, progress, commands, alivePids } = openUpdate(t);
+  const update = assert.rejects(toolsUpdate.update(), /beendet/);
+  await until(() => progress.length === 1);
+  toolsUpdate.stop();
+  await update;
+  await until(() => alivePids().length === 0);
+  assert.deepEqual(commands().slice(3), ['update']);
+});

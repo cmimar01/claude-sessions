@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
 const path = require('node:path');
-const { launchPlan, setupShell } = require('../backend/launch-plan');
+const { findExecutables, launchPlan, setupShell } = require('../backend/launch-plan');
 
 const isWindows = process.platform === 'win32';
 const startCwd = path.resolve('project');
@@ -37,6 +37,15 @@ test('lines after the last claude line are dropped', () => {
   assert.equal(result.cwd, startCwd);
   assert.deepEqual(result.setup, ['git fetch']);
   assert.equal(result.claudeLine, 'claude');
+});
+
+test('looking up all commands at once finds the same as one by one', async () => {
+  const node = isWindows ? 'NODE' : 'node';
+  const lines = ['git fetch', `${node} -v`, `"${process.execPath}" -v`, 'nosuchcommand x', './git x', `${__dirname} x`];
+  const selection = [...lines, 'claude'].join('\n');
+  const { setup } = launchPlan(selection, startCwd, await findExecutables(selection));
+  assert.deepEqual(setup, lines.slice(0, 3));
+  assert.deepEqual(setup, launchPlan(selection, startCwd).setup);
 });
 
 test('PowerShell setup stops after a failing command', { skip: !isWindows && 'PowerShell setup is Windows only' }, () => {

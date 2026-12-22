@@ -13,23 +13,58 @@ function tokenize(line) {
 
 const isFile = (file) => Boolean(fs.statSync(file, { throwIfNoEntry: false })?.isFile());
 
+async function isFileAsync(file) {
+  try {
+    return (await fs.promises.stat(file)).isFile();
+  } catch {
+    return false;
+  }
+}
+
+const pathDirs = () => (process.env.PATH ?? '').split(path.delimiter).filter(Boolean);
+const extensionsOnPath = () => (isWindows ? ['', ...(process.env.PATHEXT ?? '.EXE;.CMD;.BAT').split(';')] : ['']);
+
 function isOnPath(name) {
   if (path.isAbsolute(name)) return isFile(name);
   if (name.includes('/') || name.includes('\\')) return false;
-  const extensions = isWindows ? ['', ...(process.env.PATHEXT ?? '.EXE;.CMD;.BAT').split(';')] : [''];
-  return (process.env.PATH ?? '')
-    .split(path.delimiter)
-    .filter(Boolean)
-    .some((dir) => extensions.some((ext) => isFile(path.join(dir, name + ext))));
+  const extensions = extensionsOnPath();
+  return pathDirs().some((dir) => extensions.some((ext) => isFile(path.join(dir, name + ext))));
+}
+
+const fileKey = (name) => (isWindows ? name.toLowerCase() : name);
+
+// The same as isOnPath for all first words of a selection, but read asynchronously and folder by folder: isOnPath
+// needs more than 10 ms per word on Windows. Resolves to the function to pass to launchPlan.
+async function findExecutables(selection) {
+  const words = new Set(linesOf(selection).map((line) => tokenize(line)[0]));
+  const names = [...words].filter((word) => !word.includes('/') && !word.includes('\\'));
+  const keysOf = (name) => extensionsOnPath().map((ext) => fileKey(name + ext));
+  const wanted = new Set(names.flatMap(keysOf));
+  const found = new Set();
+
+  async function lookIn(dir) {
+    const files = await fs.promises.readdir(dir).catch(() => []);
+    for (const file of files) {
+      const key = fileKey(file);
+      if (wanted.has(key) && !found.has(key) && (await isFileAsync(path.join(dir, file)))) found.add(key);
+    }
+  }
+
+  async function lookAt(file) {
+    if (await isFileAsync(file)) found.add(file);
+  }
+
+  await Promise.all([...pathDirs().map(lookIn), ...[...words].filter((word) => path.isAbsolute(word)).map(lookAt)]);
+  return (word) => found.has(word) || keysOf(word).some((key) => found.has(key));
 }
 
 const isClaude = (word) => /^claude(\.exe)?$/i.test(path.basename(word));
 const isCd = (word) => cdCommands.has(word.toLowerCase());
 
 // Selections mix prose with commands; a line counts as a command only if its first word is something the shell can run.
-function isCommandLine(line) {
+function isCommandLine(line, isExecutable) {
   const [first] = tokenize(line);
-  return isCd(first) || isClaude(first) || pwshCmdlet.test(first) || isOnPath(first);
+  return isCd(first) || isClaude(first) || pwshCmdlet.test(first) || isExecutable(first);
 }
 
 function cdTarget(args) {
@@ -43,11 +78,15 @@ function splitName(args) {
   return { name: args[index + 1], args: args.filter((_arg, i) => i !== index && i !== index + 1) };
 }
 
-function launchPlan(selection, startCwd) {
-  const commands = selection
+function linesOf(selection) {
+  return selection
     .split(/\r?\n/)
     .map((line) => line.trim())
-    .filter((line) => line && isCommandLine(line));
+    .filter(Boolean);
+}
+
+function launchPlan(selection, startCwd, isExecutable = isOnPath) {
+  const commands = linesOf(selection).filter((line) => isCommandLine(line, isExecutable));
   const claudeIndex = commands.findLastIndex((line) => isClaude(tokenize(line)[0]));
   if (claudeIndex === -1) return null;
   const setup = commands.slice(0, claudeIndex);
@@ -71,4 +110,4 @@ function setupShell(commands) {
   return [shell, ['-NoProfile', '-NoLogo', '-EncodedCommand', encoded]];
 }
 
-module.exports = { launchPlan, setupShell };
+module.exports = { launchPlan, findExecutables, setupShell };

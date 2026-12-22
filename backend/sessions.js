@@ -1,18 +1,16 @@
-const { execFile } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { setTimeout: delay } = require('timers/promises');
-const { promisify } = require('util');
 const { createDisplays } = require('./displays');
 const { isDirectory } = require('./files');
 const { setupShell } = require('./launch-plan');
 const { isWebUrl, linkLabels } = require('./link');
 const { describeError } = require('./log');
+const { runFile } = require('./run-file');
 const { softColors, standardColors } = require('./screens');
 const { spawnTerminal } = require('./terminal');
 const { truncate } = require('./text');
 
-const execFileAsync = promisify(execFile);
 const linkTitleLength = 60;
 const linkTitleTimeoutMs = 2 * 60 * 1000;
 const linkTitleSchema = JSON.stringify({ type: 'object', properties: { title: { type: 'string' } }, required: ['title'] });
@@ -82,7 +80,18 @@ function killByPid(pid) {
   }
 }
 
-function createSessions({ store, status, hooks, emit, claude, env, projectsDir, log }) {
+function createSessions({
+  store,
+  status,
+  hooks,
+  emit,
+  claude,
+  env,
+  projectsDir,
+  log,
+  onClaudeStart = () => {},
+  onRunningChange = () => {},
+}) {
   const ptys = new Map();
   const sizes = new Map();
   let lastSize = DEFAULT_SIZE;
@@ -104,6 +113,7 @@ function createSessions({ store, status, hooks, emit, claude, env, projectsDir, 
 
   function sendRunning() {
     emit('running-changed', { ids: runningIds() });
+    onRunningChange();
   }
 
   function hasTranscript(claudeSessionId) {
@@ -173,6 +183,7 @@ function createSessions({ store, status, hooks, emit, claude, env, projectsDir, 
       settings: hooks.settingsFor(id),
     });
     spawnTracked(id, claude.file, [...claude.args, ...args], cwd, () => reportExit(id));
+    onClaudeStart({ id, cwd });
   }
 
   // Setup commands such as "git worktree add" fail when repeated, so they run once and are dropped before the result is known.
@@ -219,12 +230,12 @@ function createSessions({ store, status, hooks, emit, claude, env, projectsDir, 
     }
   }
 
-  function kill(id) {
+  function kill(id, { keepsAttention } = {}) {
     const proc = ptys.get(id);
     if (!proc) return;
     ptys.delete(id);
     proc.kill();
-    status.end(id);
+    status.end(id, { keepsAttention });
     sendRunning();
   }
 
@@ -234,18 +245,33 @@ function createSessions({ store, status, hooks, emit, claude, env, projectsDir, 
     displays.reportExit(id);
   }
 
-  function restart({ id }) {
+  function replaceProcess(id, options) {
     store.get(id);
-    kill(id);
+    kill(id, options);
     displays.startOver(id);
     start(id);
   }
 
+  function restart({ id }) {
+    replaceProcess(id);
+  }
+
+  // The user did not ask for this session in particular and has to see that an answer is still waiting there.
+  function restartInBackground(id) {
+    replaceProcess(id, { keepsAttention: true });
+  }
+
+  function removeAll(ids) {
+    ids.forEach((id) => {
+      kill(id);
+      displays.remove(id);
+      sizes.delete(id);
+    });
+    store.remove(...ids);
+  }
+
   function remove({ id }) {
-    kill(id);
-    displays.remove(id);
-    sizes.delete(id);
-    store.remove(id);
+    removeAll([id]);
   }
 
   function archive({ id, archived }) {
@@ -290,7 +316,7 @@ function createSessions({ store, status, hooks, emit, claude, env, projectsDir, 
 
   async function fetchLinkTitle({ link, cwd }) {
     const options = { cwd, env: sessionEnv(env), timeout: linkTitleTimeoutMs, windowsHide: true };
-    const answer = execFileAsync(claude.file, [...claude.args, ...linkTitleArgs(link)], options);
+    const answer = runFile(claude.file, [...claude.args, ...linkTitleArgs(link)], options);
     const { child } = answer;
     const ended = answer.then(
       () => {},
@@ -313,15 +339,14 @@ function createSessions({ store, status, hooks, emit, claude, env, projectsDir, 
     }).id;
   }
 
-  // Creates a session from a plan of launchPlan that was made for the session `id`.
-  function launch({ id, plan }) {
-    const source = store.get(id);
+  // Creates a session from a plan of `launches`.
+  function launch(plan) {
     return store.create({
       name: plan.name ?? (path.basename(plan.cwd) || plan.cwd),
       cwd: plan.cwd,
       autoNamed: !plan.name,
       ...(plan.claudeArgs.length && { extraArgs: plan.claudeArgs }),
-      ...(plan.setup.length && { setup: { cwd: source.cwd, commands: plan.setup } }),
+      ...(plan.setup.length && { setup: { cwd: plan.setupCwd, commands: plan.setup } }),
     }).id;
   }
 
@@ -356,7 +381,9 @@ function createSessions({ store, status, hooks, emit, claude, env, projectsDir, 
     resize,
     stop,
     restart,
+    restartInBackground,
     remove,
+    removeAll,
     archive,
     setCwd,
     fork,

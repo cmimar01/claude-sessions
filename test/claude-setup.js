@@ -60,6 +60,7 @@ function claudeSetup(t, env = {}) {
     dataDir,
     homeDir,
     workDir,
+    imageDir: path.join(dir, 'images'),
     projectsDir: path.join(homeDir, '.claude', 'projects'),
     claude: { file: process.execPath, args: [fakeClaudePath] },
     env: { ...process.env, CLAUDE_CODE_CHILD_SESSION: '1', FAKE_CLAUDE_TITLE: '', FAKE_CLAUDE_LOG: logFile, ...env },

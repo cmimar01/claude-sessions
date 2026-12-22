@@ -11,18 +11,25 @@ const {
   removeBackendInfo,
   writeBackendInfo,
 } = require('./address');
+const { createRepeater } = require('./background');
 const { createHooks, handleHookEvent } = require('./hooks');
-const { createLog } = require('./log');
+const { createLaunches } = require('./launches');
+const { createLog, describeError } = require('./log');
 const { createMethods } = require('./methods');
 const { createNotify } = require('./notify');
+const { createOutdatedRestart } = require('./outdated-restart');
 const { createServer } = require('./server');
 const { createSessions } = require('./sessions');
 const { createStandby } = require('./standby');
+const { createStartupContext } = require('./startup-context');
 const { createStatus } = require('./status');
 const { createStore } = require('./store');
+const { createToolsUpdate } = require('./tools-update');
+const { createTranscripts } = require('./transcripts');
 const { version } = require('../package.json');
 
 const CHECK_INTERVAL_MS = 1000;
+const CLEANUP_INTERVAL_MS = 4 * 60 * 60 * 1000;
 
 // Resolves to false if another process already listens there.
 function listen(server, address) {
@@ -133,7 +140,21 @@ function installedClaude(homeDir) {
   return { file: fs.existsSync(nativeInstallPath) ? nativeInstallPath : executableName, args: [] };
 }
 
-function createServices({ emit, shutdown, connectedKind, dataDir, homeDir, claude, env, hooks, notify, standby, log }) {
+function createServices({
+  emit,
+  shutdown,
+  connectedKind,
+  dataDir,
+  homeDir,
+  imageDir,
+  claude,
+  env,
+  hooks,
+  notify,
+  standby,
+  startupCheckMs,
+  log,
+}) {
   const store = createStore({ dataDir, homeDir, onChange: (state) => emit('list-changed', { store: state }) });
   const status = createStatus({
     emit,
@@ -148,8 +169,47 @@ function createServices({ emit, shutdown, connectedKind, dataDir, homeDir, claud
     },
   });
   const projectsDir = path.join(homeDir, '.claude', 'projects');
-  const sessions = createSessions({ store, status, hooks, emit, claude, env, projectsDir, log });
-  return { store, status, sessions, shutdown };
+  const startupContext = createStartupContext({
+    homeDir,
+    claudeFile: claude.file,
+    env,
+    runningIds: () => sessions.runningIds(),
+    emit,
+    log,
+    intervalMs: startupCheckMs,
+  });
+  const sessions = createSessions({
+    store,
+    status,
+    hooks,
+    emit,
+    claude,
+    env,
+    projectsDir,
+    log,
+    onClaudeStart: (session) => void startupContext.noteStart(session),
+    onRunningChange: startupContext.noteRunning,
+  });
+  return {
+    store,
+    status,
+    sessions,
+    startupContext,
+    outdatedRestart: createOutdatedRestart({ startupContext, sessions, status, log }),
+    toolsUpdate: createToolsUpdate({ claude, env, homeDir, emit, startupContext }),
+    transcripts: createTranscripts({ store, sessions, homeDir, imageDir, env, log }),
+    launches: createLaunches({ store, create: sessions.launch }),
+    shutdown,
+  };
+}
+
+// Entries without a transcript and old images, now and again after each interval.
+function startCleanups(transcripts, intervalMs, log) {
+  const cleanups = [transcripts.removeOrphans, transcripts.removeOldImages].map((run) =>
+    createRepeater({ run, intervalMs, onError: (error) => log(`Aufräumen fehlgeschlagen: ${describeError(error)}`) }),
+  );
+  cleanups.forEach(({ runNow }) => void runNow());
+  return () => cleanups.forEach(({ stop }) => stop());
 }
 
 // Resolves to null if a backend already runs for this folder.
@@ -157,18 +217,22 @@ async function startSessionBackend({
   dataDir,
   idleMs,
   homeDir = os.homedir(),
+  imageDir = path.join(os.tmpdir(), 'claude-sessions'),
   claude = installedClaude(homeDir),
   env = process.env,
   log = createLog(dataDir),
   notify = createNotify({ log }),
   standby = createStandby({ log }),
+  startupCheckMs,
+  cleanupMs = CLEANUP_INTERVAL_MS,
 }) {
   let services;
   const hooks = createHooks({
     onEvent: (id, event) => {
-      const { store, status } = services;
+      const { store, status, outdatedRestart } = services;
       const session = store.find(id);
-      return session && handleHookEvent({ session, event, status, store, onStop: () => {} });
+      const onStop = (sessionId) => void outdatedRestart.onReplyEnd(sessionId);
+      return session && handleHookEvent({ session, event, status, store, onStop });
     },
     log,
   });
@@ -178,13 +242,26 @@ async function startSessionBackend({
     idleMs,
     // Not before this process has won the folder: reading the list can move it aside.
     createMethods: (connection) => {
-      services = createServices({ ...connection, dataDir, homeDir, claude, env, hooks, notify, standby, log });
+      services = createServices({
+        ...connection,
+        dataDir,
+        homeDir,
+        imageDir,
+        claude,
+        env,
+        hooks,
+        notify,
+        standby,
+        startupCheckMs,
+        log,
+      });
       return createMethods(services);
     },
-    isInUse: () => services.sessions.hasProcesses(),
+    isInUse: () => services.sessions.hasProcesses() || services.toolsUpdate.isRunning(),
     onConnectionChange: () => {
       services.status.setView({ id: null, focused: false });
       services.sessions.detachAll();
+      services.launches.forget();
     },
     log,
   });
@@ -192,7 +269,13 @@ async function startSessionBackend({
     hooks.stop();
     return null;
   }
-  void backend.ended.then(hooks.stop);
+  const stopCleanups = startCleanups(services.transcripts, cleanupMs, log);
+  void backend.ended.then(() => {
+    hooks.stop();
+    stopCleanups();
+    services.startupContext.stop();
+    services.toolsUpdate.stop();
+  });
   return { ...backend, store: services.store, sessions: services.sessions };
 }
 

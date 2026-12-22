@@ -53,9 +53,9 @@ function createStatus({ emit, isRunning, onWorkingChange, onNewPermission = () =
     if (idInView) setAttention(idInView, false);
   }
 
-  function end(id) {
+  function end(id, { keepsAttention = false } = {}) {
     if (busyIds.has(id)) changeBusy(id, false);
-    setAttention(id, false);
+    if (!keepsAttention) setAttention(id, false);
     clearPermission(id);
   }
 

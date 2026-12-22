@@ -1,5 +1,7 @@
 const fs = require('fs');
 const path = require('path');
+const { isFolder } = require('./files');
+const { resumeCommand } = require('./sessions');
 
 const imagePasteKey = process.platform === 'win32' ? '\x1bv' : '\x16';
 
@@ -7,15 +9,6 @@ function parseTags(text) {
   const tags = text.split(/[\s,]+/).map((token) => token.replace(/^#+/, '')).filter(Boolean);
   const byLowerCase = new Map(tags.map((tag) => [tag.toLowerCase(), tag]));
   return [...byLowerCase.values()];
-}
-
-// `stat` follows links, the entries of `readdir` do not.
-async function isFolder(file) {
-  try {
-    return (await fs.promises.stat(file)).isDirectory();
-  } catch {
-    return false;
-  }
 }
 
 async function folderNames(dir) {
@@ -37,11 +30,14 @@ async function folderNames(dir) {
 
 const isText = (value) => typeof value === 'string';
 const isOptionalText = (value) => value === undefined || isText(value);
+const isTextList = (value) => Array.isArray(value) && value.every(isText);
+const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
 const isFlag = (value) => typeof value === 'boolean';
 // Far more than any screen shows. The memory for the screen of a session grows with it.
 const maxCols = 2000;
 const maxRows = 1000;
 const isLengthUpTo = (max) => (value) => Number.isInteger(value) && value >= 1 && value <= max;
+const isImageNumber = (value) => Number.isInteger(value) && value >= 1;
 const isIdOrNull = (value) => value === null || isText(value);
 
 const session = { id: isText };
@@ -52,12 +48,28 @@ function checkParams(name, checks, params) {
   if (wrong) throw Object.assign(new Error(`Ungültiger Parameter für ${name}: ${wrong}`), { code: 'bad-params' });
 }
 
-function createMethods({ store, status, sessions, shutdown }) {
+function createMethods({
+  store,
+  status,
+  sessions,
+  startupContext,
+  outdatedRestart,
+  toolsUpdate,
+  transcripts,
+  launches,
+  shutdown,
+}) {
   // For each method the checks of its params and what it does. An `id` always has to be that of an existing session.
   const definitions = {
     list: [
       {},
-      () => ({ store: store.state, running: sessions.runningIds(), ...status.snapshot(), warning: store.warning }),
+      () => ({
+        store: store.state,
+        running: sessions.runningIds(),
+        ...status.snapshot(),
+        outdated: startupContext.outdatedIds(),
+        warning: store.warning,
+      }),
     ],
     permissions: [{}, () => status.snapshot().permissions],
     'set-default-cwd': [{ cwd: isText }, ({ cwd }) => store.setOptions({ defaultCwd: cwd })],
@@ -85,6 +97,14 @@ function createMethods({ store, status, sessions, shutdown }) {
     'set-archived': [{ ...session, archived: isFlag }, sessions.archive],
     'set-cwd': [{ ...session, cwd: isText }, sessions.setCwd],
     fork: [session, sessions.fork],
+    'resume-command': [session, ({ id }) => resumeCommand(store.get(id))],
+    'restart-outdated': [{}, outdatedRestart.restartAll],
+    'update-tools': [{}, toolsUpdate.update],
+    'prompt-history': [session, transcripts.promptHistory],
+    'pasted-image': [{ ...session, number: isImageNumber }, transcripts.pastedImage],
+    'find-file': [{ ...session, candidates: isTextList }, transcripts.findFile],
+    'launch-plan': [{ ...session, text: isText }, launches.plan],
+    launch: [{ ...session, plan: isObject }, launches.launch],
     'list-dir': [{ path: isText }, (params) => folderNames(params.path)],
     shutdown: [
       {},

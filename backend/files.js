@@ -35,4 +35,22 @@ function isDirectory(dir) {
   return path.isAbsolute(dir) && Boolean(fs.statSync(dir, { throwIfNoEntry: false })?.isDirectory());
 }
 
-module.exports = { writeFileAtomically, isDirectory };
+// Asynchronous, for folders the user has only named. `stat` follows links, the entries of `readdir` do not.
+async function isFolder(file) {
+  try {
+    return (await fs.promises.stat(file)).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+async function exists(file) {
+  try {
+    await fs.promises.access(file);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+module.exports = { writeFileAtomically, isDirectory, isFolder, exists };

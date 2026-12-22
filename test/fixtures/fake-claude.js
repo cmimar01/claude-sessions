@@ -1,11 +1,14 @@
 // Stands in for claude. Appends what happens to it to the file in FAKE_CLAUDE_LOG, one JSON object per line, because
 // a pseudo console wraps long output. Lines typed into it: "exit <code>", "hook <event as JSON>",
 // "print <output as JSON>", "count <number>" and "flood".
+// With FAKE_CLAUDE_TOOLS it answers the commands around versions and updates. That file holds { cli, plugins },
+// { marketplaces }, the versions after an update as { newCli, newPlugins } and the commands that fail as { failing }.
 const { execFileSync } = require('child_process');
 const fs = require('fs');
 
 const args = process.argv.slice(2);
 const { FAKE_CLAUDE_LOG, FAKE_CLAUDE_TITLE, FAKE_CLAUDE_IGNORES_HANGUP } = process.env;
+const { FAKE_CLAUDE_TOOLS } = process.env;
 const { CLAUDE_CODE_CHILD_SESSION, CLAUDE_CODE_NO_FLICKER } = process.env;
 
 function log(type, fields) {
@@ -83,5 +86,28 @@ function runInteractive() {
   process.stdout.write('fake claude bereit\r\n');
 }
 
+function answerToolCommand() {
+  const command = args.join(' ');
+  const tools = JSON.parse(fs.readFileSync(FAKE_CLAUDE_TOOLS, 'utf8'));
+  log('command', { command, cwd: process.cwd(), childSession: CLAUDE_CODE_CHILD_SESSION });
+  if (tools.failing?.includes(command)) {
+    console.error(`${command} geht nicht`);
+    process.exitCode = 1;
+    return;
+  }
+  const update = (changes) => fs.writeFileSync(FAKE_CLAUDE_TOOLS, JSON.stringify({ ...tools, ...changes }));
+  if (command === '--version') console.log(`${tools.cli} (Claude Code)`);
+  if (command === 'plugin list --json') {
+    console.log(JSON.stringify(Object.entries(tools.plugins).map(([id, version]) => ({ id, version }))));
+  }
+  if (command === 'plugin marketplace list --json') console.log(JSON.stringify(tools.marketplaces.map((name) => ({ name }))));
+  if (command === 'update') update({ cli: tools.newCli ?? tools.cli });
+  if (command.startsWith('plugin update ')) {
+    const id = args.at(-1);
+    update({ plugins: { ...tools.plugins, [id]: tools.newPlugins?.[id] ?? tools.plugins[id] } });
+  }
+}
+
 if (args[0] === '-p') answerTitle();
+else if (FAKE_CLAUDE_TOOLS && ['--version', 'plugin', 'update'].includes(args[0])) answerToolCommand();
 else runInteractive();

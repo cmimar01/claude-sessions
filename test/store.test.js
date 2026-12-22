@@ -55,6 +55,15 @@ test('changing an unknown session fails and saves nothing', (t) => {
   assert.deepEqual(changes, []);
 });
 
+test('several sessions are removed with one save', (t) => {
+  const { store, changes, saved } = openStore(t);
+  const [first, second, third] = ['Eins', 'Zwei', 'Drei'].map((name) => store.create({ name }));
+  changes.length = 0;
+  store.remove(first.id, third.id);
+  assert.deepEqual(saved().sessions, [second]);
+  assert.equal(changes.length, 1);
+});
+
 test('remove deletes only that session', (t) => {
   const { store, changes, saved } = openStore(t);
   const [first, second] = [store.create({ name: 'Eins' }), store.create({ name: 'Zwei' })];

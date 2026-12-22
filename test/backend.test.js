@@ -12,6 +12,7 @@ const { openTerminal, terminalState, writeTo } = require('./terminal-state');
 
 const eventNames = [
   'pty-data', 'pty-exit', 'running-changed', 'list-changed', 'busy-changed', 'permissions-changed', 'attention-changed',
+  'outdated-changed',
 ];
 
 async function openBackend(t, options) {
@@ -303,10 +304,110 @@ test('a second backend for the same folder does not touch the list', async (t) =
   assert.equal(fs.readFileSync(path.join(dataDir, 'sessions.json'), 'utf8'), '{');
 });
 
+test('outdated sessions restart in the background and keep the mark that an answer is waiting', async (t) => {
+  const { openUi, openSession, homeDir, claudeLog } = await openBackend(t, { startupCheckMs: 20 });
+  const ui = await openUi();
+  const { id, hook } = await openSession(ui);
+  const changeMemory = async (content) => {
+    // The state that claude has started with is read a moment after its start.
+    await until(async () => {
+      fs.writeFileSync(path.join(homeDir, '.claude', 'CLAUDE.md'), `${content}${Date.now()}`);
+      return (await ui.call('list')).outdated.includes(id);
+    });
+  };
+  fs.mkdirSync(path.join(homeDir, '.claude'));
+  await changeMemory('eins');
+  assert.deepEqual(ui.last('outdated-changed').ids, [id]);
+
+  await ui.call('restart-outdated');
+  await until(() => claudeLog('start').length === 2);
+  await until(async () => (await ui.call('list')).outdated.length === 0);
+
+  await changeMemory('zwei');
+  await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'Hallo' });
+  await ui.call('restart-outdated');
+  assert.equal(claudeLog('start').length, 2);
+  await hook({ hook_event_name: 'Stop' });
+  await until(() => claudeLog('start').length === 3);
+  const { running, busy, attention } = await ui.call('list');
+  assert.deepEqual([running, busy, attention], [[id], [], [id]]);
+  assert.equal(ui.last('pty-exit'), undefined);
+});
+
+test('a plan is launched as a new session, but not after the UI has left', async (t) => {
+  const { openUi, openSession, workDir, dir } = await openBackend(t);
+  const ui = await openUi();
+  const { id } = await openSession(ui);
+  const text = `cd ${dir}\nclaude -n Neu --x`;
+  const plan = await ui.call('launch-plan', { id, text });
+  await assert.rejects(ui.call('launch', { id, plan: { ...plan, claudeArgs: [] } }), { code: 'unknown-plan' });
+  const launched = await ui.call('launch', { id, plan });
+  const { name, cwd, extraArgs } = (await ui.call('list')).store.sessions.find((session) => session.id === launched);
+  assert.deepEqual([name, cwd, extraArgs], ['Neu', dir, ['--x']]);
+  assert.equal(await ui.call('launch-plan', { id, text: 'nur Text' }), null);
+
+  const left = await ui.call('launch-plan', { id, text });
+  const tui = await openUi('tui');
+  await assert.rejects(tui.call('launch', { id, plan: left }), { code: 'unknown-plan' });
+  assert.equal((await tui.call('find-file', { id, candidates: ['.'] })).file, workDir);
+});
+
+test('at the start and again later entries without a transcript and old images go, errors end nothing', async (t) => {
+  const setup = claudeSetup(t);
+  const { dataDir, imageDir, projectsDir } = setup;
+  const entry = (id) => ({ id, name: 'Geheimer Prompt', cwd: '/x', lastPromptAt: '2026-01-01T00:00:00.000Z' });
+  const oldImage = path.join(imageDir, 'alt.png');
+  const writeImage = () => {
+    fs.writeFileSync(oldImage, '');
+    fs.utimesSync(oldImage, 1, 1);
+  };
+  [dataDir, imageDir, path.join(projectsDir, 'project')].forEach((dir) => fs.mkdirSync(dir, { recursive: true }));
+  fs.writeFileSync(path.join(projectsDir, 'project', 'kept.jsonl'), '');
+  fs.writeFileSync(path.join(dataDir, 'sessions.json'), JSON.stringify({ sessions: [entry('gone'), entry('kept')] }));
+  writeImage();
+  const backend = await startSessionBackend({ ...setup, notify: () => {}, standby: {}, cleanupMs: 20 });
+  setup.cleanUp(async () => {
+    backend.stop();
+    await backend.ended;
+  });
+  const ids = () => backend.store.state.sessions.map(({ id }) => id);
+  await until(() => ids().length === 1 && !fs.existsSync(oldImage));
+  assert.deepEqual(ids(), ['kept']);
+
+  const logged = () => fs.readFileSync(path.join(dataDir, 'backend.log'), 'utf8');
+  const readdir = t.mock.method(fs.promises, 'readdir', () => Promise.reject(new Error('geheim')));
+  await until(() => logged().includes('Aufräumen fehlgeschlagen: Error'));
+  readdir.mock.restore();
+  writeImage();
+  fs.rmSync(path.join(projectsDir, 'project', 'kept.jsonl'));
+  await until(() => ids().length === 0 && !fs.existsSync(oldImage));
+  assert.doesNotMatch(logged(), /geheim/i);
+});
+
+test('the backend stays until an update of the tools is done', async (t) => {
+  const setup = claudeSetup(t);
+  const file = path.join(setup.dir, 'tools.json');
+  fs.writeFileSync(file, JSON.stringify({ cli: '1', newCli: '2', plugins: {}, marketplaces: [] }));
+  const env = { ...setup.env, FAKE_CLAUDE_TOOLS: file };
+  const backend = await startSessionBackend({ ...setup, env, notify: () => {}, standby: {}, idleMs: 20 });
+  setup.cleanUp(async () => {
+    backend.stop();
+    await backend.ended;
+  });
+  const ui = await connect({ kind: 'gui', dataDir: setup.dataDir });
+  const left = assert.rejects(ui.call('update-tools'), { code: 'closed' });
+  await new Promise((resolve) => ui.on('update-tools-progress', resolve));
+  ui.close();
+  await left;
+  await backend.ended;
+  assert.equal(setup.claudeLog('command').length, 7, 'also the versions after the update');
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).cli, '2');
+});
+
 test('the backend process serves the methods', async (t) => {
-  const { dataDir, homeDir, cleanUp } = claudeSetup(t);
+  const { dataDir, homeDir, dir, cleanUp } = claudeSetup(t);
   const child = spawn(process.execPath, [path.join(__dirname, '..', 'backend', 'index.js'), dataDir], {
-    env: { ...process.env, HOME: homeDir, USERPROFILE: homeDir },
+    env: { ...process.env, HOME: homeDir, USERPROFILE: homeDir, TMPDIR: dir, TEMP: dir, TMP: dir },
     stdio: 'ignore',
     windowsHide: true,
   });

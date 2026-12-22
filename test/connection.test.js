@@ -1,4 +1,4 @@
-const { test } = require('node:test');
+const { after, test } = require('node:test');
 const assert = require('node:assert/strict');
 const childProcess = require('node:child_process');
 const { once } = require('node:events');
@@ -17,6 +17,12 @@ childProcess.spawn = (...args) => {
   started.push(child);
   return child;
 };
+
+// The backend processes started here inherit this environment. They clean up in the home and temp folder they find.
+const tmpDir = os.tmpdir();
+const backendHome = fs.mkdtempSync(path.join(tmpDir, 'claude-sessions-test-home-'));
+['HOME', 'USERPROFILE', 'TMPDIR', 'TEMP', 'TMP'].forEach((name) => (process.env[name] = backendHome));
+after(() => fs.rmSync(backendHome, { recursive: true, force: true, maxRetries: 10 }));
 
 const { connect, connectStream } = require('../client/connection');
 const { startBackend } = require('../backend/index');
@@ -66,7 +72,7 @@ async function endBackendOf(dataDir) {
 
 // The only hook of a test: hooks run in the order of their registration, but the folder has to go last.
 function testDataDir(t) {
-  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-sessions-test-'));
+  const dataDir = fs.mkdtempSync(path.join(tmpDir, 'claude-sessions-test-'));
   started = [];
   cleanups = [];
   t.after(async () => {

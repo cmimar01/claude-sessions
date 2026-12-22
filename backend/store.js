@@ -71,8 +71,8 @@ function createStore({ dataDir, onChange, homeDir = os.homedir() }) {
     save();
   }
 
-  function remove(id) {
-    state.sessions = state.sessions.filter((session) => session.id !== id);
+  function remove(...ids) {
+    state.sessions = state.sessions.filter((session) => !ids.includes(session.id));
     save();
   }
 

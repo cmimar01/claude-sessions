@@ -1,5 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const path = require('node:path');
 const { createSessions } = require('../backend/sessions');
 const { createStore } = require('../backend/store');
@@ -65,6 +66,15 @@ test('without a title the name from the link stays', async (t) => {
   assert.equal(lines.length, 1);
   assert.ok(lines[0].startsWith(`Titel für Eintrag ${id} nicht bestimmt: 1`));
   assert.equal(lines[0].includes(link), false, 'a link can contain a token');
+});
+
+test('a folder in which Windows can start nothing does not end the backend', async (t) => {
+  const { sessions, dir, lines } = openSessions(t, 'Titel');
+  const cwd = path.join(dir, 'x'.repeat(100), 'y'.repeat(100), 'z'.repeat(100));
+  fs.mkdirSync(cwd, { recursive: true });
+  sessions.create({ name: link, cwd });
+  await until(() => !sessions.hasProcesses());
+  assert.equal(lines.length, process.platform === 'win32' ? 1 : 0);
 });
 
 test('stopAll also ends the search for a title', async (t) => {
