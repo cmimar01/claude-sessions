@@ -4,8 +4,8 @@ const path = require('path');
 const MAX_BYTES = 1024 * 1024;
 
 // Callers must not pass prompts, pasted text, tokens or the content of hooks.
-function createLog(dataDir, { maxBytes = MAX_BYTES } = {}) {
-  const file = path.join(dataDir, 'backend.log');
+function createLog(dataDir, { fileName = 'backend.log', maxBytes = MAX_BYTES } = {}) {
+  const file = path.join(dataDir, fileName);
   return function log(text) {
     const line = `${new Date().toISOString()} ${text.trim().replace(/\s*\n\s*/g, ' | ')}\n`;
     try {

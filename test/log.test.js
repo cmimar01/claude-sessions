@@ -30,6 +30,13 @@ test('a log over the limit is moved aside and replaces the one moved before', (t
   assert.deepEqual(fs.readdirSync(dataDir).sort(), ['backend.log', 'backend.log.1']);
 });
 
+test('another file name keeps the logs of two processes apart', (t) => {
+  const { dataDir, read } = openLog(t);
+  createLog(dataDir, { fileName: 'gui.log' })('eins');
+  assert.match(read('gui.log'), /Z eins\n$/);
+  assert.deepEqual(fs.readdirSync(dataDir), ['gui.log']);
+});
+
 test('a log that cannot be written is ignored', (t) => {
   const { log, dataDir } = openLog(t);
   fs.mkdirSync(path.join(dataDir, 'backend.log'));

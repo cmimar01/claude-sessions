@@ -85,6 +85,15 @@
     };
   }
 
+  function appUpdateQuestion(workingCount) {
+    return {
+      message: `${workingCount} Session(s) arbeiten noch`,
+      detail: 'Der Neustart bricht ihre laufenden Antworten ab. Danach lassen sich alle Sessions mit Enter fortsetzen.',
+      confirm: 'Neu starten',
+      cancel: 'Abbrechen',
+    };
+  }
+
   const uiNames = { gui: 'Das Fenster von Claude Sessions', tui: 'Die Terminal-Oberfläche' };
 
   function otherUiQuestion(kind) {
@@ -132,6 +141,7 @@
 
   const messages = {
     actionLabel,
+    appUpdateQuestion,
     backendNotice,
     endEverythingQuestion,
     failureNotice,

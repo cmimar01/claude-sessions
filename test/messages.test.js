@@ -50,6 +50,10 @@ test('the question before ending everything counts running and working sessions'
   assert.match(detail, /^3 Session\(s\) laufen, 1 davon arbeiten\./);
 });
 
+test('the question before updating the app counts the working sessions', () => {
+  assert.equal(messages.appUpdateQuestion(2).message, '2 Session(s) arbeiten noch');
+});
+
 test('the question about the other UI names it', () => {
   const question = messages.otherUiQuestion('tui');
   assert.equal(question.message, 'Die Terminal-Oberfläche ist offen. Hierher wechseln?');
