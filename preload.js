@@ -19,6 +19,8 @@ contextBridge.exposeInMainWorld('api', {
   resize: (id, cols, rows) => request('resize', { id, cols, rows }),
   promptHistory: (id) => request('prompt-history', { id }),
   findFile: (id, candidates) => request('find-file', { id, candidates }),
+  skillHistory: (id) => request('skill-history', { id }),
+  setSkillHistoryShown: (shown) => request('set-skill-history-shown', { ui: 'gui', shown }),
   restartOutdated: () => request('restart-outdated'),
   updateTools: () => request('update-tools'),
   readClipboard: () => ipcRenderer.invoke('read-clipboard'),

@@ -7,6 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { connect } = require('../../client/connection');
 const { isAlive } = require('../claude-setup');
+const { called, prompted, typed } = require('../skill-entries');
 const { buildFakeClaude, guiSetup, removeFolder, until } = require('./app');
 
 const ended = '[Session beendet, Enter startet neu]';
@@ -546,6 +547,59 @@ describe('the app', { concurrency: 4 }, () => {
     await until(() => inputs().length === 4);
     assert.match(inputs()[3], /zweiter.*erster/);
     assert.doesNotMatch(inputs()[3], /fremder/);
+  });
+
+  test('the skills of a session stand beside its terminal, which gets the room back', async (t) => {
+    const setup = guiSetup(t, claudeFile);
+    const app = await setup.start();
+    assert.equal(await app.isVisible('#skill-history'), false, 'without a session');
+    const id = await app.createSession('Eins', setup.workDir);
+    const cols = () => app.evaluate('terminals.get(selectedId).term.cols');
+    const title = (text) => until(async () => (await app.textOf('#toggle-skills')) === text, () => `the title ${text}`);
+    const projectDir = path.join(setup.homeDir, '.claude', 'projects', 'work');
+    fs.mkdirSync(projectDir);
+    const write = (entry) => fs.appendFileSync(path.join(projectDir, `${id}.jsonl`), `${JSON.stringify(entry)}\n`);
+    const today = new Date().toISOString();
+
+    await title('Skill-Verlauf (0)');
+    const wideCols = await cols();
+    assert.equal(await app.isVisible('#skill-list'), false, 'closed at first');
+    await app.click('#toggle-skills');
+    await until(() => app.isVisible('#no-skills'));
+    assert.equal(await app.textOf('#no-skills'), 'Noch kein Skill benutzt.');
+    await until(async () => (await cols()) < wideCols);
+    await until(async () => setup.claudeLog('resize').at(-1)?.cols === (await cols()));
+
+    write(typed('2026-01-02T09:00:00.000Z', 'demo:review', 'ABC-1 <b>prüfen</b>\nund genau hinsehen'));
+    write(prompted(today, 'weiter'));
+    write(called(today, 'plan'));
+    await app.say(hook({ hook_event_name: 'PostToolUse', tool_name: 'Skill' }));
+    await title('Skill-Verlauf (2)');
+    const items = () => app.evaluate(`[...document.querySelectorAll('#skill-list li')].map((li) => li.innerText)`);
+    const [latest, first] = await items();
+    assert.match(latest, /^plan\n\d\d:\d\d · Claude$/);
+    assert.equal(first, 'demo:review\n02.01. · Du\nABC-1 <b>prüfen</b>');
+    await app.click('#skill-list li:last-child');
+    assert.match((await items())[1], /ABC-1 <b>prüfen<\/b>\nund genau hinsehen$/);
+    write(called(today, 'test'));
+    await app.say(stop);
+    await title('Skill-Verlauf (3)');
+    assert.match((await items())[2], /und genau hinsehen$/, 'it stays open');
+    await app.click('#skill-list li:last-child');
+    assert.doesNotMatch((await items())[2], /genau/);
+
+    await app.createSession('Zwei', setup.workDir);
+    await title('Skill-Verlauf (0)');
+    await app.evaluate('location.reload()');
+    await until(async () => (await app.evaluate(`typeof select === 'function' && selectedId === null`)) && (await app.list()).length);
+    await app.select('Eins');
+    await title('Skill-Verlauf (3)');
+    assert.ok(await app.isVisible('#skill-list'), 'it is remembered');
+    const { skillHistoryShown } = JSON.parse(fs.readFileSync(path.join(setup.dataDir, 'sessions.json'), 'utf8'));
+    assert.deepEqual(skillHistoryShown, { gui: true });
+    await app.click('#toggle-skills');
+    await until(async () => (await cols()) === wideCols);
+    assert.equal(await app.isVisible('#skill-list'), false);
   });
 
   test('settings are kept and apply at once', async (t) => {

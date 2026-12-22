@@ -88,6 +88,11 @@
         Als Session starten
       </button>
     </main>
+    <aside id="skill-history" hidden>
+      <button id="toggle-skills" aria-controls="skill-list" title="Zeigt, welche Skills in dieser Session gelaufen sind, die neusten zuoberst"></button>
+      <p id="no-skills"></p>
+      <ul id="skill-list"></ul>
+    </aside>
     <script src="node_modules/@xterm/xterm/lib/xterm.js"></script>
     <script src="node_modules/@xterm/addon-fit/lib/addon-fit.js"></script>
     <script src="node_modules/@xterm/addon-web-links/lib/addon-web-links.js"></script>
@@ -97,6 +102,7 @@
     <script src="client/terminal-text.js"></script>
     <script src="client/messages.js"></script>
     <script src="client/session-input.js"></script>
+    <script src="client/skill-list.js"></script>
     <script src="renderer.js"></script>
   </body>
 </html>
