@@ -9,10 +9,11 @@ const path = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
 const { readBackendInfo } = require('../../backend/address');
 const { nodeOptions } = require('../../backend/installed');
-const { isolatedEnv } = require('../isolated-env');
+const { isolatedEnv, leaveHome } = require('../isolated-env');
 const { endOwnProcesses, recordedProcesses, runningOwnProcesses } = require('../own-processes');
 
-const WAIT_MS = 20000;
+// Only a failure takes that long.
+const WAIT_MS = 60000;
 const isWindows = process.platform === 'win32';
 const fakeClaudePath = path.join(__dirname, '..', 'fixtures', 'fake-claude.js');
 const wrapperPath = path.join(__dirname, 'wrapper.js');
@@ -337,6 +338,7 @@ async function removeFolder(dir) {
 
 // The folders of one test. Whatever still runs at its end is ended by the PIDs it has told, never by a name.
 function guiSetup(t, claudeFile, installed) {
+  leaveHome();
   const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'claude-sessions-gui-')));
   const [dataDir, homeDir, workDir] = ['data', 'home', 'work'].map((name) => path.join(dir, name));
   [dataDir, workDir, path.join(homeDir, '.claude', 'projects'), path.join(homeDir, '.local', 'bin')].forEach((folder) =>

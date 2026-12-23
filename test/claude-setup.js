@@ -4,12 +4,15 @@ const os = require('node:os');
 const path = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
 const { isAlive } = require('../backend/processes');
+const { leaveHome } = require('./isolated-env');
 const { endOwnProcesses, recordedProcesses, runningOwnProcesses, untilGone } = require('./own-processes');
 
 const fakeClaudePath = path.join(__dirname, 'fixtures', 'fake-claude.js');
+// Only a failure takes that long. On a busy computer starting a few processes can take many seconds.
+const WAIT_MS = 60000;
 
 async function until(condition) {
-  const deadline = Date.now() + 10000;
+  const deadline = Date.now() + WAIT_MS;
   for (;;) {
     const result = await condition();
     if (result) return result;
@@ -21,6 +24,7 @@ async function until(condition) {
 // Folders, environment and command for sessions with the fake claude. Registers the only hook of the test: hooks run
 // in the order of their registration, but the folder has to go last.
 function claudeSetup(t, env = {}) {
+  leaveHome();
   // The real path, as macOS and Windows may name the temp folder by a link or a short name.
   const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'claude-sessions-test-')));
   const [dataDir, homeDir, workDir] = ['data', 'home', 'work'].map((name) => path.join(dir, name));

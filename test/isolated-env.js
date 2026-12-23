@@ -30,4 +30,11 @@ function isolatedEnv({ homeDir, tempDir, dataDir, ...others }) {
   return { ...Object.fromEntries(inherited), ...changed };
 }
 
-module.exports = { isolatedEnv, pathWithoutClaude };
+// For the process of the test itself. If its backend has ended too early, `connect` starts the real one, which would
+// work with the claude and the folders of the user. Without a home folder it cannot start, and the test fails.
+function leaveHome() {
+  // Below a file nothing can create it. PowerShell would make a folder that is only missing.
+  ['HOME', 'USERPROFILE'].forEach((name) => (process.env[name] = path.join(__filename, 'home')));
+}
+
+module.exports = { isolatedEnv, leaveHome, pathWithoutClaude };

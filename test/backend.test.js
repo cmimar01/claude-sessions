@@ -24,6 +24,14 @@ function withTools({ dir, env }) {
   return { ...env, FAKE_CLAUDE_TOOLS: file, UPDATE_GATE: gate };
 }
 
+// Until `goOn` is called no time passes for the backend. Otherwise it can end as idle on a busy computer before the
+// first UI has got to it.
+function stopClock(t) {
+  const stoppedAt = Date.now();
+  const { mock } = t.mock.method(Date, 'now', () => stoppedAt);
+  return { goOn: () => mock.restore() };
+}
+
 async function openBackend(t, { useTools = false, ...options } = {}) {
   const setup = claudeSetup(t);
   if (useTools) setup.env = withTools(setup);
@@ -341,11 +349,18 @@ test('failures end up in backend.log, without what was in the hook', async (t) =
   assert.match(log, /^\S+Z Hook für Eintrag \S+ fehlgeschlagen: TypeError at .+\n$/);
 });
 
+test('no test can start the real backend with the folders and the claude of the user', async (t) => {
+  const { dataDir } = claudeSetup(t);
+  await assert.rejects(connect({ kind: 'gui', dataDir }), { syscall: /^spawn/ });
+});
+
 test('the backend lives without a UI as long as a session runs', async (t) => {
+  const clock = stopClock(t);
   const { backend, openUi, openSession } = await openBackend(t, { idleMs: 200 });
   let hasEnded = false;
   void backend.ended.then(() => (hasEnded = true));
   const ui = await openUi();
+  clock.goOn();
   const { id } = await openSession(ui);
   ui.close();
   await new Promise((resolve) => setTimeout(resolve, 600));
@@ -473,12 +488,14 @@ test('at the start and again later entries without a transcript and old images g
 test('the backend stays until an update of the tools is done', async (t) => {
   const setup = claudeSetup(t);
   const env = withTools(setup);
+  const clock = stopClock(t);
   const backend = await startSessionBackend({ ...setup, env, notify: () => {}, standby: {}, idleMs: 20 });
   setup.cleanUp(async () => {
     backend.stop();
     await backend.ended;
   });
   const ui = await connect({ kind: 'gui', dataDir: setup.dataDir });
+  clock.goOn();
   const left = assert.rejects(ui.call('update-tools'), { code: 'closed' });
   await new Promise((resolve) => ui.on('update-tools-progress', resolve));
   ui.close();
