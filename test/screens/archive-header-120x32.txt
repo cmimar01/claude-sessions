@@ -1,0 +1,32 @@
+╭─ Freigaben (1) ──────────────────╮╭──────────────────────────────────────────────────────────────────────────────────╮
+│ ■ ABC-821 Haushalt lädt · Bash   ││                                                                                  │
+│   npm test -- haushalt · 2 min   ││                                                                                  │
+╰──────────────────────────────────╯│                                                                                  │
+╭─ Sessions ───────────────── ↑ 5 ─╮│                                                                                  │
+│ / filtern, #tag                  ││                                                                                  │
+│                                  ││                                                                                  │
+│   ● Übersetzung 日本語 🌏 prüfen ││                                                                                  │
+│     #i18n Platzhalter 数 und 名… ││                                                                                  │
+│     Notizen Workshop             ││                                                                                  │
+│     Folien fehlen noch           ││                                                                                  │
+│     Rechnungslauf Dezember       ││                                                                                  │
+│     C:\src\rechnungen            ││                                                                                  │
+│                                  ││                                                                                  │
+│ ▸ + Archiv (2)                   ││                                                                                  │
+│                                  ││                                                                                  │
+╰──────────────────────────────────╯│                                                                                  │
+╭─ Aktionen ───────────────────────╮│                                                                                  │
+│  Neue Session               [N]  ││                                                                                  │
+│  Umbenennen                 [U]  ││                                                                                  │
+│  Notiz und Tags             [O]  ││                                                                                  │
+│  Neu starten                [R]  ││                                                                                  │
+│  Forken                     [F]  ││                                                                                  │
+│  Archivieren                [A]  ││                                                                                  │
+│  Mehr zur Session…          [M]  ││                                                                                  │
+│  Skill-Verlauf              [S]  ││                                                                                  │
+│  Tools aktualisieren        [P]  ││                                                                                  │
+│  Einstellungen              [E]  ││                                                                                  │
+│  TUI schliessen             [X]  ││                                                                                  │
+│  Alles beenden              [Q]  ││                                                                                  │
+╰──────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────────╯
+ ↑↓ wählen   Enter Archiv öffnen   / filtern

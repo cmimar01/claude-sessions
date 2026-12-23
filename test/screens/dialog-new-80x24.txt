@@ -1,0 +1,24 @@
+
+
+
+
+        ╭─ Neue Session ───────────────────────────────────────────────╮
+        │                                                              │
+        │  Name oder Link                                              │
+        │  https://tickets.example/ABC-901                             │
+        │                                                              │
+        │  Notiz (optional)                                            │
+        │                                                              │
+        │                                                              │
+        │  Arbeitsverzeichnis                                          │
+        │  C:\src\webclient                                            │
+        │  Tab vervollständigt den Pfad                                │
+        │                                                              │
+        │   Starten    Abbrechen                                       │
+        ╰──────────────────────────────────────────────────────────────╯
+
+
+
+
+
+ Tab nächstes Feld   Enter starten   Esc abbrechen

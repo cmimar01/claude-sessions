@@ -1,0 +1,32 @@
+╭─ Sessions ──────────────── ↑ 18 ─╮╭─ Session 21 ─────────────────────────────────────────────────╮
+│ / filtern, #tag                  ││ ● Läuft                                                      │
+│                                  ││                                                              │
+│   ● Session 19                   ││ Ordner   C:\src\projekt-21                                   │
+│     C:\src\projekt-19            ││                                                              │
+│   ◆ Session 20                   ││                                                              │
+│     C:\src\projekt-20            ││                                                              │
+│ ▸ ● Session 21                   ││                                                              │
+│     C:\src\projekt-21            ││                                                              │
+│     Session 22                   ││                                                              │
+│     C:\src\projekt-22            ││                                                              │
+│   ● Session 23                   ││                                                              │
+│     C:\src\projekt-23            ││                                                              │
+│   ◆ Session 24                   ││                                                              │
+│     C:\src\projekt-24            ││                                                              │
+│                                  ││                                                              │
+╰─────────────────────────── ↓ 16 ─╯│                                                              │
+╭─ Aktionen ───────────────────────╮│                                                              │
+│  Neue Session               [N]  ││                                                              │
+│  Umbenennen                 [U]  ││                                                              │
+│  Notiz und Tags             [O]  ││                                                              │
+│  Neu starten                [R]  ││                                                              │
+│  Forken                     [F]  ││                                                              │
+│  Archivieren                [A]  ││                                                              │
+│  Mehr zur Session…          [M]  ││                                                              │
+│  Skill-Verlauf              [S]  ││                                                              │
+│  Tools aktualisieren        [P]  ││                                                              │
+│  Einstellungen              [E]  ││                                                              │
+│  TUI schliessen             [X]  ││                                                              │
+│  Alles beenden              [Q]  ││                                                              │
+╰──────────────────────────────────╯╰──────────────────────────────────────────────────────────────╯
+ ↑↓ wählen   Enter öffnen   / filtern   F2 zurück zu Claude

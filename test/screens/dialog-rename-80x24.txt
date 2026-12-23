@@ -1,0 +1,24 @@
+
+
+
+
+
+
+
+
+        ╭─ Umbenennen ─────────────────────────────────────────────────╮
+        │                                                              │
+        │  Name                                                        │
+        │  …f die neue Schnittstelle samt Rückbau der alten Tabellen   │
+        │                                                              │
+        │   Speichern    Abbrechen                                     │
+        ╰──────────────────────────────────────────────────────────────╯
+
+
+
+
+
+
+
+
+ Enter speichern   Esc abbrechen

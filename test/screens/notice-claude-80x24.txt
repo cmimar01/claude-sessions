@@ -1,0 +1,24 @@
+╭─ Hinweis ────────────────────────────────────────────────────────────────────╮
+│ Das Backend wurde neu gestartet                                              │
+│ Es hat sich unerwartet beendet, die Sessions ebenso. Enter setzt eine        │
+│ Session fort.                                                                │
+│ F2 zur Liste, dort schliesst Esc                                             │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ ABC-821 Haushalt lädt ──────────────────────────────────────────────────────╮
+│ Nicht gestartet                                                              │
+│                                                                              │
+│ Ordner   C:\src\webclient                                                    │
+│ Tags     #abc                                                                │
+│ Notiz    Review bis Freitag                                                  │
+│                                                                              │
+│ Enter startet die Session.                                                   │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ F2 zur Liste   F3 nächste wartende Session   F4 Vollbild

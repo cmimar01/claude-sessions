@@ -1,0 +1,32 @@
+╭─ Sessions ───────────────────────╮╭──────────────────────────────────────────────────────────────────────────────────╮
+│ / filtern, #tag                  ││                                                                                  │
+│                                  ││                                                                                  │
+│     Noch keine Sessions          ││                                                                                  │
+│                                  ││                                                                                  │
+│                                  ││                                                                                  │
+│                                  ││                                                                                  │
+│                                  ││                                                                                  │
+│                                  ││                                                                                  │
+│                                  ││                                                                                  │
+│                                  ││                                                                                  │
+│                                  ││                                                                                  │
+│                                  ││                                                                                  │
+│                                  ││                                                                                  │
+│                                  ││                                                                                  │
+│                                  ││                                                                                  │
+╰──────────────────────────────────╯│                                                                                  │
+╭─ Aktionen ───────────────────────╮│                                                                                  │
+│  Neue Session               [N]  ││                                                                                  │
+│  Umbenennen                 [U]  ││                                                                                  │
+│  Notiz und Tags             [O]  ││                                                                                  │
+│  Neu starten                [R]  ││                                                                                  │
+│  Forken                     [F]  ││                                                                                  │
+│  Archivieren                [A]  ││                                                                                  │
+│  Mehr zur Session…          [M]  ││                                                                                  │
+│  Skill-Verlauf              [S]  ││                                                                                  │
+│  Tools aktualisieren        [P]  ││                                                                                  │
+│  Einstellungen              [E]  ││                                                                                  │
+│  TUI schliessen             [X]  ││                                                                                  │
+│  Alles beenden              [Q]  ││                                                                                  │
+╰──────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────────╯
+ ↑↓ wählen   / filtern

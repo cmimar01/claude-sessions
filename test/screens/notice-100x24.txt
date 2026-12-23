@@ -1,0 +1,24 @@
+╭─ Hinweis ────────────────────────╮╭─ ABC-821 Haushalt lädt ──────────────────────────────────────╮
+│ Das Backend wurde neu gestartet… ││ Nicht gestartet                                              │
+│ Esc schliesst den Hinweis        ││                                                              │
+╰──────────────────────────────────╯│ Ordner   C:\src\webclient                                    │
+╭─ Sessions ───────────────────────╮│ Tags     #abc                                                │
+│ / filtern, #tag                  ││ Notiz    Review bis Freitag                                  │
+│ ▸   ABC-821 Haushalt lädt        ││                                                              │
+│     #abc Review bis Freitag      ││ Enter startet die Session.                                   │
+╰──────────────────────────── ↓ 7 ─╯│                                                              │
+╭─ Aktionen ───────────────────────╮│                                                              │
+│  Neue Session               [N]  ││                                                              │
+│  Umbenennen                 [U]  ││                                                              │
+│  Notiz und Tags             [O]  ││                                                              │
+│  Neu starten                [R]  ││                                                              │
+│  Forken                     [F]  ││                                                              │
+│  Archivieren                [A]  ││                                                              │
+│  Mehr zur Session…          [M]  ││                                                              │
+│  Skill-Verlauf              [S]  ││                                                              │
+│  Tools aktualisieren        [P]  ││                                                              │
+│  Einstellungen              [E]  ││                                                              │
+│  TUI schliessen             [X]  ││                                                              │
+│  Alles beenden              [Q]  ││                                                              │
+╰──────────────────────────────────╯╰──────────────────────────────────────────────────────────────╯
+ ↑↓ wählen   Enter öffnen   / filtern   F2 zurück zu Claude

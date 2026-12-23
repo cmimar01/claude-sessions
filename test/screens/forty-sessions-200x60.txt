@@ -1,0 +1,60 @@
+╭─ Sessions ──────────────────────── ↑ 20 ─╮╭─ Session 40 ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ / filtern, #tag                          ││ ◆ Wartet auf dich                                                                                                                                        │
+│                                          ││                                                                                                                                                          │
+│   ● Session 21                           ││ Ordner   C:\src\projekt-40                                                                                                                               │
+│     C:\src\projekt-21                    ││                                                                                                                                                          │
+│     Session 22                           ││                                                                                                                                                          │
+│     C:\src\projekt-22                    ││                                                                                                                                                          │
+│   ● Session 23                           ││                                                                                                                                                          │
+│     C:\src\projekt-23                    ││                                                                                                                                                          │
+│   ◆ Session 24                           ││                                                                                                                                                          │
+│     C:\src\projekt-24                    ││                                                                                                                                                          │
+│   ● Session 25                           ││                                                                                                                                                          │
+│     C:\src\projekt-25                    ││                                                                                                                                                          │
+│     Session 26                           ││                                                                                                                                                          │
+│     C:\src\projekt-26                    ││                                                                                                                                                          │
+│   ● Session 27                           ││                                                                                                                                                          │
+│     C:\src\projekt-27                    ││                                                                                                                                                          │
+│   ◆ Session 28                           ││                                                                                                                                                          │
+│     C:\src\projekt-28                    ││                                                                                                                                                          │
+│   ● Session 29                           ││                                                                                                                                                          │
+│     C:\src\projekt-29                    ││                                                                                                                                                          │
+│     Session 30                           ││                                                                                                                                                          │
+│     C:\src\projekt-30                    ││                                                                                                                                                          │
+│   ● Session 31                           ││                                                                                                                                                          │
+│     C:\src\projekt-31                    ││                                                                                                                                                          │
+│   ◆ Session 32                           ││                                                                                                                                                          │
+│     C:\src\projekt-32                    ││                                                                                                                                                          │
+│   ● Session 33                           ││                                                                                                                                                          │
+│     C:\src\projekt-33                    ││                                                                                                                                                          │
+│     Session 34                           ││                                                                                                                                                          │
+│     C:\src\projekt-34                    ││                                                                                                                                                          │
+│   ● Session 35                           ││                                                                                                                                                          │
+│     C:\src\projekt-35                    ││                                                                                                                                                          │
+│   ◆ Session 36                           ││                                                                                                                                                          │
+│     C:\src\projekt-36                    ││                                                                                                                                                          │
+│   ● Session 37                           ││                                                                                                                                                          │
+│     C:\src\projekt-37                    ││                                                                                                                                                          │
+│     Session 38                           ││                                                                                                                                                          │
+│     C:\src\projekt-38                    ││                                                                                                                                                          │
+│   ● Session 39                           ││                                                                                                                                                          │
+│     C:\src\projekt-39                    ││                                                                                                                                                          │
+│ ▸ ◆ Session 40                           ││                                                                                                                                                          │
+│     C:\src\projekt-40                    ││                                                                                                                                                          │
+│                                          ││                                                                                                                                                          │
+╰──────────────────────────────────────────╯│                                                                                                                                                          │
+╭─ Aktionen ───────────────────────────────╮│                                                                                                                                                          │
+│  Neue Session                       [N]  ││                                                                                                                                                          │
+│  Umbenennen                         [U]  ││                                                                                                                                                          │
+│  Notiz und Tags                     [O]  ││                                                                                                                                                          │
+│  Neu starten                        [R]  ││                                                                                                                                                          │
+│  Forken                             [F]  ││                                                                                                                                                          │
+│  Archivieren                        [A]  ││                                                                                                                                                          │
+│  Mehr zur Session…                  [M]  ││                                                                                                                                                          │
+│  Skill-Verlauf                      [S]  ││                                                                                                                                                          │
+│  Tools aktualisieren                [P]  ││                                                                                                                                                          │
+│  Einstellungen                      [E]  ││                                                                                                                                                          │
+│  TUI schliessen                     [X]  ││                                                                                                                                                          │
+│  Alles beenden                      [Q]  ││                                                                                                                                                          │
+╰──────────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ ↑↓ wählen   Enter öffnen   / filtern   F2 zurück zu Claude

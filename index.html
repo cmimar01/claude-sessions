@@ -12,16 +12,26 @@
       <button id="update-tools" title="Aktualisiert Claude Code, die Marketplaces und alle installierten Plugins. Laufende Sessions übernehmen den neuen Stand erst nach einem Neustart.">
         Claude Code und Plugins aktualisieren
       </button>
-      <section id="update-result" hidden>
+      <section id="backend-notice" class="notice" hidden>
+        <h2></h2>
+        <p></p>
+        <div class="form-buttons"><button type="button"></button></div>
+      </section>
+      <section id="failure" class="notice" hidden>
+        <h2></h2>
+        <p></p>
+        <div class="form-buttons"><button type="button">Schliessen</button></div>
+      </section>
+      <section id="update-result" class="notice" hidden>
         <h2 id="update-result-title"></h2>
         <p id="update-result-detail"></p>
         <div class="form-buttons" id="update-result-buttons">
-          <button type="button" id="restart-outdated">Alle neu starten</button>
+          <button type="button" id="restart-outdated"></button>
           <button type="button" id="close-update-result"></button>
         </div>
       </section>
 
-      <button id="new-session">Neue Session</button>
+      <button id="new-session" disabled>Neue Session</button>
       <form id="new-form" hidden>
         <input id="new-name" placeholder="Name oder Link (optional)" />
         <input id="new-note" placeholder="Notiz (optional)" />
@@ -50,22 +60,24 @@
       </div>
       <footer id="sidebar-footer">
         <section id="settings" hidden>
-          <label for="default-cwd">Standardpfad</label>
+          <label for="default-cwd" id="default-cwd-label"></label>
           <div class="path-row">
             <input id="default-cwd" />
             <button id="pick-default" title="Ordner wählen">…</button>
           </div>
-          <label class="checkbox-row" title="Startet Sessions mit --dangerously-skip-permissions. Gilt ab dem nächsten Start einer Session.">
+          <label class="checkbox-row" id="bypass-permissions-row">
             <input type="checkbox" id="bypass-permissions" />
-            Berechtigungen überspringen
           </label>
           <label class="checkbox-row" title="Dunkelgrauer Hintergrund, gedämpfte Schrift und mehr Zeilenabstand im Terminal. Gilt sofort für alle Sessions.">
             <input type="checkbox" id="soft-terminal" />
             Augenschonendes Terminal
           </label>
+          <button id="end-everything" title="Beendet alle Sessions, das Backend und die App. Wird nur das Fenster geschlossen, laufen die Sessions weiter.">
+            Alles beenden
+          </button>
         </section>
         <div class="footer-row">
-          <button id="app-update"></button>
+          <button id="app-update" disabled></button>
           <button id="toggle-settings" title="Einstellungen" aria-controls="settings" aria-expanded="false">&#x2699;&#xFE0E;</button>
         </div>
       </footer>
@@ -76,10 +88,21 @@
         Als Session starten
       </button>
     </main>
+    <aside id="skill-history" hidden>
+      <button id="toggle-skills" aria-controls="skill-list" title="Zeigt, welche Skills in dieser Session gelaufen sind, die neusten zuoberst"></button>
+      <p id="no-skills"></p>
+      <ul id="skill-list"></ul>
+    </aside>
     <script src="node_modules/@xterm/xterm/lib/xterm.js"></script>
     <script src="node_modules/@xterm/addon-fit/lib/addon-fit.js"></script>
     <script src="node_modules/@xterm/addon-web-links/lib/addon-web-links.js"></script>
     <script src="node_modules/@xterm/addon-unicode11/lib/addon-unicode11.js"></script>
+    <script src="backend/erase-fix.js"></script>
+    <script src="client/session-list.js"></script>
+    <script src="client/terminal-text.js"></script>
+    <script src="client/messages.js"></script>
+    <script src="client/session-input.js"></script>
+    <script src="client/skill-list.js"></script>
     <script src="renderer.js"></script>
   </body>
 </html>

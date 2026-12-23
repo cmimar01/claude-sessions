@@ -1,0 +1,32 @@
+╭─ Freigaben (1) ──────────────────╮╭─ ABC-821 Haushalt lädt ──────────────────────────────────────────────────────────╮
+│ ■ ABC-821 Haushalt lädt · Bash   ││ ■ Braucht Freigabe                                                               │
+│   npm test -- haushalt · 2 min   ││ Bash: npm test -- haushalt · 2 min                                               │
+╰──────────────────────────────────╯│                                                                                  │
+╭─ Sessions ───────────────────────╮│ Ordner   C:\src\webclient                                                        │
+│ / #abc                           ││ Tags     #abc                                                                    │
+│                                  ││ Notiz    Review bis Freitag                                                      │
+│ ▸ ■ ABC-821 Haushalt lädt        ││                                                                                  │
+│     #abc Review bis Freitag      ││                                                                                  │
+│   ● ABC-905 Migration der Adres… ││                                                                                  │
+│     #abc #migration Zuerst die…  ││                                                                                  │
+│                                  ││                                                                                  │
+│   - Archiv (1)                   ││                                                                                  │
+│     Login mit SSO                ││                                                                                  │
+│     #abc Ist ausgeliefert        ││                                                                                  │
+│                                  ││                                                                                  │
+╰──────────────────────────────────╯│                                                                                  │
+╭─ Aktionen ───────────────────────╮│                                                                                  │
+│  Neue Session               [N]  ││                                                                                  │
+│  Umbenennen                 [U]  ││                                                                                  │
+│  Notiz und Tags             [O]  ││                                                                                  │
+│  Neu starten                [R]  ││                                                                                  │
+│  Forken                     [F]  ││                                                                                  │
+│  Archivieren                [A]  ││                                                                                  │
+│  Mehr zur Session…          [M]  ││                                                                                  │
+│  Skill-Verlauf              [S]  ││                                                                                  │
+│  Tools aktualisieren        [P]  ││                                                                                  │
+│  Einstellungen              [E]  ││                                                                                  │
+│  TUI schliessen             [X]  ││                                                                                  │
+│  Alles beenden              [Q]  ││                                                                                  │
+╰──────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────────╯
+ ↑↓ wählen   Enter öffnen   / filtern   Esc Filter löschen   F2 zurück zu Claude

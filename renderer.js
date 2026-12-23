@@ -1,38 +1,20 @@
+const { applyEvent, findSession, isRunning, sessionState, waitingCounts, waitingTime } = sessionList;
+const { columnsOf, copiedText, imageNumberAt, launchableText, linkAt, linkOrPathAt, pathCandidatesAt, textAround } =
+  terminalText;
+const { createSessionInput } = sessionInput;
+
 const terminals = new Map();
-const running = new Set();
-let busyIds = new Set();
-let outdatedIds = new Set();
-const attentionIds = new Set();
-let permissions = new Map();
-let store;
+let state = sessionList.emptyState;
 let selectedId = null;
 let editingId = null;
 
 const $ = (id) => document.getElementById(id);
 
-const lastActivity = (session) => session.lastPromptAt ?? session.createdAt;
-const archivedSince = (session) => session.archivedAt ?? lastActivity(session);
-
-function matchesFilter(session, terms) {
-  const tags = (session.tags ?? []).map((tag) => tag.toLowerCase());
-  const text = [session.name, session.note ?? '', session.cwd, ...tags].join('\n').toLowerCase();
-  return terms.every((term) =>
-    term.startsWith('#') ? tags.some((tag) => tag.startsWith(term.slice(1))) : text.includes(term),
-  );
-}
-
 function renderList() {
   // Rebuilding the list during an in-place edit would destroy the edited element and discard the input.
   if (editingId) return;
-  const query = $('list-filter').value.trim().toLowerCase();
-  const terms = query.split(/\s+/).filter(Boolean);
-  const matching = store.sessions.filter((s) => matchesFilter(s, terms));
-  const active = matching
-    .filter((s) => !s.archived)
-    .sort((a, b) => lastActivity(b).localeCompare(lastActivity(a)));
-  const archived = matching
-    .filter((s) => s.archived)
-    .sort((a, b) => archivedSince(b).localeCompare(archivedSince(a)));
+  const query = $('list-filter').value.trim();
+  const { active, archived } = sessionList.visibleSessions(state, query);
   $('sessions').replaceChildren(...active.map(listItem));
   $('archived-sessions').replaceChildren(...archived.map(listItem));
   $('archive').hidden = archived.length === 0;
@@ -43,16 +25,14 @@ function renderList() {
 }
 
 function renderPermissions() {
-  const entries = [...permissions.values()]
-    .filter((entry) => store.sessions.some((s) => s.id === entry.id))
-    .sort((a, b) => a.since - b.since);
+  const entries = sessionList.openPermissions(state);
   $('permissions').hidden = entries.length === 0;
   $('permissions-title').textContent = `Freigaben (${entries.length})`;
   $('permission-list').replaceChildren(...entries.map(permissionItem));
 }
 
 function permissionItem({ id, tool, summary, since }) {
-  const session = store.sessions.find((s) => s.id === id);
+  const session = findSession(state, id);
   const li = document.createElement('li');
   li.classList.toggle('selected', id === selectedId);
   li.title = [session.name, tool, summary].filter(Boolean).join('\n');
@@ -66,57 +46,15 @@ function permissionItem({ id, tool, summary, since }) {
   return li;
 }
 
-function waitingTime(since) {
-  const minutes = Math.floor((Date.now() - since) / 60000);
-  if (minutes < 1) return 'gerade eben';
-  if (minutes < 60) return `${minutes} min`;
-  return `${Math.floor(minutes / 60)} h`;
-}
-
-function onPermissionsChanged(entries) {
-  permissions = new Map(entries.map((entry) => [entry.id, entry]));
-  if (store) renderList();
-}
-
 let shownCounts = '';
 
 function showAttentionCount() {
-  const counts = {
-    permissions: permissions.size,
-    attention: [...attentionIds].filter((id) => !permissions.has(id)).length,
-  };
+  const counts = waitingCounts(state);
   const key = JSON.stringify(counts);
   if (key === shownCounts) return;
   shownCounts = key;
   const total = counts.permissions + counts.attention;
   window.api.setAttentionCount(counts, total ? badgeImage(total) : null);
-}
-
-const STATE_LABELS = {
-  permission: 'Braucht Freigabe',
-  busy: 'Claude arbeitet',
-  attention: 'Wartet auf dich',
-  running: 'Läuft',
-  stopped: 'Nicht gestartet',
-};
-
-function sessionState(id) {
-  if (!running.has(id)) return null;
-  if (permissions.has(id)) return 'permission';
-  if (busyIds.has(id)) return 'busy';
-  if (attentionIds.has(id)) return 'attention';
-  return 'running';
-}
-
-const isInView = (id) => id === selectedId && document.hasFocus();
-
-function onBusyChanged(ids) {
-  const nowBusy = new Set(ids);
-  const finished = [...busyIds].filter((id) => !nowBusy.has(id) && running.has(id) && !isInView(id));
-  finished.forEach((id) => attentionIds.add(id));
-  nowBusy.forEach((id) => attentionIds.delete(id));
-  busyIds = nowBusy;
-  renderList();
 }
 
 function badgeImage(count) {
@@ -137,20 +75,16 @@ function badgeImage(count) {
   return canvas.toDataURL();
 }
 
-function clearAttention(id) {
-  if (attentionIds.delete(id)) renderList();
-}
-
 function listItem(session) {
   const li = document.createElement('li');
   li.dataset.id = session.id;
   li.classList.toggle('selected', session.id === selectedId);
-  const state = sessionState(session.id);
-  if (state) li.classList.add(state);
-  const isOutdated = outdatedIds.has(session.id);
+  const currentState = sessionState(state, session.id);
+  if (currentState) li.classList.add(currentState);
+  const isOutdated = state.outdated.includes(session.id);
   li.classList.toggle('outdated', isOutdated);
-  const outdatedNote = isOutdated ? '\nAlter Stand von Claude Code, Plugins, Rules oder Memories, "Neu starten" lädt den neuen' : '';
-  const status = session.archived ? '' : `\n${STATE_LABELS[state ?? 'stopped']}${outdatedNote}`;
+  const outdatedNote = isOutdated ? `\n${messages.outdatedHint}` : '';
+  const status = session.archived ? '' : `\n${messages.stateLabels[currentState ?? 'stopped']}${outdatedNote}`;
   const noteLine = session.note ? `\n${session.note}` : '';
   li.title = `${session.name}${noteLine}${status}\n${session.cwd}`;
   const name = document.createElement('span');
@@ -221,21 +155,27 @@ function editInPlace(id, element, onSubmit) {
   element.addEventListener('blur', () => finish(false));
 }
 
+// Null if the session is gone or filtered out by now.
+const partOf = (id, part) => document.querySelector(`li[data-id="${id}"] .${part}`);
+
 function startRename(id) {
-  const name = document.querySelector(`li[data-id="${id}"] .name`);
+  const name = partOf(id, 'name');
+  if (!name) return;
   editInPlace(id, name, (newName) => {
-    const session = store.sessions.find((s) => s.id === id);
+    const session = findSession(state, id);
     if (newName && session && newName !== session.name) window.api.rename(id, newName);
   });
 }
 
 function startEditNote(id) {
-  const note = document.querySelector(`li[data-id="${id}"] .note`);
+  const note = partOf(id, 'note');
+  if (!note) return;
   editInPlace(id, note, (text) => window.api.setNote(id, text));
 }
 
 function startEditTags(id) {
-  const tags = document.querySelector(`li[data-id="${id}"] .tags`);
+  const tags = partOf(id, 'tags');
+  if (!tags) return;
   tags.textContent = [...tags.children].map((chip) => chip.textContent).join(' ');
   editInPlace(id, tags, (text) => window.api.setTags(id, text));
 }
@@ -245,7 +185,7 @@ const softTerminalStyle = {
   lineHeight: 1.2,
   theme: { background: '#1e1e1e', foreground: '#d4d4d4', cursor: '#d4d4d4', cursorAccent: '#1e1e1e' },
 };
-const terminalStyle = () => (store.softTerminal ? softTerminalStyle : standardTerminalStyle);
+const terminalStyle = () => (state.store.softTerminal ? softTerminalStyle : standardTerminalStyle);
 
 let appliedTerminalStyle = standardTerminalStyle;
 
@@ -255,6 +195,11 @@ function applyTerminalStyle() {
   appliedTerminalStyle = style;
   terminals.forEach(({ term }) => Object.assign(term.options, style));
   fitSelected();
+}
+
+function fitSelected() {
+  const entry = terminals.get(selectedId);
+  if (entry && !entry.isRestoring) entry.fit.fit();
 }
 
 function createTerminal(id) {
@@ -276,8 +221,20 @@ function createTerminal(id) {
   term.loadAddon(new WebLinksAddon.WebLinksAddon(openLink));
   const host = document.createElement('div');
   host.className = 'terminal-host';
+  // `attaching` is the open call. From the screen that answers it until the backend goes, `isAttached` says that the
+  // output of the session arrives here. `isRestoring` while the terminal still reads that screen at its size.
+  const entry = {
+    term,
+    fit,
+    host,
+    attaching: null,
+    isAttached: false,
+    isRestoring: false,
+    input: inputFor(id, term),
+  };
   $('terminals').append(host);
   term.open(host);
+  eraseFix.fixErasing(term);
   host.addEventListener('contextmenu', (e) => e.preventDefault());
   host.addEventListener(
     'mousedown',
@@ -296,16 +253,16 @@ function createTerminal(id) {
       const cell = clickedCell(term, e);
       const isDoubleClick = e.detail === 2 && !e.ctrlKey;
       if (!cell || !(e.ctrlKey || isDoubleClick)) return;
-      const { text, indexByCol } = rowText(term, cell.row);
-      const imageNumber = e.ctrlKey && imageNumberAt(text, indexByCol[cell.col]);
+      const { rows, position } = textAround(term, cell);
+      const imageNumber = e.ctrlKey && imageNumberAt(rows, position);
       if (imageNumber) {
         e.preventDefault();
         e.stopPropagation();
         window.api.openImage(id, imageNumber);
         return;
       }
-      const candidates = filePathCandidatesAt(term, cell);
-      const hitsUrl = isDoubleClick && urlAt(text, indexByCol[cell.col]);
+      const candidates = pathCandidatesAt(rows, position);
+      const hitsUrl = isDoubleClick && linkAt(rows, position);
       if (candidates.length === 0 && !hitsUrl) return;
       e.preventDefault();
       e.stopPropagation();
@@ -328,87 +285,34 @@ function createTerminal(id) {
     e.preventDefault();
     if (e.type !== 'keydown') return false;
     if (isPaste) paste(id, term);
-    else if (isNewline) insertNewline(id);
-    else if (isFind) openTranscriptSearch(id);
-    else queueRecall(id, historyStep);
+    else if (isNewline) entry.input.insertNewline();
+    else if (isFind) entry.input.openSearch();
+    else entry.input.recall(historyStep);
     return false;
   });
-  term.onData((data) => {
-    Object.assign(terminals.get(id), { history: null, historyIndex: -1 });
-    const isInterruptKey = data === '\x1b' || data === '\x03';
-    if (running.has(id) && isInterruptKey) window.api.markWaiting(id);
-    if (running.has(id)) window.api.write(id, data);
-    else if (data === '\r') start(id);
+  term.onData(entry.input.type);
+  term.onResize(({ cols, rows }) => {
+    const isShown = entry.isAttached || entry.attaching;
+    if (isShown && !entry.isRestoring) window.api.resize(id, cols, rows);
   });
-  term.onResize(({ cols, rows }) => window.api.resize(id, cols, rows));
   term.onSelectionChange(updateLaunchButton);
-  const entry = { term, fit, host, history: null, historyIndex: -1, recall: Promise.resolve() };
   terminals.set(id, entry);
   return entry;
 }
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-function queueRecall(id, step) {
-  const entry = terminals.get(id);
-  entry.recall = entry.recall.then(() => recallPrompt(id, step));
-}
-
-async function recallPrompt(id, step) {
-  const canRecall = running.has(id) && !busyIds.has(id);
-  if (!canRecall) return;
-  const entry = terminals.get(id);
-  entry.history ??= await window.api.promptHistory(id);
-  const index = Math.max(-1, Math.min(entry.historyIndex + step, entry.history.length - 1));
-  if (index === entry.historyIndex) return;
-  entry.historyIndex = index;
-  await replaceInput(id, entry.term, index === -1 ? '' : entry.history[index]);
-}
-
-const killLinePair = '\x0b\x15';
-const killLinePairsPerChunk = 5;
-const killChunks = 10;
-
-async function replaceInput(id, term, text) {
-  for (let chunk = 0; chunk < killChunks; chunk++) {
-    window.api.write(id, killLinePair.repeat(killLinePairsPerChunk));
-    await pause(15);
-  }
-  await pause(50);
-  if (text && term.modes.bracketedPasteMode) window.api.write(id, `\x1b[200~${text}\x1b[201~`);
-}
-
-const transcriptModeKey = '\x0f';
-const transcriptModeDelayMs = 100;
-
-async function openTranscriptSearch(id) {
-  if (!running.has(id)) return;
-  window.api.write(id, transcriptModeKey);
-  await pause(transcriptModeDelayMs);
-  window.api.write(id, '/');
-}
-
-// xterm.js sends a plain CR for Ctrl+Enter, which Claude Code treats as submit; LF (Ctrl+J) inserts a line break.
-function insertNewline(id) {
-  if (running.has(id)) window.api.write(id, '\n');
-}
-
-const absolutePathStart = /[A-Za-z]:[\\/]|~[\\/]|%[^%\s\\/]+%[\\/]/g;
-const tokenBoundary = /[\s"'`<>|()\[\]]/;
-const trailingPunctuation = /[.,;:!?'"`)\]>]+$/;
-const maxPathEndsPerStart = 8;
-
-function rowText(term, row) {
-  const line = term.buffer.active.getLine(row);
-  if (!line) return { text: '', indexByCol: [] };
-  let text = '';
-  const indexByCol = [];
-  for (let col = 0; col < term.cols; col++) {
-    const cell = line.getCell(col);
-    indexByCol[col] = text.length;
-    if (cell.getWidth() > 0) text += cell.getChars() || ' ';
-  }
-  return { text, indexByCol };
+function inputFor(id, term) {
+  return createSessionInput({
+    write: (data) => window.api.write(id, data),
+    start: () => attach(id),
+    markWaiting: () => window.api.markWaiting(id),
+    pasteImage: () => window.api.pasteImage(id),
+    promptHistory: () => window.api.promptHistory(id),
+    takesInput: () => takesInput(id),
+    canRecall: () => isRunning(state, id) && !state.busy.includes(id),
+    hasBracketedPaste: () => term.modes.bracketedPasteMode,
+  });
 }
 
 function clickedCell(term, event) {
@@ -419,82 +323,15 @@ function clickedCell(term, event) {
   return isInsideScreen ? { col, row: row + term.buffer.active.viewportY } : null;
 }
 
-function pathCandidatesIn(text, clickIndex, rowOffset = 0) {
-  if (!text[clickIndex] || /\s/.test(text[clickIndex])) return [];
-  let tokenStart = clickIndex;
-  while (tokenStart > 0 && !tokenBoundary.test(text[tokenStart - 1])) tokenStart--;
-  const starts = [...text.matchAll(absolutePathStart)].map((match) => match.index).filter((index) => index <= clickIndex);
-  const ends = [];
-  for (let index = clickIndex + 1; index <= text.length && ends.length < maxPathEndsPerStart; index++) {
-    if (index === text.length || /\s/.test(text[index])) ends.push(index);
-  }
-  return [tokenStart, ...starts].flatMap((start) =>
-    ends.map((end) => ({ start: start - rowOffset, text: text.slice(start, end).replace(trailingPunctuation, '') })),
-  );
-}
-
-// Claude Code breaks long paths at the terminal width itself, so a path can continue on the neighbouring rows.
-function filePathCandidatesAt(term, cell) {
-  const previous = rowText(term, cell.row - 1).text.trimEnd();
-  const { text, indexByCol } = rowText(term, cell.row);
-  const next = rowText(term, cell.row + 1).text.trimStart();
-  const clickIndex = indexByCol[cell.col];
-  const indent = text.length - text.trimStart().length;
-  const candidates = [
-    ...pathCandidatesIn(text, clickIndex),
-    ...['', ' '].flatMap((joint) => [
-      ...pathCandidatesIn(text.trimEnd() + joint + next, clickIndex),
-      ...pathCandidatesIn(
-        previous + joint + text.trimStart(),
-        clickIndex - indent + previous.length + joint.length,
-        previous.length + joint.length - indent,
-      ),
-    ]),
-  ];
-  const looksLikePath = (candidate) => /[\\/.]/.test(candidate.text) && !candidate.text.includes('://');
-  const unique = [...new Map(candidates.filter(looksLikePath).map((c) => [c.text, c])).values()];
-  return unique.sort((a, b) => b.text.length - a.text.length);
-}
-
-function imageNumberAt(text, clickIndex) {
-  const match = [...text.matchAll(/\[Image #(\d+)\]/g)].find(
-    (m) => m.index <= clickIndex && clickIndex < m.index + m[0].length,
-  );
-  return match && Number(match[1]);
-}
-
-function urlAt(text, clickIndex) {
-  const match = [...text.matchAll(/https?:\/\/[^\s"'<>`]+/g)].find(
-    (m) => m.index <= clickIndex && clickIndex < m.index + m[0].length,
-  );
-  return match && { start: match.index, text: match[0].replace(trailingPunctuation, '') };
-}
-
-function selectAndCopy(term, row, found) {
-  const { text, indexByCol } = rowText(term, row);
-  const colOf = (index) => Math.max(0, indexByCol.findIndex((i) => i >= index));
-  const startCol = colOf(found.start);
-  const endIndex = Math.min(found.start + found.text.length, text.length);
-  const endCol = endIndex >= text.length ? term.cols : colOf(endIndex);
-  term.select(startCol, row, endCol - startCol);
-  window.api.writeClipboard(found.text);
-}
-
 async function selectPathOrUrl(id, term, event) {
   const cell = clickedCell(term, event);
-  if (!cell) return false;
-  const { text, indexByCol } = rowText(term, cell.row);
-  const url = urlAt(text, indexByCol[cell.col]);
-  if (url) {
-    selectAndCopy(term, cell.row, url);
-    return true;
-  }
-  const candidates = filePathCandidatesAt(term, cell);
-  if (candidates.length === 0) return false;
-  const existing = await window.api.findFile(id, candidates.map((c) => c.text));
-  const token = candidates.reduce((shortest, c) => (c.text.length < shortest.text.length ? c : shortest));
-  selectAndCopy(term, cell.row, candidates.find((c) => c.text === existing) ?? token);
-  return true;
+  if (!cell) return;
+  const { rows, position } = textAround(term, cell);
+  const found = await linkOrPathAt(rows, position, (candidates) => window.api.findFile(id, candidates));
+  if (!found) return;
+  const { start, end } = columnsOf(term, cell.row, found);
+  term.select(start, cell.row, end - start);
+  window.api.writeClipboard(found.text);
 }
 
 function openLinkOnCtrlClick(term, event, url) {
@@ -503,12 +340,10 @@ function openLinkOnCtrlClick(term, event, url) {
   if (event.ctrlKey && !claudeReceivesClicks) window.api.openExternal(url);
 }
 
-const claudeCommandLine = /^\s*claude(\.exe)?(\s|$)/im;
-
 let launchText = null;
 
 function showLaunchButton(text) {
-  launchText = text && claudeCommandLine.test(text) ? text : null;
+  launchText = launchableText(text);
   $('launch-selection').hidden = !launchText;
 }
 
@@ -529,11 +364,8 @@ async function watchAppSelection(id) {
 }
 
 function copyFromOsc52(data) {
-  const payload = data.slice(data.indexOf(';') + 1);
-  const isBase64 = /^[A-Za-z0-9+/]+=*$/.test(payload);
-  if (!isBase64) return true;
-  const bytes = Uint8Array.from(atob(payload), (char) => char.charCodeAt(0));
-  window.api.writeClipboard(new TextDecoder().decode(bytes));
+  const text = copiedText(data);
+  if (text !== null) window.api.writeClipboard(text);
   return true;
 }
 
@@ -552,14 +384,44 @@ function copyOrPaste(id, term) {
 async function paste(id, term) {
   const { text, hasImage } = await window.api.readClipboard();
   if (text) term.paste(text);
-  else if (hasImage) window.api.pasteImage(id);
+  else if (hasImage) terminals.get(id)?.input.pasteImage();
 }
 
-function start(id) {
-  const { term } = terminals.get(id);
-  running.add(id);
-  window.api.attach(id, term.cols, term.rows);
-  renderList();
+// What is typed while the session starts already belongs to it: the backend gets it after the call to attach.
+function takesInput(id) {
+  return isRunning(state, id) || Boolean(terminals.get(id).attaching);
+}
+
+// Shows the session and starts it if it is not running. The answer is the event `screen`.
+async function attach(id) {
+  const entry = terminals.get(id);
+  const attaching = window.api.attach(id, entry.term.cols, entry.term.rows);
+  entry.attaching = attaching;
+  await attaching;
+  if (entry.attaching === attaching) entry.attaching = null;
+}
+
+function attachUnlessShown(id) {
+  const { isAttached, attaching } = terminals.get(id);
+  const isShown = isAttached && isRunning(state, id);
+  if (!isShown && !attaching) attach(id);
+}
+
+// The snapshot only fits the size it was made at. It starts with a reset, and the output that follows it comes later.
+function showScreen({ id, snapshot, cols, rows, running }) {
+  const entry = terminals.get(id);
+  if (!entry) return;
+  Object.assign(entry, { attaching: null, isAttached: true, isRestoring: true });
+  entry.term.resize(cols, rows);
+  entry.term.write(snapshot, () => {
+    entry.isRestoring = false;
+    fitSelected();
+  });
+  if (!running) showEnd(id);
+}
+
+function showEnd(id) {
+  terminals.get(id)?.term.write(`\r\n\x1b[33m${messages.sessionEnded}\x1b[0m\r\n`);
 }
 
 function disposeTerminal(id) {
@@ -568,40 +430,179 @@ function disposeTerminal(id) {
   entry.term.dispose();
   entry.host.remove();
   terminals.delete(id);
-  running.delete(id);
-  attentionIds.delete(id);
 }
 
 function select(id) {
   selectedId = id;
+  // First, as the terminal gets the room that is left.
+  showSkills();
   $('placeholder').hidden = true;
   const entry = terminals.get(id) ?? createTerminal(id);
   terminals.forEach((other) => (other.host.hidden = other !== entry));
-  entry.fit.fit();
+  fitSelected();
   entry.term.focus();
-  attentionIds.delete(id);
-  if (!running.has(id)) start(id);
+  attachUnlessShown(id);
+  reportView();
   updateLaunchButton();
   renderList();
 }
 
 function deselect() {
   selectedId = null;
+  showSkills();
   $('placeholder').hidden = false;
+  reportView();
   updateLaunchButton();
 }
 
-function onStoreChanged(newStore) {
-  store = newStore;
-  const visibleIds = new Set(store.sessions.filter((s) => !s.archived).map((s) => s.id));
+// The backend marks sessions that finish while nobody looks at them.
+function reportView() {
+  window.api.view(selectedId, document.hasFocus());
+}
+
+function showStore() {
+  const visibleIds = new Set(state.store.sessions.filter((s) => !s.archived).map((s) => s.id));
   [...terminals.keys()].filter((id) => !visibleIds.has(id)).forEach(disposeTerminal);
   if (selectedId && !visibleIds.has(selectedId)) deselect();
-  $('default-cwd').value = store.defaultCwd;
-  $('bypass-permissions').checked = Boolean(store.bypassPermissions);
-  $('soft-terminal').checked = Boolean(store.softTerminal);
+  showSettings();
+  showSkills();
   applyTerminalStyle();
-  renderList();
 }
+
+function showSettings() {
+  $('default-cwd').value = state.store.defaultCwd;
+  $('bypass-permissions').checked = Boolean(state.store.bypassPermissions);
+  $('soft-terminal').checked = Boolean(state.store.softTerminal);
+}
+
+// After each connect. A backend that is new to this window sends no output until a session is attached again.
+function showState(newState) {
+  state = newState;
+  showStore();
+  if (selectedId && isRunning(state, selectedId)) attachUnlessShown(selectedId);
+  if (state.updatingTools) showToolsProgress(state.toolsProgress);
+  $('new-session').disabled = false;
+  if (state.warning) showNotice($('failure'), { title: 'Hinweis', detail: state.warning });
+  showBackendNotice();
+  reportView();
+}
+
+function showLoss(before) {
+  terminals.forEach((entry, id) => {
+    if (entry.isAttached && isRunning(before, id)) showEnd(id);
+    Object.assign(entry, { attaching: null, isAttached: false });
+  });
+  hideToolsProgress();
+}
+
+function showNotice(section, notice) {
+  section.hidden = !notice;
+  if (!notice) return;
+  section.querySelector('h2').textContent = notice.title;
+  section.querySelector('p').textContent = notice.detail;
+}
+
+const connectingNoticeDelayMs = 1000;
+let connection = { status: 'connecting' };
+let connectingTimer;
+
+function showConnection(newConnection) {
+  connection = newConnection;
+  clearTimeout(connectingTimer);
+  // Usually it takes only a moment.
+  if (connection.status === 'connecting') connectingTimer = setTimeout(showBackendNotice, connectingNoticeDelayMs);
+  else showBackendNotice();
+}
+
+function showBackendNotice() {
+  const resumeHint = 'Enter im Terminal setzt eine Session fort.';
+  const notice = messages.backendNotice(connection, state.running.length, resumeHint);
+  const button = $('backend-notice').querySelector('button');
+  showNotice($('backend-notice'), notice);
+  button.hidden = !notice?.button;
+  button.textContent = notice?.button ?? '';
+}
+
+const skills = skillList.createSkillList({ load: window.api.skillHistory, onChange: renderSkills });
+const areSkillsOpen = () => Boolean(state.store.skillHistoryShown?.gui);
+// The skills whose arguments are shown in full. They are counted from the oldest one, so that a new one changes nothing.
+let openSkills = { id: null, indexes: new Set() };
+let drawnSkills = '';
+
+function showSkills() {
+  if (openSkills.id !== selectedId) openSkills = { id: selectedId, indexes: new Set() };
+  skills.show(selectedId);
+  renderSkills();
+}
+
+// Drawing again takes away the selection of text, and clicks that have begun.
+function renderSkills() {
+  const entries = skills.entries();
+  const isOpen = areSkillsOpen();
+  const today = new Date().toDateString();
+  const drawn = JSON.stringify([selectedId, isOpen, entries, [...openSkills.indexes], today]);
+  if (drawn === drawnSkills) return;
+  drawnSkills = drawn;
+  $('skill-history').hidden = !selectedId;
+  $('skill-history').classList.toggle('closed', !isOpen);
+  $('toggle-skills').textContent = skillList.skillHistoryTitle(entries);
+  $('toggle-skills').setAttribute('aria-expanded', String(isOpen));
+  $('no-skills').textContent = entries?.length === 0 ? skillList.noSkills : '';
+  const focusedIndex = document.activeElement.closest('#skill-list li')?.dataset.index;
+  $('skill-list').replaceChildren(...(entries ?? []).map(skillItem).reverse());
+  if (focusedIndex) $('skill-list').querySelector(`[data-index="${focusedIndex}"]`)?.focus();
+}
+
+function skillItem(entry, index) {
+  const { at, skill, args, by } = entry;
+  const hasArgs = args.trim() !== '';
+  const li = document.createElement('li');
+  li.title = skillList.skillDetails(entry);
+  li.dataset.index = index;
+  const name = document.createElement('span');
+  name.className = 'name';
+  name.textContent = skill;
+  const origin = document.createElement('small');
+  origin.textContent = `${skillList.skillTime(at)} · ${skillList.origins[by]}`;
+  li.append(name, origin);
+  li.addEventListener('click', () => {
+    // Whoever selects some of the text does not want to close it.
+    if (!getSelection().isCollapsed) return;
+    if (hasArgs) toggleSkill(index);
+    focusTerminal();
+  });
+  if (!hasArgs) return li;
+  const isOpen = openSkills.indexes.has(index);
+  const detail = document.createElement('small');
+  detail.className = 'args';
+  detail.textContent = isOpen ? args : skillList.firstLine(args);
+  li.classList.add('has-args');
+  li.classList.toggle('open', isOpen);
+  li.append(detail);
+  li.tabIndex = 0;
+  li.setAttribute('role', 'button');
+  li.setAttribute('aria-expanded', String(isOpen));
+  li.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+    toggleSkill(index);
+  });
+  return li;
+}
+
+function toggleSkill(index) {
+  const { indexes } = openSkills;
+  if (!indexes.delete(index)) indexes.add(index);
+  renderSkills();
+}
+
+const focusTerminal = () => terminals.get(selectedId)?.term.focus();
+
+$('toggle-skills').addEventListener('click', (e) => {
+  window.api.setSkillHistoryShown(!areSkillsOpen());
+  // Whoever has pressed a key instead of the mouse goes on to the entries.
+  if (e.detail > 0) focusTerminal();
+});
 
 async function pickInto(input) {
   const folder = await window.api.pickFolder(input.value);
@@ -609,91 +610,103 @@ async function pickInto(input) {
   return folder;
 }
 
-window.api.onData((id, data) => terminals.get(id)?.term.write(data));
-window.api.onExit((id) => {
-  running.delete(id);
-  attentionIds.delete(id);
-  terminals.get(id)?.term.write('\r\n\x1b[33m[Session beendet, Enter startet neu]\x1b[0m\r\n');
-  renderList();
-});
-window.api.onListChanged(onStoreChanged);
-window.api.onRenameRequested(startRename);
-window.api.onEditNoteRequested(startEditNote);
-window.api.onEditTagsRequested(startEditTags);
-window.api.onSelectRequested(select);
-window.api.onRestartRequested((id) => {
-  running.delete(id);
-  select(id);
-});
-window.api.onBusyChanged(onBusyChanged);
-window.api.onPermissionsChanged(onPermissionsChanged);
+const eventHandlers = {
+  'connection-changed': showConnection,
+  state: showState,
+  close: (_params, before) => showLoss(before),
+  screen: showScreen,
+  'pty-data': ({ id, data }) => terminals.get(id)?.term.write(data),
+  'pty-exit': ({ id }) => showEnd(id),
+  'list-changed': showStore,
+  'update-tools-progress': ({ text }) => showToolsProgress(text),
+  'update-tools-ended': ({ result }) => {
+    showUpdateResult(messages.updateResult(result));
+    showToolsButton();
+  },
+  failure: (notice) => showNotice($('failure'), notice),
+  'select-requested': ({ id }) => findSession(state, id) && select(id),
+  'rename-requested': ({ id }) => startRename(id),
+  'edit-note-requested': ({ id }) => startEditNote(id),
+  'edit-tags-requested': ({ id }) => startEditTags(id),
+};
+
+function handleEvent(event, params) {
+  const before = state;
+  state = applyEvent(state, event, params);
+  eventHandlers[event]?.(params, before);
+  skills.handleEvent(event, params);
+  if (state !== before) renderList();
+  if (state.appUpdate !== before.appUpdate) showAppUpdate();
+}
+
 setInterval(() => {
-  if (permissions.size && store) renderPermissions();
+  if (state.permissions.length) renderPermissions();
 }, 30000);
-window.api.onBackgroundRestartRequested((id) => {
-  running.delete(id);
-  start(id);
-});
-window.api.onOutdatedChanged((ids) => {
-  outdatedIds = new Set(ids);
-  renderList();
-});
-window.addEventListener('focus', () => {
-  if (selectedId) clearAttention(selectedId);
-});
+window.addEventListener('focus', reportView);
+window.addEventListener('blur', reportView);
 
 $('list-filter').addEventListener('input', renderList);
-$('default-cwd').addEventListener('change', (e) => window.api.setDefaultCwd(e.target.value.trim()));
+
+$('default-cwd-label').textContent = messages.settings.defaultCwd.label;
+$('bypass-permissions-row').append(messages.settings.bypassPermissions.label);
+$('bypass-permissions-row').title = messages.settings.bypassPermissions.hint;
+
+// If the backend has not taken it, the setting must not look as if it had.
+async function changeSetting(change) {
+  if ((await change) === undefined) showSettings();
+}
+
+$('default-cwd').addEventListener('change', (e) => changeSetting(window.api.setDefaultCwd(e.target.value.trim())));
 $('pick-default').addEventListener('click', async () => {
   const folder = await pickInto($('default-cwd'));
-  if (folder) window.api.setDefaultCwd(folder);
+  if (folder) changeSetting(window.api.setDefaultCwd(folder));
 });
 
 $('launch-selection').addEventListener('click', launchSelection);
 
-function showUpdateResult(title, lines, outdatedCount = 0) {
+function showUpdateResult({ title, lines, outdatedCount }) {
   $('update-result-title').textContent = title;
   $('update-result-detail').textContent = lines.join('\n');
   $('update-result-buttons').hidden = false;
-  $('restart-outdated').hidden = !outdatedCount;
-  $('close-update-result').textContent = outdatedCount ? 'Später' : 'Schliessen';
+  const { confirm, cancel } = messages.updateResultButtons(outdatedCount);
+  $('restart-outdated').hidden = !confirm;
+  $('restart-outdated').textContent = confirm ?? '';
+  $('close-update-result').textContent = cancel;
   $('update-result').hidden = false;
 }
 
-function updateResultLines({ changes, failures, outdatedCount }) {
-  return [
-    ...(changes.length ? ['Aktualisiert:', ...changes] : ['Alles war schon aktuell.']),
-    ...(outdatedCount
-      ? [
-          '',
-          `${outdatedCount} laufende Sessions haben den alten Stand.`,
-          'Wartende starten sofort neu, arbeitende und solche mit offener Freigabe, sobald Claude die Antwort beendet hat.',
-        ]
-      : []),
-    ...(failures.length ? ['', 'Fehlgeschlagen:', ...failures] : []),
-  ];
+// From the click on, before the backend reports the first step.
+let isToolsUpdateRequested = false;
+
+function showToolsButton() {
+  $('update-tools').disabled = isToolsUpdateRequested || state.updatingTools;
 }
 
-window.api.onUpdateToolsProgress((text) => {
-  $('update-result-detail').textContent = text;
-});
-
-$('update-tools').addEventListener('click', async (e) => {
-  const button = e.currentTarget;
-  button.disabled = true;
-  $('update-result-title').textContent = 'Aktualisiere…';
-  $('update-result-detail').textContent = 'Versionen lesen';
+// Also in a window that was opened during the update.
+function showToolsProgress(text) {
+  showUpdateResult({ ...messages.updateStarted, outdatedCount: 0 });
+  if (text) $('update-result-detail').textContent = text;
   $('update-result-buttons').hidden = true;
-  $('update-result').hidden = false;
-  try {
-    const result = await window.api.updateTools();
-    if (result.error) showUpdateResult('Aktualisierung fehlgeschlagen', [result.error]);
-    else showUpdateResult('Claude Code und Plugins aktualisiert', updateResultLines(result), result.outdatedCount);
-  } finally {
-    button.disabled = false;
-  }
-});
+  showToolsButton();
+}
 
+// A result stays.
+function hideToolsProgress() {
+  const showsProgress = $('update-result-buttons').hidden;
+  if (showsProgress) $('update-result').hidden = true;
+  showToolsButton();
+}
+
+// The result comes with the event `update-tools-ended`.
+async function updateTools() {
+  isToolsUpdateRequested = true;
+  showToolsProgress();
+  await window.api.updateTools();
+  isToolsUpdateRequested = false;
+  hideToolsProgress();
+}
+
+$('update-tools').addEventListener('click', updateTools);
 $('restart-outdated').addEventListener('click', () => {
   window.api.restartOutdated();
   $('update-result').hidden = true;
@@ -702,34 +715,33 @@ $('close-update-result').addEventListener('click', () => {
   $('update-result').hidden = true;
 });
 
-const appUpdateLabels = {
-  idle: (update) => `v${update.installed} · Nach Updates suchen`,
-  checking: (update) => `v${update.installed} · Suche Update…`,
-  downloading: (update) => `Update ${update.version} wird geladen (${update.percent} %)`,
-  current: (update) => `v${update.installed} · aktuell`,
-  downloaded: (update) => `Auf ${update.version} aktualisieren und neu starten`,
-  failed: (update) => `v${update.installed} · Update-Suche fehlgeschlagen`,
-};
-let appUpdate;
-
-function showAppUpdate(update) {
-  appUpdate = update;
+// Without a backend nothing is known of updates.
+function showAppUpdate() {
+  const { appUpdate } = state;
   const button = $('app-update');
-  button.textContent = appUpdateLabels[update.state](update);
-  button.title = update.message ?? 'Sucht bei GitHub nach einer neueren Version von Claude Sessions.';
-  button.disabled = ['checking', 'downloading'].includes(update.state);
-  button.classList.toggle('ready', update.state === 'downloaded');
+  button.textContent = appUpdate ? messages.appUpdateLabel(appUpdate) : '';
+  button.title = appUpdate?.message ?? 'Sucht bei GitHub nach einer neueren Version von Claude Sessions.';
+  button.disabled = !appUpdate || ['checking', 'downloading', 'installing'].includes(appUpdate.state);
+  button.classList.toggle('ready', appUpdate?.state === 'available');
 }
 
 $('app-update').addEventListener('click', () => {
-  if (appUpdate.state === 'downloaded') window.api.installAppUpdate();
+  if (state.appUpdate.state === 'available') window.api.installAppUpdate();
   else window.api.checkAppUpdate();
 });
-window.api.onAppUpdateChanged(showAppUpdate);
-window.api.appUpdate().then(showAppUpdate);
 
-$('bypass-permissions').addEventListener('change', (e) => window.api.setBypassPermissions(e.target.checked));
-$('soft-terminal').addEventListener('change', (e) => window.api.setSoftTerminal(e.target.checked));
+$('bypass-permissions').addEventListener('change', (e) => changeSetting(window.api.setBypassPermissions(e.target.checked)));
+$('soft-terminal').addEventListener('change', (e) => changeSetting(window.api.setSoftTerminal(e.target.checked)));
+$('failure')
+  .querySelector('button')
+  .addEventListener('click', () => ($('failure').hidden = true));
+$('backend-notice')
+  .querySelector('button')
+  .addEventListener('click', () => {
+    if (connection.status === 'failed') window.api.retryConnection();
+    $('backend-notice').hidden = true;
+  });
+$('end-everything').addEventListener('click', () => window.api.endEverything());
 $('toggle-settings').addEventListener('click', (e) => {
   const settings = $('settings');
   settings.hidden = !settings.hidden;
@@ -740,7 +752,7 @@ $('new-session').addEventListener('click', () => {
   $('new-form').hidden = false;
   $('new-name').value = '';
   $('new-note').value = '';
-  $('new-cwd').value = store.defaultCwd;
+  $('new-cwd').value = state.store.defaultCwd;
   $('new-cwd').setCustomValidity('');
   $('new-name').focus();
 });
@@ -756,8 +768,10 @@ $('new-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const cwd = $('new-cwd').value.trim();
   const id = await window.api.create({ name: $('new-name').value.trim(), cwd, note: $('new-note').value.trim() });
+  const hasFailed = id === undefined;
+  if (hasFailed) return;
   if (!id) {
-    $('new-cwd').setCustomValidity(`Ordner nicht gefunden: ${cwd}`);
+    $('new-cwd').setCustomValidity(messages.folderMissing(cwd));
     $('new-cwd').reportValidity();
     return;
   }
@@ -765,11 +779,8 @@ $('new-form').addEventListener('submit', async (e) => {
   select(id);
 });
 
-const fitSelected = () => selectedId && terminals.get(selectedId)?.fit.fit();
 new ResizeObserver(fitSelected).observe($('terminals'));
 document.fonts.addEventListener('loadingdone', fitSelected);
 
-window.api.list().then(async (initialStore) => {
-  permissions = new Map((await window.api.permissions()).map((entry) => [entry.id, entry]));
-  onStoreChanged(initialStore);
-});
+window.api.onEvent(handleEvent);
+window.api.ready();

@@ -1,0 +1,3 @@
+# The build on Windows packs them as they are checked out. A shell does not run a script with the line ends of Windows.
+build/bin/claude-sessions text eol=lf
+build/bin/claude-sessions.cmd text eol=crlf

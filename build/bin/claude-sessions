@@ -1,0 +1,7 @@
+#!/bin/sh
+# For Git Bash, which does not find claude-sessions.cmd under this name.
+dir=$(dirname "$0")/../resources
+start=$dir/app/tui/start.js
+# WSL has the PATH of Windows too, but does not translate paths for the programs of Windows.
+if command -v wslpath >/dev/null 2>&1; then start=$(wslpath -w "$start"); fi
+exec "$dir/node/node.exe" "$start" "$@"

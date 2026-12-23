@@ -1,0 +1,60 @@
+╭─ Freigaben (1) ──────────────────────────╮╭─ ABC-905 Migration der Adressverwaltung auf die neue Schnittstelle samt Rückbau der alten Tabellen ──────────────────────────────────────────────────────╮
+│ ■ ABC-821 Haushalt lädt · Bash           ││ ● Claude arbeitet                                                                                                                                        │
+│   npm test -- haushalt · 2 min           ││                                                                                                                                                          │
+╰──────────────────────────────────────────╯│ Ordner   C:\src\adressen                                                                                                                                 │
+╭─ Sessions ───────────────────────────────╮│ Tags     #abc #migration                                                                                                                                 │
+│ / filtern, #tag                          ││ Notiz    Zuerst die Tabelle der Kontakte, danach alles andere. Der Rückbau braucht ein Wartungsfenster.                                                  │
+│                                          ││                                                                                                                                                          │
+│   ■ ABC-821 Haushalt lädt                ││                                                                                                                                                          │
+│     #abc Review bis Freitag              ││                                                                                                                                                          │
+│   ● shop#38 Suche                        ││                                                                                                                                                          │
+│     #shop C:\src\shop                    ││                                                                                                                                                          │
+│   ◆ Doku überarbeiten                    ││                                                                                                                                                          │
+│     #doku Kapitel 3 fehlt                ││                                                                                                                                                          │
+│   ● Terraform Staging ↻                  ││                                                                                                                                                          │
+│     #infra C:\src\infra                  ││                                                                                                                                                          │
+│ ▸ ● ABC-905 Migration der Adressverwalt… ││                                                                                                                                                          │
+│     #abc #migration Zuerst die Tabelle…  ││                                                                                                                                                          │
+│   ● Übersetzung 日本語 🌏 prüfen         ││                                                                                                                                                          │
+│     #i18n Platzhalter 数 und 名前        ││                                                                                                                                                          │
+│     Notizen Workshop                     ││                                                                                                                                                          │
+│     Folien fehlen noch                   ││                                                                                                                                                          │
+│     Rechnungslauf Dezember               ││                                                                                                                                                          │
+│     C:\src\rechnungen                    ││                                                                                                                                                          │
+│                                          ││                                                                                                                                                          │
+│   + Archiv (2)                           ││                                                                                                                                                          │
+│                                          ││                                                                                                                                                          │
+│                                          ││                                                                                                                                                          │
+│                                          ││                                                                                                                                                          │
+│                                          ││                                                                                                                                                          │
+│                                          ││                                                                                                                                                          │
+│                                          ││                                                                                                                                                          │
+│                                          ││                                                                                                                                                          │
+│                                          ││                                                                                                                                                          │
+│                                          ││                                                                                                                                                          │
+│                                          ││                                                                                                                                                          │
+│                                          ││                                                                                                                                                          │
+│                                          ││                                                                                                                                                          │
+│                                          ││                                                                                                                                                          │
+│                                          ││                                                                                                                                                          │
+│                                          ││                                                                                                                                                          │
+│                                          ││                                                                                                                                                          │
+│                                          ││                                                                                                                                                          │
+│                                          ││                                                                                                                                                          │
+│                                          ││                                                                                                                                                          │
+╰──────────────────────────────────────────╯│                                                                                                                                                          │
+╭─ Aktionen ───────────────────────────────╮│                                                                                                                                                          │
+│  Neue Session                       [N]  ││                                                                                                                                                          │
+│  Umbenennen                         [U]  ││                                                                                                                                                          │
+│  Notiz und Tags                     [O]  ││                                                                                                                                                          │
+│  Neu starten                        [R]  ││                                                                                                                                                          │
+│  Forken                             [F]  ││                                                                                                                                                          │
+│  Archivieren                        [A]  ││                                                                                                                                                          │
+│  Mehr zur Session…                  [M]  ││                                                                                                                                                          │
+│  Skill-Verlauf                      [S]  ││                                                                                                                                                          │
+│  Tools aktualisieren                [P]  ││                                                                                                                                                          │
+│  Einstellungen                      [E]  ││                                                                                                                                                          │
+│  TUI schliessen                     [X]  ││                                                                                                                                                          │
+│  Alles beenden                      [Q]  ││                                                                                                                                                          │
+╰──────────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ ↑↓ wählen   Enter öffnen   / filtern   F2 zurück zu Claude

@@ -1,0 +1,24 @@
+
+
+
+        ╭─ Neue Session ───────────────────────────────────────────────╮
+        │                                                              │
+        │  Name oder Link                                              │
+        │                                                              │
+        │                                                              │
+        │  Notiz (optional)                                            │
+        │                                                              │
+        │                                                              │
+        │  Arbeitsverzeichnis                                          │
+        │  C:\src\projekt-                                             │
+        │  projekt-1  projekt-3  projekt-5  projekt-7                  │
+        │  projekt-2  projekt-4  projekt-6  projekt-8                  │
+        │  und 3 weitere                                               │
+        │                                                              │
+        │   Starten    Abbrechen                                       │
+        ╰──────────────────────────────────────────────────────────────╯
+
+
+
+
+ Tab nächstes Feld   Enter starten   Esc abbrechen
