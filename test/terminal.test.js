@@ -50,6 +50,20 @@ test('nobody is killed after a process has ended by itself, but its console is r
   assert.equal(helpers.length, 0);
 });
 
+// node-pty learns of the end up to a second before it reports it, and the number of the process is free from then on.
+test('a kill between the end of a process and its report looks for nobody', onWindows, async (t) => {
+  const { proc, killed, helpers, hasExited } = spawnNode(t, 'console.log("bereit")', listOf);
+  const agent = proc._agent;
+  const noteEnd = agent._$onProcessExit;
+  agent._$onProcessExit = (exitCode) => {
+    noteEnd(exitCode);
+    proc.kill();
+  };
+  await until(hasExited);
+  assert.equal(helpers.length, 0);
+  assert.deepEqual(killed, []);
+});
+
 // The backend has no console that the helper could share, so Windows would open one on the screen.
 test('kill ends every process of the console, without showing a window', onWindows, async (t) => {
   const { proc, helpers, killed, isReady, hasExited } = spawnNode(t, running, (helper) =>
@@ -90,13 +104,17 @@ test('a process that outlives its console has only exited once it is gone, and i
 test('errors of the pipes and the thread of node-pty end nothing', onWindows, async (t) => {
   const { proc, lines, isReady, hasExited } = spawnNode(t, running, listOf);
   const agent = proc._agent;
-  const broken = Object.assign(new Error('x'), { code: 'EPIPE', stack: undefined });
+  const broken = Object.assign(new Error('getippter Text'), { code: 'EPIPE', stack: undefined });
   agent.outSocket.emit('error', broken);
   await until(isReady);
   for (const source of [agent.inSocket, agent.outSocket, agent._conoutSocketWorker._worker]) source.emit('error', broken);
-  assert.equal(lines.length, 3, 'the input pipe breaks with every kill and is not logged');
+  assert.equal(lines.length, 4);
+  assert.equal(lines[1], 'Eingabe ins Terminal abgebrochen: EPIPE');
   proc.kill();
+  agent.inSocket.emit('error', broken);
   await until(hasExited);
+  agent.inSocket.emit('error', broken);
+  assert.equal(lines.length, 4, 'the input pipe breaks with every kill, which is not logged');
 });
 
 test('calls node-pty has put off until the first output cannot throw there', onWindows, async (t) => {

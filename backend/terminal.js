@@ -33,11 +33,14 @@ function consoleProcesses(pid, { hasExited, log, listTimeoutMs }) {
 // with it all sessions. There is no public way in, hence its private fields and the exact version in package.json.
 function guardWindowsTerminal(proc, { log, listTimeoutMs }) {
   const agent = proc._agent;
-  let hasExited = false;
+  // node-pty learns of the end up to a second before it reports it.
+  const hasExited = () => agent.exitCode !== undefined;
   let isClosed = false;
 
   // Input that is still pending when the console is closed fails, which is expected.
-  agent.inSocket.on('error', () => {});
+  agent.inSocket.on('error', (error) => {
+    if (!isClosed && !hasExited()) log(`Eingabe ins Terminal abgebrochen: ${describeError(error)}`);
+  });
   agent._conoutSocketWorker._worker.on('error', (error) => log(`Terminalausgabe abgebrochen: ${describeError(error)}`));
 
   // Until the first output node-pty puts off resize and kill and then runs them in the callback of its socket.
@@ -62,9 +65,7 @@ function guardWindowsTerminal(proc, { log, listTimeoutMs }) {
   };
 
   agent._getConsoleProcessList = () =>
-    hasExited
-      ? Promise.resolve([])
-      : consoleProcesses(agent.innerPid, { hasExited: () => hasExited, log, listTimeoutMs });
+    hasExited() ? Promise.resolve([]) : consoleProcesses(agent.innerPid, { hasExited, log, listTimeoutMs });
 
   // After a kill node-pty soon stops reading and reports that as the exit, even if the process still runs. It would
   // then never be ended, and its session could be started a second time. So the report waits for the process.
@@ -72,7 +73,7 @@ function guardWindowsTerminal(proc, { log, listTimeoutMs }) {
   const noteEnd = agent._$onProcessExit.bind(agent);
   let isExitDue = false;
   proc.emit = (event, ...args) => {
-    if (event !== 'exit' || agent.exitCode !== undefined) return emit(event, ...args);
+    if (event !== 'exit' || hasExited()) return emit(event, ...args);
     isExitDue = true;
     return false;
   };
@@ -82,10 +83,7 @@ function guardWindowsTerminal(proc, { log, listTimeoutMs }) {
   };
 
   // Without this node-pty keeps a thread and a conhost.exe for every process that ended by itself.
-  proc.onExit(() => {
-    hasExited = true;
-    proc.kill();
-  });
+  proc.onExit(() => proc.kill());
 }
 
 // node-pty goes on writing pending input to the number of the file handle after it was closed. That number may by then
