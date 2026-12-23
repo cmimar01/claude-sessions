@@ -143,8 +143,9 @@ describe('a silent installer', { skip: !isWindows, concurrency: 3 }, () => {
 test('installer and uninstaller change the PATH, an update leaves it alone', { skip: !isWindows }, (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-sessions-test-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
-  const [appDir, recordFile] = ['Prögramme 名', 'record'].map((name) => path.join(dir, name));
-  const standIn = `[IO.File]::AppendAllText('${recordFile}', ($args -join '|') + "\n"); exit 0\n`;
+  const [appDir, recordFile, exitCodeFile] = ['Prögramme 名', 'record', 'exit-code'].map((name) => path.join(dir, name));
+  const note = `[IO.File]::AppendAllText('${recordFile}', ($args -join '|') + "\n")`;
+  const standIn = `${note}; exit [IO.File]::ReadAllText('${exitCodeFile}')\n`;
   // With a byte order mark, without which PowerShell reads another character set.
   fs.writeFileSync(path.join(dir, 'user-path.ps1'), `\ufeff${standIn}`);
   const [installer, uninstaller] = ['install.exe', 'uninstall.exe'].map((name) => path.join(dir, name));
@@ -152,8 +153,9 @@ test('installer and uninstaller change the PATH, an update leaves it alone', { s
   compile('user-path-installer.nsi', { ...defines, OUT_FILE: installer });
   compile('user-path-installer.nsi', { ...defines, OUT_FILE: uninstaller, UNINSTALL: null });
 
-  function changes(file, { hadCommand = false, args = [] } = {}) {
+  function changes(file, { hadCommand = false, args = [], exitCode = 0 } = {}) {
     fs.rmSync(recordFile, { force: true });
+    fs.writeFileSync(exitCodeFile, String(exitCode));
     fs.mkdirSync(path.join(appDir, 'bin'), { recursive: true });
     const command = path.join(appDir, 'bin', 'claude-sessions.cmd');
     if (hadCommand) fs.writeFileSync(command, '');
@@ -169,6 +171,9 @@ test('installer and uninstaller change the PATH, an update leaves it alone', { s
   assert.equal(changes(installer, { hadCommand: true }), `add|${binDir}\n`, 'by hand over an installed version');
   assert.equal(changes(uninstaller, { hadCommand: true }), `remove|${binDir}\n`);
   assert.equal(changes(uninstaller, { args: update, hadCommand: true }), '', 'the old uninstaller during an update');
+  // If that fails, only the command is missing.
+  assert.equal(changes(installer, { exitCode: 1 }), `add|${binDir}\n`, 'an installation that cannot change it');
+  assert.equal(changes(uninstaller, { hadCommand: true, exitCode: 1 }), `remove|${binDir}\n`);
 });
 
 // The command as the installer puts it into the PATH, here only into that of the test.
@@ -240,19 +245,22 @@ function canRunElectron(program) {
 test('the program of the window runs the terminal UI with --tui', (t) => {
   const program = path.join(distDir, unpacked, isWindows ? 'Claude Sessions.exe' : 'claude-sessions');
   if (!canRunElectron(program)) {
+    // A build that skips this would look as if it had been checked.
+    assert.ok(!process.env.CI, 'libraries for Electron are missing');
     t.skip('libraries for Electron are missing');
     return;
   }
-  // One that does not know the argument would open a window.
-  const mainOf = (dir) => fs.readFileSync(path.join(dir, 'main.js'), 'utf8');
-  assert.equal(mainOf(path.join(resourcesDir, 'app')), mainOf(root), 'dist is older than the source');
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-sessions-test-'));
   t.after(() => fs.rmSync(dataDir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   const { DISPLAY, WAYLAND_DISPLAY, ...others } = process.env;
   const env = { ...others, CLAUDE_SESSIONS_DATA_DIR: dataDir, HTTPS_PROXY: 'http://127.0.0.1:9' };
+  const options = { env, encoding: 'utf8', windowsHide: true, timeout: 30000 };
+  // If it does not know the argument, it would open a window. Node.js cannot open one.
+  const nodePath = path.join(resourcesDir, 'node', nodeName);
+  const checked = spawnSync(nodePath, [path.join(resourcesDir, 'app', 'main.js'), '--tui', '--version'], options);
+  assert.deepEqual([checked.status, checked.stdout.trim()], [0, version], checked.stderr);
   // The start script of an AppImage adds the first one where Chromium cannot have its sandbox.
-  const run = (...args) =>
-    spawnSync(program, ['--no-sandbox', '--tui', ...args], { env, encoding: 'utf8', windowsHide: true, timeout: 30000 });
+  const run = (...args) => spawnSync(program, ['--no-sandbox', '--tui', ...args], options);
   const known = run('--version');
   assert.deepEqual([known.status, known.stdout.trim()], [0, version]);
   const unknown = run('--nein');

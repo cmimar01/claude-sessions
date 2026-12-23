@@ -107,10 +107,18 @@ test('closing switches off the key mode, that of Kitty while its screen is still
 
 test('without a terminal it says so and starts nothing', (t) => {
   const { dataDir } = claudeSetup(t);
-  const env = { ...process.env, CLAUDE_SESSIONS_DATA_DIR: dataDir };
-  const { status, stdout, stderr } = spawnSync(process.execPath, [tuiPath], { env, encoding: 'utf8', windowsHide: true });
-  assert.deepEqual([status, stdout], [1, '']);
-  assert.equal(stderr, 'Die Terminal-Oberfläche von Claude Sessions läuft nur in einem Terminal.\n');
+  const { MSYSTEM, ...others } = process.env;
+  const messageWith = (variables) => {
+    const env = { ...others, CLAUDE_SESSIONS_DATA_DIR: dataDir, ...variables };
+    const { status, stdout, stderr } = spawnSync(process.execPath, [tuiPath], { env, encoding: 'utf8', windowsHide: true });
+    assert.deepEqual([status, stdout], [1, '']);
+    return stderr;
+  };
+  const message = 'Die Terminal-Oberfläche von Claude Sessions läuft nur in einem Terminal.\n';
+  assert.equal(messageWith({}), message);
+  const inGitBash = messageWith({ MSYSTEM: 'MINGW64' });
+  assert.ok(inGitBash.startsWith(message));
+  ['MSYS=enable_pcon claude-sessions', 'winpty claude-sessions.cmd'].forEach((way) => assert.ok(inGitBash.includes(way), way));
   assert.equal(fs.existsSync(dataDir), false);
 });
 

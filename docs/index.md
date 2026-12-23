@@ -157,6 +157,7 @@ Alle anderen Tasten gehen an Claude Code, auch Esc und Strg+C.
 
 - **Umschalt+Enter** unterscheidet sich nur in Windows Terminal von Enter, unter Linux nur in Terminals mit dem Kitty-Tastaturprotokoll. Anderswo schickt es den Prompt ab. Unter Linux gilt dort dasselbe für Strg+Enter. Strg+J fügt überall eine neue Zeile ein.
 - **Klassische Konsole aus Windows Terminal heraus:** Ein Konsolenfenster, das aus Windows Terminal gestartet wurde, erbt dessen Variable `WT_SESSION`. Die Terminal-Oberfläche hält es dann für Windows Terminal, und das Einfügen langer Texte dauert dort mehrere Sekunden. Dagegen hilft, die Variable vor dem Start zu löschen: `set WT_SESSION=` in cmd, `Remove-Item Env:WT_SESSION` in PowerShell.
+- **Git Bash ohne Unterstützung für Pseudokonsolen** meldet, die Terminal-Oberfläche laufe nur in einem Terminal. Dort hilft der Aufruf `MSYS=enable_pcon claude-sessions` oder `winpty claude-sessions.cmd`.
 - **Fenstermanager** wie GlazeWM fangen Tasten wie Alt+Pfeil ab, bevor das Terminal sie bekommt. Strg+Pfeil bewirkt dasselbe.
 - **Kopieren** übernimmt das Terminal (OSC 52). Windows Terminal kann das, andere müssen es unterstützen.
 

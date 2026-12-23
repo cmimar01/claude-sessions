@@ -34,6 +34,14 @@ const refused = {
   'more than an environment variable can hold': start('x'.repeat(32760)),
 };
 
+// The installer tells the open programs only after 0.
+const exitCodes = {
+  'after a change, and with nothing left to do': [start('C:\\Tools', { actions: ['add', 'add', 'remove', 'remove'] }), [0, 2, 0, 2]],
+  'if the value is unusable': [start(['a', 'b'], { kind: 'MultiString' }), [1]],
+  'for an unknown action': [start('C:\\Tools', { actions: ['nothing'] }), [1]],
+  'without the key': [start('C:\\Tools', { isWithoutKey: true }), [1]],
+};
+
 describe('the PATH of the user', { skip: process.platform !== 'win32' }, () => {
   const all = [];
   // One process for all, as each takes a second.
@@ -44,6 +52,9 @@ describe('the PATH of the user', { skip: process.platform !== 'win32' }, () => {
   const left = wanted(start(`${similar};${folder};C:\\b;`, { actions: ['remove'] }));
   const gone = wanted(start(similar, { actions: ['remove', 'remove'] }));
   const never = Object.entries(refused).map(([name, entry]) => [name, entry, wanted(entry)]);
+  const ended = Object.entries(exitCodes).map(([name, [entry, codes]]) => [name, codes, wanted({ ...entry, wantsExitCode: true })]);
+  // Only this shows which key is edited: the others get theirs from the test.
+  const edited = wanted(start('C:\\Tools', { wantsExitCode: true }));
   let results;
 
   before(() => {
@@ -91,6 +102,16 @@ describe('the PATH of the user', { skip: process.platform !== 'win32' }, () => {
   test('loses only the entry as the installer writes it', () => {
     assert.deepEqual([results[left].answers, results[left].value], [['changed'], `${similar};C:\\b;`]);
     assert.deepEqual([results[gone].answers, results[gone].value], [['unchanged', 'unchanged'], similar]);
+  });
+
+  test('is the one in the key for the environment', () => {
+    assert.equal(results[edited].value, `C:\\Tools;${folder}`);
+    const script = fs.readFileSync(path.join(__dirname, '..', 'build', 'user-path.ps1'), 'utf8');
+    assert.match(script, /exit \(Edit-Environment \(\[Microsoft\.Win32\.Registry\]::CurrentUser\) \$Action \$Folder\)/);
+  });
+
+  test('decides the exit code', () => {
+    for (const [name, codes, index] of ended) assert.deepEqual(results[index].answers, codes, name);
   });
 
   test('is not touched if that could break it', () => {

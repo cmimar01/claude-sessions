@@ -20,15 +20,19 @@ $hive = [Microsoft.Win32.RegistryKey]::FromHandle($handle)
 $cases = [IO.File]::ReadAllText($CasesFile) | ConvertFrom-Json
 $index = 0
 $results = foreach ($case in $cases) {
-  $key = $hive.CreateSubKey("case$index")
+  # Stands in for the registry of the user.
+  $root = $hive.CreateSubKey("case$index")
+  $key = $root.CreateSubKey('Environment')
   $index++
   if ($null -ne $case.value) {
     if ($case.kind -eq 'MultiString') { $key.SetValue($case.name, [string[]] $case.value, $case.kind) }
     else { $key.SetValue($case.name, $case.value, $case.kind) }
   }
   $key.SetValue('Other', 'stays', 'String')
+  if ($case.isWithoutKey) { $root = $hive.CreateSubKey("without$index") }
   $answers = foreach ($action in $case.actions) {
-    try { Edit-UserPath $key $action $case.folder } catch { 'refused' }
+    if ($case.wantsExitCode) { Edit-Environment $root $action $case.folder }
+    else { try { Edit-UserPath $key $action $case.folder } catch { 'refused' } }
   }
   $names = @($key.GetValueNames() | Where-Object { $_ -ne 'Other' })
   $left = if ($names.Count) { $key.GetValue('Path', $null, 'DoNotExpandEnvironmentNames') } else { $null }
@@ -37,6 +41,7 @@ $results = foreach ($case in $cases) {
     answers = @($answers); names = $names; value = $left; kind = $kind; other = $key.GetValue('Other')
   }
   $key.Dispose()
+  $root.Dispose()
 }
 $hive.Dispose()
 [IO.File]::WriteAllText($ResultsFile, (ConvertTo-Json @($results) -Depth 5))

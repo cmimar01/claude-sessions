@@ -50,12 +50,21 @@ function Edit-UserPath($key, [string] $action, [string] $folder) {
   return 'changed'
 }
 
-# Without an action the functions are only loaded.
-if ($Action) {
-  $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)
-  if ($null -eq $key) { throw 'No key for the environment' }
-  $answer = Edit-UserPath $key $Action $Folder
-  $key.Dispose()
-  if ($answer -eq 'changed') { exit 0 }
-  exit 2
+# `$root` is the registry of the user, or that of a test. Returns the exit code.
+function Edit-Environment($root, [string] $action, [string] $folder) {
+  $key = $null
+  try {
+    $key = $root.OpenSubKey('Environment', $true)
+    if ($null -eq $key) { throw 'No key for the environment' }
+    if ((Edit-UserPath $key $action $folder) -eq 'changed') { return 0 }
+    return 2
+  } catch {
+    [Console]::Error.WriteLine([string] $_)
+    return 1
+  } finally {
+    if ($null -ne $key) { $key.Dispose() }
+  }
 }
+
+# Without an action the functions are only loaded.
+if ($Action) { exit (Edit-Environment ([Microsoft.Win32.Registry]::CurrentUser) $Action $Folder) }
