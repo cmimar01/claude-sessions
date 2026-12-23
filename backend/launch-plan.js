@@ -11,13 +11,23 @@ function tokenize(line) {
   return [...line.matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)].map(([, double, single, plain]) => double ?? single ?? plain);
 }
 
-const isFile = (file) => Boolean(fs.statSync(file, { throwIfNoEntry: false })?.isFile());
+// stat fails with EACCES on the app execution aliases in WindowsApps (pwsh, winget), which run like files.
+const isExecutionAlias = (error, file) => error.code === 'EACCES' && fs.lstatSync(file).isSymbolicLink();
+
+function isFile(file) {
+  try {
+    return Boolean(fs.statSync(file, { throwIfNoEntry: false })?.isFile());
+  } catch (error) {
+    if (isExecutionAlias(error, file)) return true;
+    throw error;
+  }
+}
 
 async function isFileAsync(file) {
   try {
     return (await fs.promises.stat(file)).isFile();
-  } catch {
-    return false;
+  } catch (error) {
+    return isExecutionAlias(error, file);
   }
 }
 
