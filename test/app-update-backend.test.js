@@ -9,7 +9,7 @@ const { connect } = require('../client/connection');
 const { claudeSetup, isAlive, until } = require('./claude-setup');
 const { readJsonLines } = require('./json-lines');
 const { endOwnProcesses } = require('./own-processes');
-const { startReleaseServer } = require('./release-server');
+const { offerNewerThanApp } = require('./release-server');
 
 const isWindows = process.platform === 'win32';
 
@@ -19,7 +19,7 @@ test('an update refused for running sessions leaves them alone, with consent the
   const recordFile = path.join(dir, 'record');
   const records = () => readJsonLines(recordFile);
   setup.cleanUp(() => endOwnProcesses(() => records().map(({ pid, at }) => ({ pid, seenAt: at }))));
-  const releases = await startReleaseServer();
+  const releases = await offerNewerThanApp();
   setup.cleanUp(releases.close);
   const env = {
     ...setup.env,

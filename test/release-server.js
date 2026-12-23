@@ -9,6 +9,7 @@ const fileName = (version) => `claude-sessions-${version}.${extension}`;
 const installerPath = (version) => `/download/v${version}/${fileName(version)}`;
 const content = Buffer.from('the new version'.repeat(1000));
 const hashOf = (data) => crypto.createHash('sha512').update(data).digest('base64');
+const newerThanApp = `${Number(require('../package.json').version.split('.')[0]) + 1}.0.0`;
 
 // As electron-builder writes it.
 function yml({ version = '0.7.0', sha512 = hashOf(content), file = fileName(version) } = {}) {
@@ -48,4 +49,8 @@ async function startReleaseServer(answers = {}) {
 // For `createAppUpdate`, which otherwise trusts only GitHub.
 const sourceOf = (url) => ({ url, get: http.get, isTrusted: ({ origin }) => origin === url });
 
-module.exports = { content, extension, installerPath, sourceOf, startReleaseServer, yml, ymlPath };
+// For a backend that reads its version from package.json.
+const offerNewerThanApp = () =>
+  startReleaseServer({ [ymlPath]: yml({ version: newerThanApp }), [installerPath(newerThanApp)]: content });
+
+module.exports = { content, extension, installerPath, newerThanApp, offerNewerThanApp, sourceOf, startReleaseServer, yml, ymlPath };
