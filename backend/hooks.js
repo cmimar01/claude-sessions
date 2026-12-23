@@ -28,11 +28,12 @@ function linkContext(session) {
   });
 }
 
-// The earlier transcripts of a session still belong to it, for example after /clear. A fork has none: until its first
-// start it only has an id that claude does not know, and from then on it is on its own.
-function changedClaudeSession({ id, claudeSessionId, earlierClaudeSessionIds = [], forkOf }, newId) {
-  const isFirstOfFork = Boolean(forkOf) && claudeSessionId === id;
-  if (isFirstOfFork) return { claudeSessionId: newId, forkedAt: new Date().toISOString() };
+// The earlier transcripts of a session still belong to it, for example after /clear. A session that has just forked its
+// source has an id that claude does not know, see sessions.js, and from now on it is on its own. As it can fork the
+// source again, the time is kept for each id.
+function changedClaudeSession({ id, claudeSessionId, earlierClaudeSessionIds = [], forkOf, forkTimes }, newId) {
+  const hasForked = Boolean(forkOf) && claudeSessionId === id;
+  if (hasForked) return { claudeSessionId: newId, forkTimes: { ...forkTimes, [newId]: new Date().toISOString() } };
   const earlier = new Set([...earlierClaudeSessionIds, claudeSessionId]);
   earlier.delete(newId);
   return { claudeSessionId: newId, earlierClaudeSessionIds: [...earlier] };

@@ -1,6 +1,7 @@
 const fs = require('fs');
 
 const LINE_FEED = 10;
+const SEARCH_INTERVAL_MS = 5 * 60000;
 // Parsing is slow and a transcript can be very large, so most lines are only searched.
 const CALL = '"Skill"';
 const PROMPT = '"type":"user"';
@@ -53,8 +54,9 @@ function isSameSkill(typed, called) {
 }
 
 // The skills of one transcript. It only grows, so what was read once is not read again.
-function createReader({ find, parse }) {
+function createReader({ find, parse, now }) {
   let file;
+  let missingSince = null;
   let position = 0;
   let starts = [];
   // The skill that began the current turn, until claude has called it too.
@@ -94,12 +96,16 @@ function createReader({ find, parse }) {
     if (entry.type === 'assistant') calledSkills(entry).forEach((call) => noteCall(entry, call));
   }
 
-  async function readNew() {
+  // One that claude no longer writes, for example as it was deleted, will hardly turn up, and the search takes a look
+  // into every project.
+  async function readNew(isEarlier) {
     let size = file && (await sizeOf(file));
     if (size === undefined) {
+      if (isEarlier && missingSince !== null && now() - missingSince < SEARCH_INTERVAL_MS) return;
       startOver();
       file = await find();
       size = file && (await sizeOf(file));
+      missingSince = size === undefined && isEarlier ? now() : null;
       if (size === undefined) return;
     }
     if (size < position) startOver();
@@ -108,8 +114,8 @@ function createReader({ find, parse }) {
 
   return {
     // One after the other, as each goes on where the last one has stopped.
-    async read() {
-      const read = reading.then(readNew);
+    async read({ isEarlier }) {
+      const read = reading.then(() => readNew(isEarlier));
       reading = read.catch(() => {});
       await read;
       return starts;
@@ -127,7 +133,8 @@ async function sizeOf(file) {
 }
 
 // Which skills ran in a session, from its transcripts.
-function createSkillHistory({ store, transcripts, emit }) {
+function createSkillHistory({ store, transcripts, emit, now = Date.now }) {
+  // By the id that claude has given.
   const readers = new Map();
   let askedIds = new Set();
 
@@ -135,25 +142,41 @@ function createSkillHistory({ store, transcripts, emit }) {
     if (!readers.has(claudeSessionId)) {
       const find = () => transcripts.transcriptPath(claudeSessionId);
       const parse = (line) => transcripts.parseJsonLine(line, 'Transcript');
-      readers.set(claudeSessionId, createReader({ find, parse }));
+      readers.set(claudeSessionId, createReader({ find, parse, now }));
     }
     return readers.get(claudeSessionId);
   }
 
-  // The transcript of a fork can begin with a copy of that of its source.
-  function beginOf({ forkOf, forkedAt, createdAt }) {
-    return forkOf ? Date.parse(forkedAt ?? createdAt) : -Infinity;
+  const claudeSessionIdsOf = ({ earlierClaudeSessionIds = [], claudeSessionId }) => [...earlierClaudeSessionIds, claudeSessionId];
+
+  function dropReadersOfRemoved() {
+    const kept = new Set(store.state.sessions.flatMap(claudeSessionIdsOf));
+    [...readers.keys()].filter((claudeSessionId) => !kept.has(claudeSessionId)).forEach((old) => readers.delete(old));
+  }
+
+  // The transcripts with the time from which on their skills count: that of a fork can begin with a copy of its source,
+  // and what follows after /clear with a copy of that.
+  function transcriptsOf(session) {
+    const { forkOf, forkTimes = {}, createdAt } = session;
+    let begin = forkOf ? Date.parse(createdAt) : -Infinity;
+    return claudeSessionIdsOf(session).map((claudeSessionId) => {
+      if (forkTimes[claudeSessionId]) begin = Date.parse(forkTimes[claudeSessionId]);
+      return { claudeSessionId, begin, isEarlier: claudeSessionId !== session.claudeSessionId };
+    });
+  }
+
+  async function skillsIn({ claudeSessionId, begin, isEarlier }) {
+    const starts = await readerOf(claudeSessionId).read({ isEarlier });
+    return starts.filter(({ at }) => Date.parse(at) >= begin);
   }
 
   async function list({ id }) {
-    askedIds.add(id);
     const session = store.get(id);
-    const claudeSessionIds = [...(session.earlierClaudeSessionIds ?? []), session.claudeSessionId];
-    const found = await Promise.all(claudeSessionIds.map((claudeSessionId) => readerOf(claudeSessionId).read()));
-    const begin = beginOf(session);
+    askedIds.add(id);
+    dropReadersOfRemoved();
+    const found = await Promise.all(transcriptsOf(session).map(skillsIn));
     const byKey = new Map(found.flat().map((start) => [start.key, start]));
     return [...byKey.values()]
-      .filter((start) => Date.parse(start.at) >= begin)
       .sort((one, other) => Date.parse(one.at) - Date.parse(other.at))
       .map(({ at, skill, args, by }) => ({ at, skill, args, by }));
   }

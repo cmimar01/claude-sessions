@@ -58,10 +58,10 @@ test('SessionStart with a new session id, as after /clear, saves that id and rem
 test('a fork gets its first id and the time from which on it is on its own', () => {
   const event = { hook_event_name: 'SessionStart', session_id: 'c2', source: 'resume' };
   const { calls } = handle(event, { forkOf: 'c0', claudeSessionId: 'a' });
-  const { forkedAt, ...changes } = calls.at(-1)[2];
+  const { forkTimes, ...changes } = calls.at(-1)[2];
   assert.deepEqual(changes, { claudeSessionId: 'c2' });
-  assert.ok(Date.now() - Date.parse(forkedAt) < 60000);
-  const later = handle({ ...event, session_id: 'c3' }, { forkOf: 'c0', claudeSessionId: 'c2', forkedAt });
+  assert.ok(Date.now() - Date.parse(forkTimes.c2) < 60000);
+  const later = handle({ ...event, session_id: 'c3' }, { forkOf: 'c0', claudeSessionId: 'c2', forkTimes });
   assert.deepEqual(later.calls.at(-1)[2], { claudeSessionId: 'c3', earlierClaudeSessionIds: ['c2'] });
 });
 

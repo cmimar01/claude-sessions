@@ -12,7 +12,7 @@ const at = (minute) => new Date(Date.UTC(2026, 11, 22, 9, minute)).toISOString()
 const linesOf = (entries) =>
   entries.map((entry) => `${typeof entry === 'string' ? entry : JSON.stringify(entry)}\n`).join('');
 
-function openHistory(t, fields = {}) {
+function openHistory(t, fields = {}, now = Date.now) {
   const setup = claudeSetup(t);
   const { homeDir, projectsDir } = setup;
   const store = createStore({ dataDir: setup.dataDir, homeDir, onChange: () => {} });
@@ -23,6 +23,7 @@ function openHistory(t, fields = {}) {
   const history = createSkillHistory({
     store,
     transcripts,
+    now,
     emit: (event, params) => events.push([event, params]),
   });
   const { id } = store.create({ name: 'Eins', claudeSessionId: 'c1', createdAt: at(0), ...fields });
@@ -159,8 +160,12 @@ test('a fork starts with its own skills', async (t) => {
   forked.append('c0', called(at(1), 'quelle'));
   forked.append('c1', called(at(1), 'quelle'), called(at(12), 'inzwischen'), called(at(20), 'eigener'));
   assert.deepEqual(await forked.names(), ['inzwischen', 'eigener']);
-  forked.store.update(forked.id, { forkedAt: at(15) });
+  forked.store.update(forked.id, { forkTimes: { c1: at(15) } });
   assert.deepEqual(await forked.names(), ['eigener']);
+  // After /clear another id follows, which can begin with a copy too.
+  forked.store.update(forked.id, { earlierClaudeSessionIds: ['c1'], claudeSessionId: 'c2' });
+  forked.append('c2', called(at(12), 'inzwischen'), called(at(25), 'danach'));
+  assert.deepEqual(await forked.names(), ['eigener', 'danach']);
 });
 
 // Counts what is read of the transcripts.
@@ -208,6 +213,38 @@ test('a transcript that was replaced or has moved to another project is read aga
   assert.deepEqual(await names(), ['neu']);
   fs.rmSync(fileOf('c1', 'elsewhere'));
   assert.deepEqual(await names(), []);
+});
+
+test('an earlier transcript that is missing is only looked for now and then', async (t) => {
+  let clock = 0;
+  const { append, names } = openHistory(t, { earlierClaudeSessionIds: ['c0'] }, () => clock);
+  append('c1', called(at(2), 'zwei'));
+  const { readdir } = fs.promises;
+  let searches = 0;
+  t.mock.method(fs.promises, 'readdir', (...args) => (searches++, readdir(...args)));
+  assert.deepEqual(await names(), ['zwei']);
+  assert.equal(searches, 2);
+  append('c0', called(at(1), 'eins'));
+  assert.deepEqual(await names(), ['zwei']);
+  assert.equal(searches, 2);
+  clock += 5 * 60000;
+  assert.deepEqual(await names(), ['eins', 'zwei']);
+  assert.equal(searches, 3);
+});
+
+test('what was read for a removed session is dropped', async (t) => {
+  const { append, names, history, store } = openHistory(t);
+  append('c2', called(at(1), 'eins'));
+  const readOther = async () => {
+    const { id } = store.create({ claudeSessionId: 'c2' });
+    assert.equal((await history.list({ id })).length, 1);
+    store.remove(id);
+  };
+  await readOther();
+  await names();
+  const bytesRead = countBytes(t);
+  await readOther();
+  assert.ok(bytesRead() > 0);
 });
 
 test('questions at the same time give the same answer', async (t) => {

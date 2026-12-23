@@ -17,16 +17,23 @@ function visibleSkills({ entries, selected, scroll }, rows) {
 function createSkillPanel({ client, request, onChange, onEnter }) {
   let isShown = false;
   let isFocused = false;
+  // The panel gets the focus as soon as there are skills. Until then the list keeps the keys.
+  let wantsFocus = false;
   let sessionId = null;
   // Null is the latest one, whichever that will be.
   let selected = null;
   let scroll = 0;
   let rows = 0;
   const list = createSkillList({
-    load: (id) => request('skill-history', { id }),
+    async load(id) {
+      const entries = await request('skill-history', { id });
+      if (!entries) wantsFocus = false;
+      return entries;
+    },
     delayMs: LOAD_DELAY_MS,
     onChange() {
       if (!list.entries().length) leave();
+      else if (wantsFocus) [isFocused, wantsFocus] = [true, false];
       onChange();
     },
   });
@@ -36,14 +43,14 @@ function createSkillPanel({ client, request, onChange, onEnter }) {
 
   function leave() {
     isFocused = false;
+    wantsFocus = false;
     selected = null;
   }
 
   function toggle() {
     isShown = !isShown;
     leave();
-    // If there turn out to be no skills, the list gets the keys back.
-    isFocused = isShown;
+    wantsFocus = isShown;
     void request('set-skill-history-shown', { ui: 'tui', shown: isShown });
   }
 
@@ -70,13 +77,12 @@ function createSkillPanel({ client, request, onChange, onEnter }) {
   // the rows of the panel, 0 if it has no room.
   function settle({ id, isListActive, rows: newRows }) {
     if (id !== sessionId) {
-      if (sessionId !== null) leave();
+      leave();
       sessionId = id;
-      selected = null;
       scroll = 0;
     }
     rows = newRows;
-    if (!isListActive || !rows) leave();
+    if (id === null || !isListActive || !rows) leave();
     list.show(isShown ? id : null);
     if (list.entries() && rows) scroll = visibleSkills(view(), rows).first;
   }

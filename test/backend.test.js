@@ -4,6 +4,7 @@ const { spawn } = require('node:child_process');
 const { once } = require('node:events');
 const fs = require('node:fs');
 const path = require('node:path');
+const { setTimeout: delay } = require('node:timers/promises');
 const { startSessionBackend } = require('../backend/index');
 const { readBackendInfo } = require('../backend/address');
 const { connect } = require('../client/connection');
@@ -156,6 +157,51 @@ test('a UI learns which skills run in a session, also over /clear and a restart'
   assert.deepEqual(await skills(), ['user review', 'claude plan', 'claude test']);
   await ui.call('restart', { id });
   assert.deepEqual(await skills(), ['user review', 'claude plan', 'claude test']);
+});
+
+test('a fork that is started again before its first prompt shows nothing of its source', async (t) => {
+  const { backend, openUi, openSession, projectsDir, claudeLog } = await openBackend(t);
+  const ui = await openUi();
+  const source = await openSession(ui);
+  fs.mkdirSync(path.join(projectsDir, 'work'), { recursive: true });
+  const { claudeSessionId: sourceId } = backend.store.find(source.id);
+  const write = (name, ...entries) =>
+    fs.appendFileSync(path.join(projectsDir, 'work', `${name}.jsonl`), entries.map((entry) => `${JSON.stringify(entry)}\n`).join(''));
+  const ran = (skill) => called(new Date().toISOString(), skill);
+  const copied = [ran('vorher')];
+  write(sourceId, ...copied);
+
+  const id = await ui.call('fork', { id: source.id });
+  const skills = async () => (await ui.call('skill-history', { id })).map(({ skill }) => skill);
+  const forks = () => claudeLog('start').filter(({ args }) => args.includes('--fork-session'));
+  const startAs = async (count, claudeSessionId) => {
+    await until(() => forks().length === count);
+    // After what the source has done, also in milliseconds.
+    await delay(5);
+    const event = { hook_event_name: 'SessionStart', session_id: claudeSessionId, source: 'resume' };
+    await ui.call('write', { id, data: `hook ${JSON.stringify(event)}\r` });
+    await until(() => backend.store.find(id).claudeSessionId === claudeSessionId);
+  };
+  await ui.call('attach', { id, cols: 80, rows: 24 });
+  await startAs(1, 'unbenutzt');
+  await delay(5);
+  copied.push(ran('seither'));
+  write(sourceId, copied[1]);
+  await ui.call('restart', { id });
+  await startAs(2, 'fork');
+  assert.equal(backend.store.find(id).earlierClaudeSessionIds, undefined, 'the unused id is not kept');
+  write('fork', ...copied, ran('eigener'));
+  assert.deepEqual(await skills(), ['eigener']);
+
+  // Without a prompt after /clear, claude forks the source once more.
+  await ui.call('write', { id, data: `hook ${JSON.stringify({ hook_event_name: 'SessionStart', session_id: 'leer', source: 'clear' })}\r` });
+  await until(() => backend.store.find(id).claudeSessionId === 'leer');
+  copied.push(ran('zuletzt'));
+  write(sourceId, copied[2]);
+  await ui.call('restart', { id });
+  await startAs(3, 'nochmals');
+  write('nochmals', ...copied, ran('neuer'));
+  assert.deepEqual(await skills(), ['eigener', 'neuer']);
 });
 
 test('wrong params right after attach are refused and end nothing', async (t) => {

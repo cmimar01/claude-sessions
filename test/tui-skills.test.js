@@ -1,9 +1,10 @@
 const { describe, test } = require('node:test');
 const assert = require('node:assert/strict');
-const { setImmediate: tick, setTimeout: delay } = require('node:timers/promises');
+const { setImmediate: tick } = require('node:timers/promises');
 const { applyEvent, emptyState } = require('../client/session-list');
 const { drawCockpit } = require('../tui/cockpit');
 const { createGrid } = require('../tui/grid');
+const { until } = require('./claude-setup');
 const { asked, sessions, setup } = require('./controller-setup');
 
 const entry = (minute, skill, args = '', by = 'claude') => ({
@@ -130,9 +131,35 @@ describe('the history of the skills', { concurrency: true }, () => {
     calls.length = 0;
     await press('escape', 'down');
     assert.ok(!sees('demo:review'), 'never the skills of another session');
-    await delay(150);
-    assert.ok(sees('nur-b'));
+    await until(() => sees('nur-b'));
     assert.deepEqual(calls, [['skill-history', { id: 'b' }]]);
+  });
+
+  test('S without a selected session leaves the keys with the list', async () => {
+    const { key, typeS, sees, view, footer } = await open();
+    key('end');
+    assert.equal(view().selectedId, 'archive');
+    await typeS();
+    assert.ok(sees('─ Skill-Verlauf ─'));
+    assert.doesNotMatch(footer(), /zur Liste/);
+    key('up');
+    assert.equal(view().selectedId, 'c');
+  });
+
+  test('S keeps the keys with the list until there are skills, also if loading fails', async () => {
+    let answer;
+    const load = () => new Promise((resolve, reject) => (answer = { resolve, reject }));
+    const { typeS, key, view, footer, event, selected } = await open({ answers: { 'skill-history': load } });
+    await typeS();
+    assert.doesNotMatch(footer(), /zur Liste/);
+    answer.reject(new Error('kaputt'));
+    await tick();
+    event('skill-history-changed', { id: 'a' });
+    answer.resolve(history);
+    await tick();
+    assert.equal(selected(), undefined, 'too late to take the focus');
+    key('down');
+    assert.equal(view().selectedId, 'b');
   });
 
   test('the letters and / work in it as in the list', async () => {

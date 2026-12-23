@@ -84,7 +84,8 @@ describe('the demo', { concurrency: true }, () => {
     // Back to the list, once keys count again.
     await delay(650);
     demo.proc.write('\t\x1b[B');
-    await demo.sees('Skill-Verlauf (1)');
+    // On a slow machine that session has already used another one.
+    await demo.sees('Claude · Artikelnummern');
     demo.proc.write('\r');
     await demo.sees('F4 Vollbild');
     demo.proc.write('/review ABC-1\r');

@@ -415,6 +415,11 @@ li.editing .name {
   cursor: pointer;
 }
 
+#skill-list li:focus-visible {
+  outline: 1px solid #007acc;
+  outline-offset: -1px;
+}
+
 #skill-list .name {
   white-space: normal;
   overflow-wrap: anywhere;

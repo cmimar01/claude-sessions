@@ -570,6 +570,19 @@ describe('the app', { concurrency: 4 }, () => {
     await until(async () => (await cols()) < wideCols);
     await until(async () => setup.claudeLog('resize').at(-1)?.cols === (await cols()));
 
+    // As a real click, which first takes the focus from the terminal.
+    const pointAt = (selector) => app.evaluate(`document.querySelector('${selector}').focus()`);
+    const isTyping = () => app.evaluate(`document.activeElement === terminals.get(selectedId).term.textarea`);
+    for (const isOpen of [false, true]) {
+      await pointAt('#toggle-skills');
+      await app.click('#toggle-skills');
+      await until(async () => (await app.isVisible('#no-skills')) === isOpen);
+      assert.ok(await isTyping());
+    }
+    await app.type('weiter getippt');
+    await app.press('Enter');
+    await until(() => setup.claudeLog('input').some(({ line }) => line === 'weiter getippt'));
+
     write(typed('2026-01-02T09:00:00.000Z', 'demo:review', 'ABC-1 <b>prüfen</b>\nund genau hinsehen'));
     write(prompted(today, 'weiter'));
     write(called(today, 'plan'));
@@ -579,14 +592,25 @@ describe('the app', { concurrency: 4 }, () => {
     const [latest, first] = await items();
     assert.match(latest, /^plan\n\d\d:\d\d · Claude$/);
     assert.equal(first, 'demo:review\n02.01. · Du\nABC-1 <b>prüfen</b>');
+    await pointAt('#skill-list li:last-child');
     await app.click('#skill-list li:last-child');
     assert.match((await items())[1], /ABC-1 <b>prüfen<\/b>\nund genau hinsehen$/);
+    assert.ok(await isTyping());
+    await app.evaluate(`document.querySelector('#skill-list li').wasThere = true`);
+    await app.say(hook({ hook_event_name: 'UserPromptSubmit', prompt: 'weiter' }));
+    await until(() => app.evaluate('Boolean(state.store.sessions[0].lastPromptAt)'));
+    assert.ok(await app.evaluate(`document.querySelector('#skill-list li').wasThere`), 'nothing new, nothing drawn');
     write(called(today, 'test'));
     await app.say(stop);
     await title('Skill-Verlauf (3)');
     assert.match((await items())[2], /und genau hinsehen$/, 'it stays open');
-    await app.click('#skill-list li:last-child');
-    assert.doesNotMatch((await items())[2], /genau/);
+    for (const isOpen of [false, true, false]) {
+      await pointAt('#skill-list li:last-child');
+      // Real keys take seconds in a hidden window.
+      await app.evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))`);
+      await until(async () => /genau/.test((await items())[2]) === isOpen);
+      assert.ok(await app.evaluate(`document.activeElement.matches('#skill-list li:last-child')`), 'the keyboard stays there');
+    }
 
     await app.createSession('Zwei', setup.workDir);
     await title('Skill-Verlauf (0)');
