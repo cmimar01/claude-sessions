@@ -1,5 +1,6 @@
 const { EOL } = require('os');
 const { printable } = require('./cells');
+const { bufferOf } = require('./xterm-internals');
 
 const isBefore = (a, b) => a.row < b.row || (a.row === b.row && a.col < b.col);
 
@@ -8,8 +9,7 @@ const isBefore = (a, b) => a.row < b.row || (a.row === b.row && a.col < b.col);
 // ends to be valid when the terminal shows another screen or wraps its lines anew.
 function createSelection(term, anchor) {
   const { cols } = term;
-  // There is no public way to notice that the oldest lines leave the history.
-  const { buffer } = term._core;
+  const buffer = bufferOf(term);
   let start = anchor;
   let end = anchor;
   const trimming = buffer.lines.onTrim((count) => {
@@ -18,7 +18,7 @@ function createSelection(term, anchor) {
   });
 
   const widthAt = (col, row) => buffer.lines.get(row)?.getWidth(col);
-  const isValid = () => term._core.buffer === buffer && term.cols === cols && Math.max(start.row, end.row) >= 0;
+  const isValid = () => bufferOf(term) === buffer && term.cols === cols && Math.max(start.row, end.row) >= 0;
 
   // With both halves of wide characters.
   function range() {

@@ -658,14 +658,14 @@ function createController({
   });
 
   // Tells whether something can have changed. A message stays until the button is let go, as it can have moved what stands
-  // in the footer. One that has come since then is new.
+  // in the footer. One that has come since then is new. A click that is ignored does not end it.
   function handleMouse(event) {
     if (event.action === 'down') {
       messageBefore = message;
       leaveUntil = 0;
     }
     const isHandled = clicks.handle(event);
-    if (event.action === 'up' && message === messageBefore) message = null;
+    if (event.action === 'up' && isHandled && message === messageBefore) message = null;
     return isHandled;
   }
 

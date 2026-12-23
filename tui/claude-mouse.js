@@ -11,6 +11,7 @@ const {
   textAround,
 } = require('../client/terminal-text');
 const { createSelection } = require('./selection');
+const { linkAddress, mouseOf } = require('./xterm-internals');
 
 const [LEFT, RIGHT] = [0, 2];
 // As xterm.js numbers them.
@@ -32,14 +33,14 @@ const clamp = (value, min, max) => Math.max(min, Math.min(value, max));
 
 // Sends an event to claude in the protocol and the form it has asked for, and tells whether it was one for it.
 function reportMouse(term, { action, button, x, y, ctrl, alt, shift }) {
-  const { coreMouseService } = term._core;
-  const mostCells = coreMouseService.activeEncoding === 'DEFAULT' ? MAX_LEGACY_CELLS : Infinity;
+  const mouse = mouseOf(term);
+  const mostCells = mouse.activeEncoding === 'DEFAULT' ? MAX_LEGACY_CELLS : Infinity;
   const lastCol = Math.min(term.cols, mostCells) - 1;
   const lastRow = Math.min(term.rows, mostCells) - 1;
   const isHeld = action === 'drag' || action === 'up';
   if (!isHeld && (x < 0 || y < 0 || x > lastCol || y > lastRow)) return false;
   const place = { col: clamp(x, 0, lastCol), row: clamp(y, 0, lastRow), x: 0, y: 0 };
-  coreMouseService.triggerMouseEvent({
+  mouse.triggerMouseEvent({
     ...place,
     button: button ?? NO_BUTTON,
     action: reportActions[action],
@@ -54,7 +55,7 @@ function reportMouse(term, { action, button, x, y, ctrl, alt, shift }) {
 function hyperlinkAt(term, { col, row }) {
   const cell = term.buffer.active.getLine(row)?.getCell(col);
   const id = cell?.hasExtendedAttrs() ? cell.extended.urlId : 0;
-  const uri = id ? term._core._oscLinkService.getLinkData(id)?.uri : null;
+  const uri = id ? linkAddress(term, id) : null;
   return isWebUrl(uri) ? uri : null;
 }
 
@@ -315,7 +316,7 @@ function createClaudeMouse({ pane, desktop, findFile, attempt, copy, say, bell, 
     },
     wantsMovement(id) {
       const terminal = pane.terminalOf(id);
-      return Boolean(terminal?.takesMouse) && terminal.term._core.coreMouseService.activeProtocol === 'ANY';
+      return Boolean(terminal?.takesMouse) && mouseOf(terminal.term).activeProtocol === 'ANY';
     },
     // The one that is visible now, null for none. A button that is held somewhere else has no effect any more.
     show(id) {

@@ -93,6 +93,7 @@ test('a click on a key in the footer presses it, also on one of two', () => {
   assert.equal(ui.view().focus, 'claude');
   ui.click('F4 Vollbild');
   assert.equal(ui.view().isFullScreen, true);
+  ui.later(600);
   ui.click('F4 zurück');
   ui.click('F2 zur Liste');
   assert.deepEqual([ui.view().isFullScreen, ui.view().focus], [false, 'list']);
@@ -204,4 +205,104 @@ test('in a window that is too small the mouse does nothing', () => {
   ui.click({ x: 5, y: 5 });
   ui.mouse('wheel-down', 5, 5, { button: null });
   assert.equal(ui.view().selectedId, 'a');
+});
+
+const callsOf = (ui, method) => ui.calls.filter(([name]) => name === method).map(([, params]) => params);
+const clickTwice = (ui, target) => {
+  const place = typeof target === 'string' ? ui.placeOf(target) : target;
+  ui.click(place);
+  ui.later(150);
+  ui.click(place);
+};
+
+test('a double click on an action runs it once, however often it goes on', async () => {
+  for (const [text, short, method, params] of [
+    ['Archivieren', 'A Archiv', 'set-archived', { id: 'a', archived: true }],
+    ['Forken', 'F Forken', 'fork', { id: 'a' }],
+    ['Neu starten', 'R Neustart', 'restart', { id: 'a' }],
+  ]) {
+    for (const rows of [32, 20]) {
+      const ui = setup({ size: { cols: 120, rows }, state: { running: ['a', 'b'] }, answers: { fork: 'b' } });
+      const place = ui.placeOf(rows === 32 ? text : short);
+      ui.click(place);
+      await tick();
+      const { message } = ui.model();
+      ui.later(150);
+      ui.click(place);
+      assert.ok(message);
+      assert.equal(ui.model().message, message, 'what is ignored does not end it');
+      await tick();
+      ui.later(400);
+      ui.click(place);
+      await tick();
+      assert.deepEqual(callsOf(ui, method), [params], `${text}, ${rows} rows`);
+      ui.later(600);
+      ui.click(place);
+      await tick();
+      assert.equal(callsOf(ui, method).length, 2, 'later it is a new one');
+    }
+  }
+});
+
+test('a double click on a key in the footer presses it once, and none that comes to its place', () => {
+  const state = { running: ['a', 'b'], waiting: ['b'] };
+  const full = setup();
+  full.click({ x: 60, y: 20 });
+  full.later(600);
+  clickTwice(full, 'F4 Vollbild');
+  assert.equal(full.view().isFullScreen, true);
+
+  const filter = setup();
+  clickTwice(filter, '/ filtern   ');
+  assert.deepEqual([filter.view().isFiltering, filter.view().filter], [true, '']);
+
+  const open = setup({ state });
+  const { x, y } = open.placeOf('Enter öffnen');
+  for (let i = 0; i < 'Enter öffnen'.length; i++) {
+    const ui = setup({ state });
+    clickTwice(ui, { x: x + i, y });
+    assert.deepEqual([ui.view().focus, ui.view().selectedId], ['claude', 'a'], `column ${i}`);
+  }
+
+  const arrows = setup();
+  clickTwice(arrows, { x: arrows.placeOf('↑↓ wählen').x + 1, y });
+  assert.equal(arrows.view().selectedId, 'c', 'those are pressed again and again');
+});
+
+test('a double click does not answer the question that the first click has opened', async () => {
+  const menu = setup({ state: { running: ['a'] } });
+  menu.type('m');
+  const place = menu.placeOf('Endgültig entfernen');
+  menu.click(place);
+  await tick();
+  const question = menu.model().dialog;
+  assert.match(question.rows[0].text, /entfernen\?/);
+  const { x } = place;
+  for (const y of [place.y - 1, place.y, place.y + 1]) menu.click({ x, y });
+  await tick();
+  assert.equal(menu.model().dialog?.rows[0].text, question.rows[0].text);
+  assert.deepEqual(callsOf(menu, 'remove'), []);
+});
+
+test('a third click on a session leaves it open', () => {
+  const ui = setup();
+  const place = ui.placeOf('Name b  ');
+  clickTwice(ui, place);
+  ui.click(place);
+  assert.deepEqual([ui.view().selectedId, ui.view().focus], ['b', 'claude']);
+});
+
+test('a click beside a dialog does nothing, also to what has the focus behind it', () => {
+  for (const cols of [120, 90]) {
+    const ui = setup({ size: { cols, rows: 32 } });
+    ui.type('n');
+    ui.later(700);
+    for (const place of [{ x: 60, y: 1 }, { x: 60, y: 29 }, { x: 5, y: 8 }, { x: 38, y: 3 }]) ui.click(place);
+    assert.ok(ui.model().dialog);
+    assert.equal(ui.view().focus, 'list');
+    ui.key('escape');
+    ui.later(700);
+    ui.type('u');
+    assert.equal(ui.model().dialog?.title, 'Umbenennen', 'the keys still belong to the list');
+  }
 });

@@ -3,6 +3,7 @@ const { findSession, isRunning } = require('../client/session-list');
 const { sessionEnded } = require('../client/messages');
 const { createTerminalModel, softColors, standardColors } = require('../backend/terminal-model');
 const { createPicture } = require('./claude-picture');
+const { modesOf: modesOfTerminal, mouseOf, refusePixels } = require('./xterm-internals');
 
 const RESIZE_INTERVAL_MS = 50;
 // Whoever moves through the list does not want to see, and resize, every session on the way.
@@ -40,7 +41,7 @@ function createClaudePane({ client, onChange, report, onCopy = () => {}, onTyped
   }
 
   function modesOf({ model }) {
-    return model ? model.term._core.coreService.decPrivateModes : {};
+    return model ? modesOfTerminal(model.term) : {};
   }
 
   // `attaching` is the open call. `isAttached` says from its answer until the connection ends that the output arrives
@@ -142,6 +143,7 @@ function createClaudePane({ client, onChange, report, onCopy = () => {}, onTyped
     } catch {
       // The model goes on with the next output, and the backend has logged the same error.
     }
+    refusePixels(entry.model.term);
     entry.picture.changed();
     tellFocus(entry);
   }
@@ -292,7 +294,7 @@ function createClaudePane({ client, onChange, report, onCopy = () => {}, onTyped
 
   // A claude that has ended leaves its modes behind.
   const wantsMouse = ({ id, model }) =>
-    model.term._core.coreMouseService.areMouseEventsActive && isRunning(client.state, id);
+    mouseOf(model.term).areMouseEventsActive && isRunning(client.state, id);
 
   // What the mouse needs of a session, null as long as nothing of it is known here. `takesMouse` says that claude wants
   // to have the mouse, and can get it.
@@ -309,11 +311,10 @@ function createClaudePane({ client, onChange, report, onCopy = () => {}, onTyped
     if (!entry?.model) return;
     const { model, picture, isAttached } = entry;
     const { term } = model;
-    const { coreMouseService } = term._core;
     if (wantsMouse(entry)) {
       const place = { col: x, row: y, x: 0, y: 0 };
       if (isAttached) {
-        coreMouseService.triggerMouseEvent({ ...place, button: WHEEL_BUTTON, action: wheelActions[action], ctrl, alt, shift });
+        mouseOf(term).triggerMouseEvent({ ...place, button: WHEEL_BUTTON, action: wheelActions[action], ctrl, alt, shift });
       }
     } else if (term.buffer.active.type === 'alternate') type(id, action === 'wheel-up' ? '\x1b[A' : '\x1b[B');
     else {

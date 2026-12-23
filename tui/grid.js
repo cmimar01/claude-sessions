@@ -27,7 +27,8 @@ const isSameCell = (a, b) => a === b || (a.text === b.text && a.width === b.widt
 
 // The cells of a screen. A cell is { text, width, style }; behind a character of two cells follows one without text and
 // with the width 0. A style is { fg, bg, bold } with colours as `#rrggbb`, or { sequence } for one that a program has
-// chosen. `targets` are the areas that can be clicked. `cursor` is { x, y, shape }, or null to hide it. The shape is the number for DECSCUSR, 0 is that of the user.
+// chosen. `targets` are the areas that can be clicked. `cursor` is { x, y, shape }, or null to hide it. The shape is the
+// number for DECSCUSR, 0 is that of the user.
 function createGrid(cols, rows) {
   const cells = Array.from({ length: rows }, () => Array(cols).fill(blank));
 

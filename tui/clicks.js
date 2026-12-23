@@ -16,11 +16,21 @@ const hintKeys = {
   '↑↓': ['up', 'down'],
   '←→': ['left', 'right'],
 };
+// Those that are pressed several times to get on.
+const repeatedHints = ['↑↓', '←→'];
 
 const isSame = (one, other) => one?.kind === other?.kind && one.value === other.value;
 
 function isWithin(area, { x, y }) {
   return Boolean(area) && x >= area.x && x < area.x + area.width && y >= area.y && y < area.y + area.height;
+}
+
+const isNear = (one, other) => Math.abs(one.x - other.x) <= 1 && Math.abs(one.y - other.y) <= 1;
+
+// Whether the click with this number in a row of quick ones on the same target has nothing left to do.
+function isSpent({ kind, value }, count) {
+  if (kind === 'session') return count > 2;
+  return count > 1 && (kind === 'action' || (kind === 'hint' && !repeatedHints.includes(value)));
 }
 
 const relativeTo = (area, event) => ({ ...event, x: event.x - area.x, y: event.y - area.y });
@@ -48,9 +58,13 @@ function createClicks({
   claudeMouse,
   now,
 }) {
-  // The target under the held button as { target, dialog, isDouble }, null if there is none.
+  // The target under the held button as { target, dialog, count }, null if there is none.
   let pressed = null;
+  // As { target, dialog, count, x, y, at, hasUncovered }. `dialog` is the one that was open then, `count` how many quick
+  // clicks on this target there were, and `hasUncovered` says that the pane of claude was not visible before.
   let lastClick = null;
+  // A press that was ignored, until the button is let go.
+  let isIgnored = false;
   // Where the pane was when a button was pressed in there, null without one.
   let heldArea = null;
 
@@ -86,30 +100,46 @@ function createClicks({
   function run(target, isDouble) {
     const { kind, value, column } = target;
     if (kind === 'hint') pressHint(value, column);
-    else if (dialog()) {
-      if (kind === 'control') dialog().click(value, target);
-    } else if (Object.hasOwn(actions, kind)) {
+    else if (kind === 'control') dialog().click(value, target);
+    else if (Object.hasOwn(actions, kind)) {
       cockpit.toList();
       cockpit.endFilter();
       actions[kind](value, { isDouble });
     }
   }
 
+  const isRepeated = (target) => isSame(lastClick.target, target) && lastClick.dialog === dialog();
+
+  // Whoever clicks twice means what was there at the first click, not what has come under the mouse with it.
+  function isMeantForBefore(event, target) {
+    if (lastClick.hasUncovered && target?.kind === 'claude') return true;
+    return event.button === LEFT && isNear(lastClick, event) && !isRepeated(target);
+  }
+
   function press(event) {
     pressed = null;
+    isIgnored = false;
     claudeMouse.release();
     heldArea = null;
     if (isBlocked()) return;
     const area = claudeArea();
     const target = targetAt(event);
+    if (lastClick && now() - lastClick.at > DOUBLE_CLICK_MS) lastClick = null;
+    const count = lastClick && event.button === LEFT && isRepeated(target) ? lastClick.count + 1 : 1;
+    if (lastClick && (isMeantForBefore(event, target) || isSpent(lastClick.target, count))) {
+      isIgnored = true;
+      lastClick.at = now();
+      return;
+    }
+    // Behind a dialog nothing can be clicked.
+    if (dialog() && !['control', 'hint'].includes(target?.kind)) return;
     if (target?.kind === 'claude') {
       lastClick = null;
       if (!focusClaude() || !isWithin(area, event)) return;
       heldArea = area;
       claudeMouse.press(selectedId(), relativeTo(area, event));
     } else if (target && event.button === LEFT) {
-      const isSoon = lastClick && now() - lastClick.at <= DOUBLE_CLICK_MS;
-      pressed = { target, dialog: dialog(), isDouble: Boolean(isSoon) && isSame(lastClick.target, target), at: now() };
+      pressed = { target, dialog: dialog(), count };
     }
   }
 
@@ -119,13 +149,15 @@ function createClicks({
       return;
     }
     if (!pressed || event.button !== LEFT) return;
-    const { target: before, dialog: dialogBefore, isDouble, at } = pressed;
+    const { target: before, dialog: dialogBefore, count } = pressed;
     pressed = null;
     const target = targetAt(event);
     // Something else can have come under the mouse meanwhile.
     if (!isSame(before, target) || dialog() !== dialogBefore) return;
-    lastClick = isDouble ? null : { target, at };
-    run(target, isDouble);
+    const wasVisible = Boolean(claudeArea());
+    run(target, count === 2);
+    const hasUncovered = !wasVisible && Boolean(claudeArea());
+    lastClick = { target, dialog: dialogBefore, count, x: event.x, y: event.y, at: now(), hasUncovered };
   }
 
   function turnWheel(event) {
@@ -143,6 +175,7 @@ function createClicks({
   // Tells whether something can have changed.
   function handle(event) {
     const { action } = event;
+    if (action === 'up' && isIgnored) return false;
     if (action === 'move') {
       const area = claudeArea();
       if (isWithin(area, event) && !isBlocked()) claudeMouse.move(selectedId(), relativeTo(area, event));

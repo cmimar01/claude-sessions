@@ -98,8 +98,6 @@ function createTerminal({ input, output, onInput, onResize, keyMode = defaultKey
     setTitle: (text) => write(titleSequence(text)),
     copy: (text) => write(copySequence(text)),
     trackMovement,
-    // Without the mouse the terminal itself can select text.
-    suspendMouse: (isSuspended) => write(isSuspended ? MOUSE_OFF : MOUSE_ON),
     close,
   };
 }

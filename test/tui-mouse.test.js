@@ -347,6 +347,42 @@ test('dragging from the frame of the pane selects nothing', async (t) => {
   }
 });
 
+test('clicks that open a session below 100 columns do not get to its claude', async (t) => {
+  const permissions = [{ id: 'a', tool: 'Bash', summary: 'npm test', since: '2026-01-05T10:00:00.000Z' }];
+  for (const [text, clicks] of [['npm test', 1], ['Name a  ', 2]]) {
+    const pane = await openPane(t, wantsMouse, { cols: 90, permissions });
+    pane.key('f2', '\x1bOQ');
+    pane.later(1000);
+    await pane.draw();
+    const lines = Array.from({ length: 32 }, (_, y) => pane.screen.buffer.active.getLine(y).translateToString());
+    const y = lines.findIndex((line) => line.includes(text));
+    const x = lines[y].indexOf(text);
+    const clickAt = (toX, toY) => ['down', 'up'].forEach((action) => pane.controller.handleInput({
+      type: 'mouse', action, button: 0, x: toX, y: toY, ctrl: false, alt: false, shift: false,
+    }));
+    for (let i = 0; i < clicks; i++) clickAt(x, y);
+    assert.equal(pane.controller.model().view.focus, 'claude');
+    await pane.sent();
+    pane.later(200);
+    clickAt(x, y);
+    pane.later(200);
+    clickAt(x + 6, y + 3);
+    assert.deepEqual(await pane.sent(), [], text);
+    pane.later(600);
+    clickAt(x, y);
+    assert.equal((await pane.sent()).length, 2, 'then the mouse is that of claude');
+  }
+});
+
+test('a claude that asks for pixels gets cells, as nobody knows the size of a cell', async (t) => {
+  const pane = await openPane(t, '\x1b[?1002h\x1b[?1006h\x1b[?1016h');
+  pane.click(2, 3);
+  pane.mouse('wheel-up', 2, 3, { button: null });
+  assert.deepEqual(await pane.sent(), ['\x1b[<0;3;4M', '\x1b[<0;3;4m', '\x1b[<64;3;4M']);
+  await pane.print('\x1b[?1016$p');
+  assert.deepEqual(await pane.sent(), ['\x1b[?1016;2$y'], 'it is told so');
+});
+
 test('a copied claude line can be started as a session', async (t) => {
   const plan = { detail: 'claude -n Neu', claudeLine: 'claude -n Neu', setup: [], cwd: 'C:\\src' };
   const asked = [];

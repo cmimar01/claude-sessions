@@ -68,22 +68,6 @@ test('a text gets into the clipboard whatever it contains, and nothing asks for 
   assert.equal(Buffer.from(base64, 'base64').toString(), text);
 });
 
-test('the mouse can be given back to the terminal for a while', async (t) => {
-  const { input, output, written } = fakeStreams();
-  const terminal = createTerminal({ input, output, onInput: () => {}, onResize: () => {} });
-  t.after(terminal.close);
-  const term = openTerminal({ cols: 80, rows: 24 });
-  const mouse = async () => {
-    await writeTo(term, written.splice(0).join(''));
-    return terminalState(term).mouse;
-  };
-  assert.deepEqual(await mouse(), ['DRAG', 'SGR']);
-  terminal.suspendMouse(true);
-  assert.deepEqual(await mouse(), ['NONE', 'SGR']);
-  terminal.suspendMouse(false);
-  assert.deepEqual(await mouse(), ['DRAG', 'SGR']);
-});
-
 test('every movement of the mouse is only asked for as long as it is needed', async (t) => {
   const { input, output, written } = fakeStreams();
   const terminal = createTerminal({ input, output, onInput: () => {}, onResize: () => {} });

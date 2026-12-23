@@ -1,5 +1,6 @@
 const { styleSequence } = require('../backend/snapshot');
 const { printable } = require('./cells');
+const { extendedOf, isCursorHidden, modesOf } = require('./xterm-internals');
 
 // As in xterm.js: a program that announces an update and does not finish it is shown nevertheless.
 const UPDATE_TIMEOUT_MS = 1000;
@@ -49,7 +50,7 @@ function readRow(line, cols, cell) {
     line.getCell(x, cell);
     const { fg, bg } = cell;
     const chars = cell.getChars();
-    const extended = cell.hasExtendedAttrs() ? cell.extended._ext : 0;
+    const extended = extendedOf(cell);
     if (!fg && !bg && !chars) continue;
     const style = fg || bg ? styleOf(`${fg} ${bg} ${extended}`, cell) : plain;
     const width = cell.getWidth();
@@ -67,15 +68,14 @@ function readRow(line, cols, cell) {
 
 function takePicture({ term }) {
   const { active } = term.buffer;
-  const { isCursorHidden, decPrivateModes } = term._core.coreService;
   const cell = active.getNullCell();
   const hiddenBelow = active.baseY - active.viewportY;
   const rows = Array.from({ length: term.rows }, (_, y) => readRow(active.getLine(active.viewportY + y), term.cols, cell));
   const y = active.cursorY + hiddenBelow;
   // Behind the last column it waits for the next character.
   const x = Math.min(active.cursorX, term.cols - 1);
-  const isVisible = !isCursorHidden && y < term.rows;
-  return { rows, hiddenBelow, cursor: isVisible ? { x, y, shape: shapeOf(decPrivateModes) } : null };
+  const isVisible = !isCursorHidden(term) && y < term.rows;
+  return { rows, hiddenBelow, cursor: isVisible ? { x, y, shape: shapeOf(modesOf(term)) } : null };
 }
 
 // What a terminal model shows, as { rows, hiddenBelow, cursor }: rows of cells for the grid, how many rows there are below
@@ -90,7 +90,7 @@ function createPicture(model, onChange) {
   let timer = null;
 
   // A reset ends it too, and makes new modes.
-  const isUpdateOpen = () => term._core.coreService.decPrivateModes.synchronizedOutput;
+  const isUpdateOpen = () => modesOf(term).synchronizedOutput;
 
   function take() {
     picture = takePicture(model);
