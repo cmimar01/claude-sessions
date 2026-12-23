@@ -598,13 +598,13 @@ test('the backend process serves the methods', async (t) => {
 });
 
 test('ending a backend from outside tells what runs, and with consent ends the sessions and the UI too', async (t) => {
-  const { backend, openUi, openSession, dataDir, alivePids } = await openBackend(t);
+  const { backend, openUi, openSession, dataDir, runningClaudes } = await openBackend(t);
   const ui = await openUi();
   const { hook } = await openSession(ui);
   await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'Hallo' });
   const { ended, running, busy, occupiedBy } = await endBackend({ dataDir, takeOver: true });
   assert.deepEqual([ended, running, busy, occupiedBy], [false, 1, 1, 'gui']);
-  assert.equal(alivePids().length, 1);
+  assert.equal((await runningClaudes()).length, 1);
 
   const takenOver = new Promise((resolve) => ui.on('taken-over', resolve));
   // Its process is that of this test, whose end nobody can wait for.
@@ -614,5 +614,5 @@ test('ending a backend from outside tells what runs, and with consent ends the s
   assert.equal(answer.ended, true);
   await takenOver;
   await backend.ended;
-  assert.deepEqual(alivePids(), []);
+  assert.deepEqual(await runningClaudes(), []);
 });

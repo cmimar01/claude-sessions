@@ -10,7 +10,7 @@ const { setTimeout: delay } = require('node:timers/promises');
 const { readBackendInfo } = require('../../backend/address');
 const { nodeOptions } = require('../../backend/installed');
 const { isolatedEnv } = require('../isolated-env');
-const { endOwnProcesses, recordedProcesses } = require('../own-processes');
+const { endOwnProcesses, recordedProcesses, runningOwnProcesses } = require('../own-processes');
 
 const WAIT_MS = 20000;
 const isWindows = process.platform === 'win32';
@@ -417,6 +417,7 @@ function guiSetup(t, claudeFile, installed) {
     claudeLog,
     claudePids,
     backendPids,
+    runningProcesses: () => runningOwnProcesses(ownProcesses()),
     backendProgram,
     callsBeforeExit,
     start,

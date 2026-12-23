@@ -3,7 +3,8 @@
 const fs = require('fs');
 const { isAlive } = require('../../backend/processes');
 
-const [recordFile, pids, ...args] = process.argv.slice(2);
-const alive = JSON.parse(pids).filter(isAlive);
-fs.appendFileSync(recordFile, `${JSON.stringify({ pid: process.pid, at: Date.now(), args, alive })}\n`);
+const [recordFile, waitedFor, ...args] = process.argv.slice(2);
+const pids = JSON.parse(waitedFor);
+const alive = pids.filter(isAlive);
+fs.appendFileSync(recordFile, `${JSON.stringify({ pid: process.pid, at: Date.now(), args, pids, alive })}\n`);
 process.exit(args[0] === 'fails' ? 2 : 0);

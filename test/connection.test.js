@@ -31,7 +31,7 @@ const { lockAddress, pipeAddress, readBackendInfo, writeBackendInfo } = require(
 const { backendProof, readMessages, writeMessage } = require('../backend/protocol');
 const { isAlive } = require('../backend/processes');
 const { linkedPair } = require('./linked-pair');
-const { endOwnProcesses, untilGone } = require('./own-processes');
+const { endOwnProcesses, runningOwnProcesses, untilGone } = require('./own-processes');
 const { version } = require('../package.json');
 
 const backendPath = path.join(__dirname, '..', 'backend', 'index.js');
@@ -623,6 +623,7 @@ test('endBackend ends an idle backend and resolves once its process has gone', a
   assert.equal(await endBackend({ dataDir }), null, 'none runs');
   (await connect({ kind: 'gui', dataDir })).close();
   const { pid } = readBackendInfo(dataDir);
+  const seenAt = Date.now();
   let answer;
   // The end of the connection reaches the backend a moment later.
   for (;;) {
@@ -631,7 +632,7 @@ test('endBackend ends an idle backend and resolves once its process has gone', a
     await delay(10);
   }
   assert.deepEqual([answer.ended, answer.version], [true, version]);
-  assert.equal(isAlive(pid), false);
+  assert.deepEqual(await runningOwnProcesses([{ pid, seenAt }]), []);
   assert.equal(await endBackend({ dataDir }), null);
 });
 

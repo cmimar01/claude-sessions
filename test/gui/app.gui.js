@@ -328,7 +328,7 @@ describe('the app', { concurrency: 4 }, () => {
   });
 
   test('installing an update asks first, then ends sessions, backend and window before the installer', async (t) => {
-    const { workDir, backendPids, claudePids, releases, installs, seesOffer, start } = await updateSetup(t);
+    const { workDir, claudePids, runningProcesses, releases, installs, seesOffer, start } = await updateSetup(t);
     const app = await start();
     await seesOffer(app);
     await app.createSession('Eins', workDir);
@@ -345,7 +345,7 @@ describe('the app', { concurrency: 4 }, () => {
     await until(() => installs().length);
     const [{ args, alive }] = installs();
     assert.deepEqual([args, alive], [process.platform === 'win32' ? ['--updated', '--force-run'] : [], []]);
-    assert.deepEqual([...backendPids(), ...claudePids()].filter(isAlive), []);
+    assert.deepEqual(await runningProcesses(), []);
   });
 
   test('if the download fails, the window says so and the session runs on', async (t) => {
@@ -635,6 +635,9 @@ describe('the app', { concurrency: 4 }, () => {
     await app.click('#skill-list li:last-child');
     assert.match((await items())[1], /ABC-1 <b>prüfen<\/b>\nund genau hinsehen$/);
     assert.ok(await isTyping());
+    await app.evaluate('terminals.get(selectedId).term.blur()');
+    await app.click('#skill-list li:first-child');
+    assert.ok(await isTyping(), 'also behind an entry without arguments');
     await app.evaluate(`document.querySelector('#skill-list li').wasThere = true`);
     await app.say(hook({ hook_event_name: 'UserPromptSubmit', prompt: 'weiter' }));
     await until(() => app.evaluate('Boolean(state.store.sessions[0].lastPromptAt)'));

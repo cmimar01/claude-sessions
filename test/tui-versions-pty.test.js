@@ -38,7 +38,7 @@ test('the terminal UI replaces a backend of another version only if the user agr
   await shell.startTui(question);
   await answer(shell, question, 'j');
   await until(() => readBackendInfo(dataDir)?.version === version && screen().includes('─ Eins ─'));
-  await until(() => shell.alivePids().length === 0);
+  await until(async () => (await shell.runningClaudes()).length === 0);
   await delay(ANSWERABLE_MS);
   proc.write('x');
   assert.equal(await shell.untilEnded(), '0');
@@ -67,7 +67,7 @@ test('the terminal UI updates the app: it asks, ends and leaves the rest to a si
     });
   }
   const shell = await openShell(t, { startBackend });
-  await shell.startTui('Version 0.7.0 ist da');
+  const { pid, ppid } = await shell.startTui('Version 0.7.0 ist da');
   shell.proc.write('v');
   const question = 'Auf Version 0.7.0 aktualisieren und alle Sessions';
   await answer(shell, question, 'n');
@@ -79,6 +79,8 @@ test('the terminal UI updates the app: it asks, ends and leaves the rest to a si
   assert.equal(await shell.untilEnded(), '0');
   assert.match(shell.screen().replaceAll('\n', ''), /Claude Sessions wird jetzt auf Version 0\.7\.0 aktualisiert\./);
   await until(() => records().length);
-  const [{ args, alive }] = records();
-  assert.deepEqual([args, alive, shell.alivePids()], [isWindows ? ['--updated', '/S'] : [], [], []]);
+  const [{ args, pids, alive }] = records();
+  assert.deepEqual([args, alive], [isWindows ? ['--updated', '/S'] : [], []]);
+  assert.deepEqual(pids.slice(1), [pid, ppid], 'also for the end of tui/start.js, by which the command starts');
+  assert.deepEqual(await shell.runningClaudes(), []);
 });

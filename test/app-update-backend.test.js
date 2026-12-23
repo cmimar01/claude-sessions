@@ -15,7 +15,7 @@ const isWindows = process.platform === 'win32';
 
 test('an update refused for running sessions leaves them alone, with consent the installer comes after them', async (t) => {
   const setup = claudeSetup(t);
-  const { dir, dataDir, workDir, homeDir, claude, alivePids } = setup;
+  const { dir, dataDir, workDir, homeDir, claude, alivePids, runningClaudes } = setup;
   const recordFile = path.join(dir, 'record');
   const records = () =>
     fs.existsSync(recordFile) ? fs.readFileSync(recordFile, 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : [];
@@ -55,9 +55,10 @@ test('an update refused for running sessions leaves them alone, with consent the
   assert.deepEqual(states.slice(-2), ['downloading', 'installing']);
   if (backend.exitCode === null) await once(backend, 'exit');
   assert.equal(backend.exitCode, 0);
-  assert.deepEqual([alivePids(), records(), isAlive(window.pid)], [[], [], true]);
+  assert.deepEqual([records(), isAlive(window.pid)], [[], true]);
   window.kill('SIGKILL');
   await until(() => records().length);
   const [{ args, alive }] = records();
   assert.deepEqual([args, alive], [isWindows ? ['--updated', '--force-run'] : [], []]);
+  assert.deepEqual(await runningClaudes(), []);
 });

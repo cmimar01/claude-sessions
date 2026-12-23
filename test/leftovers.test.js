@@ -256,8 +256,9 @@ test('a claude that has erased its command line goes with its launcher', onLinux
   const folder = openFolder(t);
   const { launcher, claudePid } = await startLauncher(folder, t);
   folder.leave(folder.entryOf(launcher));
+  const seenAt = Date.now();
   assert.deepEqual(await endLeftovers(folder), []);
-  assert.deepEqual([launcher.pid, claudePid].map(isAlive), [false, false]);
+  assert.deepEqual(await runningOwnProcesses([launcher.pid, claudePid].map((pid) => ({ pid, seenAt }))), []);
 });
 
 test('the lookup tells which processes have erased their command line, and nothing else of them', onLinux, async (t) => {
