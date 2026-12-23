@@ -555,6 +555,7 @@ function renderSkills() {
 
 function skillItem(entry, index) {
   const { at, skill, args, by } = entry;
+  const hasArgs = args.trim() !== '';
   const li = document.createElement('li');
   li.title = skillList.skillDetails(entry);
   li.dataset.index = index;
@@ -564,7 +565,13 @@ function skillItem(entry, index) {
   const origin = document.createElement('small');
   origin.textContent = `${skillList.skillTime(at)} · ${skillList.origins[by]}`;
   li.append(name, origin);
-  if (!args.trim()) return li;
+  li.addEventListener('click', () => {
+    // Whoever selects some of the text does not want to close it.
+    if (!getSelection().isCollapsed) return;
+    if (hasArgs) toggleSkill(index);
+    focusTerminal();
+  });
+  if (!hasArgs) return li;
   const isOpen = openSkills.indexes.has(index);
   const detail = document.createElement('small');
   detail.className = 'args';
@@ -575,12 +582,6 @@ function skillItem(entry, index) {
   li.tabIndex = 0;
   li.setAttribute('role', 'button');
   li.setAttribute('aria-expanded', String(isOpen));
-  li.addEventListener('click', () => {
-    // Whoever selects some of the text does not want to close it.
-    if (!getSelection().isCollapsed) return;
-    toggleSkill(index);
-    focusTerminal();
-  });
   li.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' && e.key !== ' ') return;
     e.preventDefault();
