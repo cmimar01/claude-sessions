@@ -32,7 +32,7 @@ function openBackends(t, env) {
     await until(() => (readBackendInfo(dataDir)?.pid ?? before) !== before);
     const ui = await connect({ kind: 'gui', dataDir });
     setup.cleanUp(() => ui.close());
-    return { ui, kill };
+    return { ui, kill, exited };
   }
 
   // Also those that have not logged anything yet.
@@ -56,7 +56,8 @@ test('no claude outlives a backend that is killed right after starting it, once 
     assert.deepEqual(await runningOwnProcesses(started), []);
     assert.equal(fs.existsSync(file), false);
     await next.ui.call('shutdown');
-    await until(() => !readBackendInfo(dataDir));
+    // Until then it still holds the folder, and a new one would end at once. `connect` would start another.
+    await next.exited;
   }
 });
 
