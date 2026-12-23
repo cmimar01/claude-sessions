@@ -1,12 +1,14 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-// Should the fake one be missing, no real claude may start instead.
+const failingClaudeDir = path.join(__dirname, 'fixtures', 'no-claude');
+
+// Should the fake one be missing, no real claude may start. On Linux it can be in /usr/bin, which curl needs too.
 function pathWithoutClaude() {
+  const dirs = process.env.PATH.split(path.delimiter).filter(Boolean);
+  if (process.platform !== 'win32') return [failingClaudeDir, ...dirs].join(path.delimiter);
   const hasClaude = (dir) => ['claude.exe', 'claude.cmd', 'claude'].some((name) => fs.existsSync(path.join(dir, name)));
-  return process.env.PATH.split(path.delimiter)
-    .filter((dir) => dir && !hasClaude(dir))
-    .join(path.delimiter);
+  return dirs.filter((dir) => !hasClaude(dir)).join(path.delimiter);
 }
 
 // The environment for processes that must not find the folders of the user or the installed claude.
