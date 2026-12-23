@@ -196,7 +196,7 @@ test('events replace the part of the state they belong to', () => {
 
 test('an update of the tools is over with its end, a second one counts again', () => {
   const running = applyEvent(emptyState, 'update-tools-progress', { text: '4/4 a@m' });
-  const ended = applyEvent(running, 'update-tools-ended', { result: { changes: [], failures: [], orphaned: [], outdatedCount: 0 } });
+  const ended = applyEvent(running, 'update-tools-ended', { result: { changes: [], failures: [], outdatedCount: 0 } });
   assert.deepEqual(ended, emptyState);
   const second = applyEvent(ended, 'update-tools-progress', { text: '1/4 Claude Code' });
   assert.deepEqual([second.updatingTools, second.toolsProgress], [true, '1/4 Claude Code']);

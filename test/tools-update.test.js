@@ -34,16 +34,16 @@ function openUpdate(t, changes, options) {
     ...options,
   });
   const commands = () => setup.claudeLog('command').map(({ command }) => command);
-  return { ...setup, toolsUpdate, progress, ended, commands, file };
+  const updateCommands = () => commands().filter((command) => !readCommands.includes(command));
+  return { ...setup, toolsUpdate, progress, ended, commands, updateCommands, file };
 }
 
 test('updates claude, the marketplaces and their plugins and returns what has changed', async (t) => {
-  const { toolsUpdate, progress, commands, claudeLog, homeDir } = openUpdate(t);
+  const { toolsUpdate, progress, commands, updateCommands, claudeLog, homeDir } = openUpdate(t);
   const result = await toolsUpdate.update();
-  const expected = { changes: ['Claude Code: 1.0.0 → 1.1.0', 'a@m: 1 → 2'], failures: [], orphaned: [], outdatedCount: 2 };
-  assert.deepEqual(result, expected);
+  assert.deepEqual(result, { changes: ['Claude Code: 1.0.0 → 1.1.0', 'a@m: 1 → 2'], failures: [], outdatedCount: 2 });
   const updates = ['update', 'plugin marketplace update', 'plugin update a@m', 'plugin update b@m'];
-  assert.deepEqual(commands().slice(3, 7), updates);
+  assert.deepEqual(updateCommands(), updates);
   assert.deepEqual(commands().slice(0, 3).sort(), [...readCommands].sort());
   assert.deepEqual(
     progress,
@@ -78,10 +78,11 @@ test('a failing step is reported and the others still run', async (t) => {
   assert.ok(commands().includes('plugin update b@m'));
 });
 
-test('a plugin that its marketplace no longer lists is not updated but reported', async (t) => {
+test('a plugin that its marketplace no longer lists is removed instead of updated', async (t) => {
   const { toolsUpdate, commands } = openUpdate(t, { orphaned: ['b@m'] });
-  const { failures, orphaned } = await toolsUpdate.update();
-  assert.deepEqual([failures, orphaned], [[], ['b@m']]);
+  const { changes, failures } = await toolsUpdate.update();
+  assert.deepEqual([changes.at(-1), failures], ['b@m: 5 → entfernt', []]);
+  assert.ok(commands().includes('plugin uninstall --scope user b@m'));
   assert.ok(!commands().includes('plugin update b@m'));
 });
 
@@ -91,9 +92,9 @@ for (const [command, label] of [
   ['plugin marketplace list --json', 'claude plugin marketplace list'],
 ]) {
   test(`nothing is updated if this fails: ${command}`, async (t) => {
-    const { toolsUpdate, commands } = openUpdate(t, { failing: [command] });
+    const { toolsUpdate, updateCommands } = openUpdate(t, { failing: [command] });
     assert.deepEqual(await toolsUpdate.update(), { error: `Versionen nicht lesbar: ${label}: ${command} geht nicht` });
-    assert.deepEqual(commands().filter((run) => !readCommands.includes(run)), []);
+    assert.deepEqual(updateCommands(), []);
     assert.equal(toolsUpdate.isRunning(), false);
   });
 }
@@ -150,12 +151,12 @@ test('the update no longer counts as running after its commands, even if the che
 test('after the end of the backend no further command starts', async (t) => {
   const gate = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'claude-sessions-test-')), 'gate');
   t.after(() => fs.rmSync(path.dirname(gate), { recursive: true, force: true }));
-  const { toolsUpdate, progress, commands, claudesGone } = openUpdate(t, { updateWaitsFor: gate });
+  const { toolsUpdate, progress, updateCommands, claudesGone } = openUpdate(t, { updateWaitsFor: gate });
   const update = toolsUpdate.update();
   await until(() => progress.length === 1);
   toolsUpdate.stop();
   fs.writeFileSync(gate, '');
   assert.match((await update).error, /beendet/);
   await claudesGone();
-  assert.deepEqual(commands().slice(3), ['update']);
+  assert.deepEqual(updateCommands(), ['update']);
 });

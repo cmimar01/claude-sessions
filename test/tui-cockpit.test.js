@@ -126,7 +126,6 @@ async function createDialogs() {
   const result = {
     changes: ['Claude Code: 2.1.0 → 2.2.0', 'review@beispiel: 1.4 → 1.5'],
     failures: ['doku@beispiel: Netzwerk nicht erreichbar'],
-    orphaned: [],
     outdatedCount: 3,
   };
   const claudeSessionId = '0f8fad5b-d9cb-469f-a165-70867728950e';

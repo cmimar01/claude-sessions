@@ -110,13 +110,22 @@ async function answerToolCommand() {
   if (command === '--version') console.log(`${tools.cli} (Claude Code)`);
   if (command === 'plugin list --json') {
     const errorDetails = (id) => (tools.orphaned?.includes(id) ? [{ type: 'plugin-not-found' }] : []);
-    const plugins = Object.entries(tools.plugins).map(([id, version]) => ({ id, version, errorDetails: errorDetails(id) }));
+    const plugins = Object.entries(tools.plugins).map(([id, version]) => ({
+      id,
+      version,
+      scope: 'user',
+      errorDetails: errorDetails(id),
+    }));
     console.log(JSON.stringify(plugins));
   }
   if (command === 'plugin marketplace list --json') console.log(JSON.stringify(tools.marketplaces.map((name) => ({ name }))));
   if (command === 'update') {
     while (tools.updateWaitsFor && !fs.existsSync(tools.updateWaitsFor)) await delay(10);
     update({ cli: tools.newCli ?? tools.cli });
+  }
+  if (command.startsWith('plugin uninstall --scope user ')) {
+    const { [args.at(-1)]: _removed, ...plugins } = tools.plugins;
+    update({ plugins });
   }
   if (command.startsWith('plugin update ')) {
     const id = args.at(-1);

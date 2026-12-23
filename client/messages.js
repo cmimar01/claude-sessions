@@ -37,7 +37,7 @@
   const updateStarted = { title: 'Aktualisiere…', lines: ['Versionen lesen'] };
 
   // For the answer to `update-tools`.
-  function updateResult({ error, changes, failures, orphaned, outdatedCount }) {
+  function updateResult({ error, changes, failures, outdatedCount }) {
     if (error) return { title: 'Aktualisierung fehlgeschlagen', lines: [error], outdatedCount: 0 };
     const unchanged = failures.length ? 'Nichts aktualisiert.' : 'Alles war schon aktuell.';
     const lines = [
@@ -50,9 +50,6 @@
           ]
         : []),
       ...(failures.length ? ['', 'Fehlgeschlagen:', ...failures] : []),
-      ...(orphaned.length
-        ? ['', 'Nicht mehr im Marketplace, entfernen mit:', ...orphaned.map((id) => `claude plugin uninstall ${id}`)]
-        : []),
     ];
     return { title: 'Claude Code und Plugins aktualisiert', lines, outdatedCount };
   }
