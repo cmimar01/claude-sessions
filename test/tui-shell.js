@@ -93,7 +93,7 @@ async function openShell(t, { version, startBackend } = {}) {
 
   async function untilEnded() {
     const pattern = new RegExp(`beendet ${round} mit (\\w+)`);
-    await until(() => pattern.test(shell.screen()));
+    await until(() => pattern.test(shell.screen())).catch(({ message }) => assert.fail(`${message}\n${shell.screen()}`));
     return shell.screen().match(pattern)[1];
   }
 

@@ -11,9 +11,10 @@ const installer = require(path.join(backendDir, 'installer.js'));
 const app = { appImage: null, programPath: 'not to be started' };
 
 function prepareInstall(params) {
+  // Null on Linux if the app is not to be opened again: there the new version is already in place.
   const { command } = installer.installCommand({ ...params, app: { ...app, appImage: 'app' } });
   const pids = JSON.stringify([process.pid, ...params.pids]);
-  const args = [path.join(__dirname, 'fake-installer.js'), TEST_INSTALL_RECORD, pids, ...command.args];
+  const args = [path.join(__dirname, 'fake-installer.js'), TEST_INSTALL_RECORD, pids, ...(command?.args ?? [])];
   return installer.prepareInstall({ ...params, command: { file: process.execPath, args } });
 }
 
