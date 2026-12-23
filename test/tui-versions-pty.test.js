@@ -9,6 +9,7 @@ const { readBackendInfo } = require('../backend/address');
 const { endBackend } = require('../client/connection');
 const { version } = require('../package.json');
 const { until } = require('./claude-setup');
+const { readJsonLines } = require('./json-lines');
 const { endOwnProcesses } = require('./own-processes');
 const { startReleaseServer } = require('./release-server');
 const { ANSWERABLE_MS, fixture, openShell } = require('./tui-shell');
@@ -48,8 +49,7 @@ test('the terminal UI updates the app: it asks, ends and leaves the rest to a si
   const releases = await startReleaseServer();
   t.after(releases.close);
   let recordFile;
-  const records = () =>
-    fs.existsSync(recordFile) ? fs.readFileSync(recordFile, 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : [];
+  const records = () => readJsonLines(recordFile);
   function startBackend({ dir, dataDir, homeDir, claude, env, cleanUp }) {
     recordFile = path.join(dir, 'record');
     cleanUp(() => endOwnProcesses(() => records().map(({ pid, at }) => ({ pid, seenAt: at }))));

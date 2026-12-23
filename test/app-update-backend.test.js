@@ -8,6 +8,7 @@ const path = require('node:path');
 const { readBackendInfo } = require('../backend/address');
 const { connect } = require('../client/connection');
 const { claudeSetup, isAlive, until } = require('./claude-setup');
+const { readJsonLines } = require('./json-lines');
 const { endOwnProcesses } = require('./own-processes');
 const { startReleaseServer } = require('./release-server');
 
@@ -17,8 +18,7 @@ test('an update refused for running sessions leaves them alone, with consent the
   const setup = claudeSetup(t);
   const { dir, dataDir, workDir, homeDir, claude, alivePids, runningClaudes } = setup;
   const recordFile = path.join(dir, 'record');
-  const records = () =>
-    fs.existsSync(recordFile) ? fs.readFileSync(recordFile, 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : [];
+  const records = () => readJsonLines(recordFile);
   setup.cleanUp(() => endOwnProcesses(() => records().map(({ pid, at }) => ({ pid, seenAt: at }))));
   const releases = await startReleaseServer();
   setup.cleanUp(releases.close);

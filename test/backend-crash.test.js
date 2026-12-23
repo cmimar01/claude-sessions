@@ -7,6 +7,7 @@ const { once } = require('node:events');
 const fs = require('node:fs');
 const path = require('node:path');
 const { readBackendInfo } = require('../backend/address');
+const { isAlive } = require('../backend/processes');
 const { connect } = require('../client/connection');
 const { claudeSetup, until } = require('./claude-setup');
 const { recordedProcesses, runningOwnProcesses, untilGone } = require('./own-processes');
@@ -67,7 +68,8 @@ test('a claude that ignores the end of its terminal is gone before its session c
   await until(() => setup.claudeLog('start').length === 1);
   const started = setup.recorded();
   await first.kill();
-  assert.equal((await runningOwnProcesses(started)).length, 1, 'it does not end by itself at once');
+  // Windows itself ends it after some seconds, and asking who has the number can take as long.
+  assert.equal(isAlive(started[0].pid), true, 'it does not end by itself at once');
 
   const next = await setup.startBackend();
   assert.deepEqual(await runningOwnProcesses(started), []);

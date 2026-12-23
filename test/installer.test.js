@@ -7,6 +7,7 @@ const path = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
 const { installCommand, prepareInstall, stageAppImage } = require('../backend/installer');
 const { until } = require('./claude-setup');
+const { readJsonLines } = require('./json-lines');
 const { endOwnProcesses } = require('./own-processes');
 
 const isWindows = process.platform === 'win32';
@@ -15,8 +16,7 @@ const fakeInstaller = path.join(__dirname, 'fixtures', 'fake-installer.js');
 function testDir(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-sessions-test-'));
   const recordFile = path.join(dir, 'record');
-  const records = () =>
-    fs.existsSync(recordFile) ? fs.readFileSync(recordFile, 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : [];
+  const records = () => readJsonLines(recordFile);
   const children = [];
   t.after(async () => {
     children.forEach((child) => child.kill('SIGKILL'));

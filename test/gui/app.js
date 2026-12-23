@@ -10,6 +10,7 @@ const { setTimeout: delay } = require('node:timers/promises');
 const { readBackendInfo } = require('../../backend/address');
 const { nodeOptions } = require('../../backend/installed');
 const { isolatedEnv, leaveHome } = require('../isolated-env');
+const { readJsonLines } = require('../json-lines');
 const { endOwnProcesses, recordedProcesses, runningOwnProcesses } = require('../own-processes');
 
 // Only a failure takes that long.
@@ -350,8 +351,7 @@ function guiSetup(t, claudeFile, installed) {
   const apps = [];
   const children = [];
   function claudeLog(type) {
-    if (!fs.existsSync(logFile)) return [];
-    const entries = fs.readFileSync(logFile, 'utf8').split('\n').slice(0, -1).map((line) => JSON.parse(line));
+    const entries = readJsonLines(logFile);
     return type ? entries.filter((entry) => entry.type === type) : entries;
   }
 
@@ -359,8 +359,7 @@ function guiSetup(t, claudeFile, installed) {
 
   // All backends that this test and its apps have started, the latest last.
   function backends() {
-    const file = path.join(dir, 'pids');
-    return fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : [];
+    return readJsonLines(path.join(dir, 'pids'));
   }
 
   const backendProgram = () => backends().at(-1).file;

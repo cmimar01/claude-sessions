@@ -7,6 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { connect } = require('../../client/connection');
 const { isAlive } = require('../claude-setup');
+const { readJsonLines } = require('../json-lines');
 const { untilGone } = require('../own-processes');
 const { content, installerPath, startReleaseServer, yml, ymlPath } = require('../release-server');
 const { called, prompted, typed } = require('../skill-entries');
@@ -308,8 +309,7 @@ describe('the app', { concurrency: 4 }, () => {
       TEST_RELEASES_URL: releases.url,
       TEST_INSTALL_RECORD: recordFile,
     };
-    const installs = () =>
-      fs.existsSync(recordFile) ? fs.readFileSync(recordFile, 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : [];
+    const installs = () => readJsonLines(recordFile);
     const offered = 'Version 9.9.9 ist da. Client und Backend jetzt aktualisieren?';
     const seesOffer = (app) => until(async () => (await app.textOf('#app-update')) === offered);
     return { ...setup, releases, installs, seesOffer, start: () => setup.start(env) };

@@ -5,6 +5,7 @@ const path = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
 const { isAlive } = require('../backend/processes');
 const { leaveHome } = require('./isolated-env');
+const { readJsonLines } = require('./json-lines');
 const { endOwnProcesses, recordedProcesses, runningOwnProcesses, untilGone } = require('./own-processes');
 
 const fakeClaudePath = path.join(__dirname, 'fixtures', 'fake-claude.js');
@@ -33,8 +34,7 @@ function claudeSetup(t, env = {}) {
   const cleanups = [];
 
   function claudeLog(type) {
-    if (!fs.existsSync(logFile)) return [];
-    const entries = fs.readFileSync(logFile, 'utf8').split('\n').slice(0, -1).map((line) => JSON.parse(line));
+    const entries = readJsonLines(logFile);
     return type ? entries.filter((entry) => entry.type === type) : entries;
   }
 
