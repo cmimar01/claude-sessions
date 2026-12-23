@@ -2,14 +2,16 @@ const messages = require('../client/messages');
 
 const count = (number, one, several) => (number ? [`${number} ${number === 1 ? one : several}`] : []);
 
-function summaryOf({ error, changes, failures, outdatedCount }) {
+function summaryOf({ error, changes, failures, orphaned, outdatedCount }) {
   if (error) return error;
   const parts = [
     ...count(changes.length, 'neue Version', 'neue Versionen'),
     ...count(failures.length, 'Fehler', 'Fehler'),
+    ...count(orphaned.length, 'Plugin nicht mehr im Marketplace', 'Plugins nicht mehr im Marketplace'),
     ...count(outdatedCount, 'veraltete Session', 'veraltete Sessions'),
   ];
-  return changes.length || failures.length ? parts.join(', ') : ['Alles war schon aktuell', ...parts].join(', ');
+  if (changes.length) return parts.join(', ');
+  return [failures.length ? 'Nichts aktualisiert' : 'Alles war schon aktuell', ...parts].join(', ');
 }
 
 // The update of Claude Code and the plugins, which goes on while the user does something else. Its result waits above
