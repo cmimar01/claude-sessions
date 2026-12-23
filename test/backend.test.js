@@ -405,7 +405,7 @@ test('a second backend for the same folder does not touch the list', async (t) =
 });
 
 test('outdated sessions restart in the background and keep the mark that an answer is waiting', async (t) => {
-  const { openUi, openSession, homeDir, claudeLog, alivePids } = await openBackend(t, { startupCheckMs: 20 });
+  const { backend, openUi, openSession, homeDir, claudeLog, alivePids } = await openBackend(t, { startupCheckMs: 20 });
   const ui = await openUi();
   const { id, hook } = await openSession(ui);
   const changeMemory = async (content) => {
@@ -428,7 +428,8 @@ test('outdated sessions restart in the background and keep the mark that an answ
   await ui.call('restart-outdated');
   assert.deepEqual((await ui.call('list')).busy, [id], 'a restart would have ended the work');
   assert.ok(alivePids().includes(claudeLog('start')[1].pid));
-  await hook({ hook_event_name: 'Stop' });
+  // Its answer can come too late to be noted: the hook lets the restart begin, which ends this claude.
+  backend.sessions.write({ id, data: `hook ${JSON.stringify({ hook_event_name: 'Stop' })}\r` });
   await until(() => claudeLog('start').length === 3);
   const { running, busy, attention } = await ui.call('list');
   assert.deepEqual([running, busy, attention], [[id], [], [id]]);

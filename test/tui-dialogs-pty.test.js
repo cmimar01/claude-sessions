@@ -18,7 +18,8 @@ test('a session is created, renamed, tagged and removed through the dialogs', as
     const { sessions } = JSON.parse(fs.readFileSync(path.join(dataDir, 'sessions.json'), 'utf8'));
     return sessions.find((entry) => entry.name === name);
   };
-  const sees = (text) => until(() => screen().includes(text));
+  const sees = (text) =>
+    until(() => screen().includes(text)).catch(() => assert.fail(`Did not see "${text}" on\n${screen()}`));
   // A dialog can close after the backend has already done what it was asked for.
   const closes = (title) => until(() => !screen().includes(`─ ${title} ─`));
   const press = async (...keys) => {
