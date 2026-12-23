@@ -1,0 +1,3 @@
+#!/bin/sh
+echo "Kein claude in den Tests, das Fake fehlt." >&2
+exit 1
