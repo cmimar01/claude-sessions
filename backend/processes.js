@@ -7,6 +7,8 @@ const isWindows = process.platform === 'win32';
 // Both ways to ask Windows for the start of a process round differently.
 const START_TOLERANCE_MS = 2;
 const LINUX_TICKS_PER_SECOND = 100;
+// What claude sets as its title. Many others set one too, such as npm.
+const CLAUDE_TITLE = 'claude';
 
 // Command lines can hold secrets, so only those that are asked for leave PowerShell, by PID or by a text in them.
 const listScript = `
@@ -76,22 +78,30 @@ function readLinuxProcesses(askedPids, texts) {
       if (!stat) return [];
       const startedAt = bootTime + (stat.startTicks / LINUX_TICKS_PER_SECOND) * 1000;
       const line = askedPids.includes(pid) || texts.length ? readLinuxCommandLine(pid) : null;
+      const title = line === null ? null : erasedTitle(line);
       const isAsked = askedPids.includes(pid) || texts.some((text) => line?.includes(text));
-      return [{ pid, ...stat, startedAt, commandLine: isAsked ? line : null }];
+      let commandLine = null;
+      if (title === '' || title === CLAUDE_TITLE || (title !== null && isAsked)) commandLine = '';
+      else if (isAsked) commandLine = line.replaceAll('\0', ' ');
+      return [{ pid, ...stat, startedAt, commandLine }];
     });
 }
 
-// Empty if the process has erased it.
 function readLinuxCommandLine(pid) {
   try {
-    return fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').replaceAll('\0', ' ');
+    return fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8');
   } catch {
     return null;
   }
 }
 
+// A process that sets its title writes it over its command line and fills the rest with zeros. Null if the command line
+// is still there.
+const erasedTitle = (line) => (line === '' ? '' : (line.match(/^([^\0]*)\0{2,}$/)?.[1] ?? null));
+
 // Everything that runs, as { pid, parentPid, startedAt, commandLine }. The command line is null except for `askedPids`
-// and those that contain one of the `texts`. What cannot be read is null too.
+// and those that contain one of the `texts`. What cannot be read is null too. On Linux it is empty if one of
+// `askedPids` or a claude has erased it, the latter only with `texts`.
 async function readProcesses(askedPids, timeoutMs, texts = []) {
   if (!isWindows) return readLinuxProcesses(askedPids, texts);
   return JSON.parse(await runPowershell(listScript, timeoutMs, askedPids, texts));

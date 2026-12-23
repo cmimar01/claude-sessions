@@ -12,12 +12,12 @@ const TIMEOUT_MS = 5000;
 const WAIT_MS = 25;
 const START_TOLERANCE_MS = 2000;
 const RENAME_ATTEMPTS = 5;
-const anyClaudeIdPattern = /[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/i;
-const claudeIdPattern = new RegExp(`^${anyClaudeIdPattern.source}$`, 'i');
+const claudeIdPattern = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 const filePath = (dataDir) => path.join(dataDir, 'running.json');
 
-// An entry is { pid, backendPid, id, claudeId, startedAt }, without a claudeId it is a setup.
+// An entry is { pid, backendPid, id, claudeId, startedAt }, without a claudeId it is a setup. `isUnknown` says that a
+// backend could not learn anything about the process.
 function readEntries(file) {
   if (!fs.existsSync(file)) return [];
   const { processes } = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -36,37 +36,64 @@ const isClaudeOf = (entry, found) => namesSessionOf(entry, found) && isFromThatT
 
 const isSetupOf = (entry, found) => found.parentPid === entry.backendPid && isFromThatTime(entry, found);
 
-// The user may have resumed the session by hand and got the old PID. And on Linux a claude that sets its title erases
-// its command line.
+// The user may have resumed the session by hand and got the old PID. And a claude can have no command line to read: on
+// Linux one that sets its title erases it. One that can be read and does not name the session is another program.
 function mayBeClaudeOf(entry, found, bootedAt) {
-  const { startedAt, commandLine } = found;
+  if (found.startedAt !== null) {
+    return namesSessionOf(entry, found) || (isFromThatTime(entry, found) && !found.commandLine);
+  }
   // Whatever runs has started after the computer, so it cannot be a claude from before.
-  if (startedAt === null) return !(bootedAt - entry.startedAt > START_TOLERANCE_MS);
-  if (namesSessionOf(entry, found)) return true;
-  return isFromThatTime(entry, found) && !anyClaudeIdPattern.test(commandLine ?? '');
+  if (bootedAt - entry.startedAt > START_TOLERANCE_MS) return false;
+  // But after a shutdown with fast startup Windows still counts from the start before it, and a system process that
+  // happens to have the PID would block the session for good. So if nothing can be learned about it twice, by two
+  // backends, it counts as foreign. A lookup that took too long does not count, the next one can succeed.
+  return namesSessionOf(entry, found) || !entry.isUnknown || Boolean(found.isUnchecked);
 }
 
-// A launcher such as `claude.cmd` with the claude it has started. Whatever else a claude has opened, such as an editor
-// or a server, belongs to the user.
-function withLaunched(entry, claude, table) {
-  const isLaunchedBy = (parent) => (found) =>
-    found.parentPid === parent.pid && found.startedAt >= parent.startedAt && namesSessionOf(entry, found);
-  const all = [claude];
-  for (const parent of all) all.push(...table.filter(isLaunchedBy(parent)).filter((found) => !all.includes(found)));
-  return all;
+// An entry for another process of the same session.
+const entryFor = (entry, { pid, startedAt }) =>
+  pid === entry.pid ? entry : { ...entry, pid, startedAt: startedAt ?? entry.startedAt };
+
+// A launcher such as `claude.cmd` with the claude it has started, as `certain`. Whatever else a claude has opened, such
+// as an editor or a server, belongs to the user. A child without a command line is the claude if it has started with
+// the launcher. Later it can be the claude of a slow launcher or something else, so it is `doubtful`.
+function findLaunched(entry, claude, table) {
+  const certain = [claude];
+  const doubtful = [];
+  for (const parent of certain) {
+    const children = table.filter((found) => found.parentPid === parent.pid && !certain.includes(found));
+    for (const child of children) {
+      const age = child.startedAt === null ? null : child.startedAt - parent.startedAt;
+      const isErased = child.commandLine === '';
+      // The parent of an older one was another process with the same number.
+      if ((age !== null && age < 0) || !(isErased || namesSessionOf(entry, child))) continue;
+      if (age === null || (isErased && age > START_TOLERANCE_MS)) doubtful.push(child);
+      else certain.push(child);
+    }
+  }
+  return { certain, doubtful };
 }
 
-// From the entries of the last backend and the processes that run: those `toEnd`, and the entries that are `uncertain`.
+// From the entries of the last backend and the processes that run: those `toEnd`, each with its `entry`, and the entries
+// that are `uncertain`.
 function findLeftovers(entries, table, bootedAt) {
   const toEnd = [];
   const uncertain = [];
+  const end = (entry, found) => toEnd.push({ ...found, entry: entryFor(entry, found) });
   entries.forEach((entry) => {
     const found = table.find(({ pid }) => pid === entry.pid);
     if (!found) return;
     if (!entry.claudeId) {
-      if (isSetupOf(entry, found)) toEnd.push(found);
-    } else if (isClaudeOf(entry, found)) toEnd.push(...withLaunched(entry, found, table));
-    else if (mayBeClaudeOf(entry, found, bootedAt)) uncertain.push(entry);
+      if (isSetupOf(entry, found)) end(entry, found);
+    } else if (isClaudeOf(entry, found)) {
+      const { certain, doubtful } = findLaunched(entry, found, table);
+      // Without its launcher a doubtful one would still run, but nobody could tell any more whose it is.
+      if (doubtful.length) uncertain.push(...[...certain, ...doubtful].map((launched) => entryFor(entry, launched)));
+      else certain.forEach((launched) => end(entry, launched));
+    } else if (mayBeClaudeOf(entry, found, bootedAt)) {
+      const isUnknown = found.startedAt === null && !found.isUnchecked && !namesSessionOf(entry, found);
+      uncertain.push(isUnknown ? { ...entry, isUnknown } : entry);
+    }
   });
   return { toEnd, uncertain };
 }
@@ -78,7 +105,8 @@ async function lookUp(entries, { log, readProcesses, bootedAt, timeoutMs }) {
     return findLeftovers(entries, await readProcesses(pids, timeoutMs, claudeIds), bootedAt());
   } catch (error) {
     log(`Übrig gebliebene Prozesse nicht geprüft, keiner wird beendet: ${describeError(error)}`);
-    const unknown = entries.map(({ pid }) => ({ pid, parentPid: null, startedAt: null, commandLine: null }));
+    const isUnchecked = Boolean(error.killed);
+    const unknown = entries.map(({ pid }) => ({ pid, parentPid: null, startedAt: null, commandLine: null, isUnchecked }));
     return findLeftovers(entries, unknown, bootedAt());
   }
 }
@@ -113,18 +141,29 @@ async function endLeftovers({ dataDir, log, processes = osProcesses, timeoutMs =
   if (found.toEnd.length) {
     await endAll(found.toEnd, { ...processes, log, timeoutMs: Math.max(1, deadline - Date.now()) });
   }
-  const isOurs = ({ pid }) => found.toEnd.some((leftover) => leftover.pid === pid);
-  const blocked = alive.filter((entry) => isAlive(entry.pid) && (found.uncertain.includes(entry) || isOurs(entry)));
+  // A process can be there twice: by its own entry and through its launcher.
+  const isFirst = ({ pid, id }, index, all) => all.findIndex((other) => other.pid === pid && other.id === id) === index;
+  const blocked = [...found.uncertain, ...found.toEnd.map(({ entry }) => entry)]
+    .filter(({ pid }) => isAlive(pid))
+    .filter(isFirst);
   if (blocked.length) log(`Läuft vielleicht noch: ${blocked.map(({ pid }) => pid).join(', ')}`);
-  else removeFile(file, log);
+  writeEntries(file, blocked, log);
   return blocked;
 }
 
-function removeFile(file, log) {
+// The file exists only while there is an entry. That it cannot be written is no reason to do without the sessions.
+function writeEntries(file, entries, log) {
   try {
-    fs.rmSync(file, { force: true });
+    if (entries.length === 0) {
+      fs.rmSync(file, { force: true });
+      return;
+    }
+    writeFileAtomically(file, JSON.stringify({ pid: process.pid, processes: entries }), {
+      mode: 0o600,
+      renameAttempts: RENAME_ATTEMPTS,
+    });
   } catch (error) {
-    log(`running.json nicht gelöscht: ${describeError(error)}`);
+    log(`running.json nicht geschrieben: ${describeError(error)}`);
   }
 }
 
@@ -133,22 +172,7 @@ function removeFile(file, log) {
 function createRunningFile({ dataDir, log, blocked = [], isAlive = osProcesses.isAlive }) {
   const file = filePath(dataDir);
   const entries = new Set(blocked);
-
-  // That the file cannot be written is no reason to do without the session.
-  function save() {
-    try {
-      if (entries.size === 0) {
-        fs.rmSync(file, { force: true });
-        return;
-      }
-      writeFileAtomically(file, JSON.stringify({ pid: process.pid, processes: [...entries] }), {
-        mode: 0o600,
-        renameAttempts: RENAME_ATTEMPTS,
-      });
-    } catch (error) {
-      log(`running.json nicht geschrieben: ${describeError(error)}`);
-    }
-  }
+  const save = () => writeEntries(file, [...entries], log);
 
   // To be called right after the start, a crash in between would leave the process unknown. Returns what removes it.
   function add({ pid, id, claudeId }) {
