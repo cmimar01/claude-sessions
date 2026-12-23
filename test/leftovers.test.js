@@ -117,7 +117,8 @@ test('if nothing of the process can be read, the session waits for one start of 
   for (const entry of [claudeEntry, { ...claudeEntry, startedAt: undefined }]) {
     const { toEnd, uncertain } = findLeftovers([entry], [unknown], recordedAt);
     assert.deepEqual([toEnd, uncertain], [[], [{ ...entry, isUnknown: true }]]);
-    assert.deepEqual(findLeftovers(uncertain, [unknown], recordedAt), { toEnd: [], uncertain: [] });
+    const next = findLeftovers(uncertain, [unknown], recordedAt);
+    assert.deepEqual(next, { toEnd: [], uncertain: [], givenUp: uncertain });
   }
   const seen = { ...claudeEntry, isUnknown: true };
   assert.deepEqual(findLeftovers([seen], [{ ...unknown, isUnchecked: true }], 0).uncertain, [seen], 'nobody has looked');
@@ -327,6 +328,28 @@ test('if the lookup fails nothing is ended and the session has to wait until the
   await untilGone([{ pid: child.pid, seenAt }]);
   assert.equal(running.blockingPid('a'), undefined);
   assert.equal(fs.existsSync(path.join(dataDir, 'running.json')), false);
+});
+
+test('a process that could not be checked twice is named in the log when its session gets free', async (t) => {
+  const { dataDir, file, leave, log, logged, startProcess, entryOf } = openFolder(t);
+  const child = await startProcess();
+  leave(entryOf(child));
+  const failing = { ...processes, readProcesses: async () => assert.fail('no access') };
+  const isGivenUp = (text) => text === `Zweimal nicht prüfbar, gilt als fremd: ${child.pid}`;
+  await endLeftovers({ dataDir, log, processes: failing });
+  assert.equal(logged.filter(isGivenUp).length, 0);
+  assert.deepEqual(await endLeftovers({ dataDir, log, processes: failing }), []);
+  assert.equal(logged.filter(isGivenUp).length, 1);
+  assert.equal(isAlive(child.pid), true);
+  assert.equal(fs.existsSync(file), false);
+});
+
+test('a process that proves to be another program is not named as one that could not be checked', () => {
+  const seen = { ...claudeEntry, isUnknown: true };
+  const foreign = { ...claudeProcess, commandLine: 'notepad.exe' };
+  assert.deepEqual(findLeftovers([seen], [foreign], 0).givenUp, []);
+  const unknown = { ...claudeProcess, commandLine: null, startedAt: null };
+  assert.deepEqual(findLeftovers([seen], [unknown], recordedAt + 2001).givenUp, [], 'the computer was started later');
 });
 
 test('a lookup that takes too long keeps the session waiting, however often', async (t) => {

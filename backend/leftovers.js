@@ -36,14 +36,16 @@ const isClaudeOf = (entry, found) => namesSessionOf(entry, found) && isFromThatT
 
 const isSetupOf = (entry, found) => found.parentPid === entry.backendPid && isFromThatTime(entry, found);
 
+// Whatever runs has started after the computer, so it cannot be a claude from before.
+const isFromBeforeBoot = ({ startedAt }, bootedAt) => bootedAt - startedAt > START_TOLERANCE_MS;
+
 // The user may have resumed the session by hand and got the old PID. And a claude can have no command line to read: on
 // Linux one that sets its title erases it. One that can be read and does not name the session is another program.
 function mayBeClaudeOf(entry, found, bootedAt) {
   if (found.startedAt !== null) {
     return namesSessionOf(entry, found) || (isFromThatTime(entry, found) && !found.commandLine);
   }
-  // Whatever runs has started after the computer, so it cannot be a claude from before.
-  if (bootedAt - entry.startedAt > START_TOLERANCE_MS) return false;
+  if (isFromBeforeBoot(entry, bootedAt)) return false;
   // But after a shutdown with fast startup Windows still counts from the start before it, and a system process that
   // happens to have the PID would block the session for good. So if nothing can be learned about it twice, by two
   // backends, it counts as foreign. A lookup that took too long does not count, the next one can succeed.
@@ -74,11 +76,12 @@ function findLaunched(entry, claude, table) {
   return { certain, doubtful };
 }
 
-// From the entries of the last backend and the processes that run: those `toEnd`, each with its `entry`, and the entries
-// that are `uncertain`.
+// From the entries of the last backend and the processes that run: those `toEnd`, each with its `entry`, the entries
+// that are `uncertain`, and those `givenUp`, which count as foreign only because nothing could be learned about them.
 function findLeftovers(entries, table, bootedAt) {
   const toEnd = [];
   const uncertain = [];
+  const givenUp = [];
   const end = (entry, found) => toEnd.push({ ...found, entry: entryFor(entry, found) });
   entries.forEach((entry) => {
     const found = table.find(({ pid }) => pid === entry.pid);
@@ -93,9 +96,9 @@ function findLeftovers(entries, table, bootedAt) {
     } else if (mayBeClaudeOf(entry, found, bootedAt)) {
       const isUnknown = found.startedAt === null && !found.isUnchecked && !namesSessionOf(entry, found);
       uncertain.push(isUnknown ? { ...entry, isUnknown } : entry);
-    }
+    } else if (found.startedAt === null && !isFromBeforeBoot(entry, bootedAt)) givenUp.push(entry);
   });
-  return { toEnd, uncertain };
+  return { toEnd, uncertain, givenUp };
 }
 
 async function lookUp(entries, { log, readProcesses, bootedAt, timeoutMs }) {
@@ -137,7 +140,10 @@ async function endLeftovers({ dataDir, log, processes = osProcesses, timeoutMs =
   }
   const alive = entries.filter(({ pid }) => isAlive(pid));
   // Usually all have ended with their terminals. Asking Windows takes a second.
-  const found = alive.length ? await lookUp(alive, { ...processes, log, timeoutMs }) : { toEnd: [], uncertain: [] };
+  const found = alive.length ? await lookUp(alive, { ...processes, log, timeoutMs }) : findLeftovers([], [], 0);
+  if (found.givenUp.length) {
+    log(`Zweimal nicht prüfbar, gilt als fremd: ${found.givenUp.map(({ pid }) => pid).join(', ')}`);
+  }
   if (found.toEnd.length) {
     await endAll(found.toEnd, { ...processes, log, timeoutMs: Math.max(1, deadline - Date.now()) });
   }
