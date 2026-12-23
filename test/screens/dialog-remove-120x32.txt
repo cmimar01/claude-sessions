@@ -13,17 +13,17 @@
 │     #doku Kapitel 3 fehlt        ││         │  Session "Terraform Staging" endgültig aus der Liste         │         │
 │ ▸ ● Terraform Staging ↻          ││         │  entfernen?                                                  │         │
 │     #infra C:\src\infra          ││         │                                                              │         │
-│   ● ABC-905 Migration der Adres… ││         │  Das Claude-Transcript bleibt erhalten und ist über          │         │
-│     #abc #migration Zuerst die…  ││         │  "claude --resume 0f8fad5b-d9cb-469f-a165-70867728950e"      │         │
-╰──────────────────────────── ↓ 3 ─╯│         │  erreichbar.                                                 │         │
-╭─ Aktionen ───────────────────────╮│         │                                                              │         │
-│  Neue Session               [N]  ││         │   J Entfernen  ▸ N Abbrechen                                 │         │
-│  Umbenennen                 [U]  ││         ╰──────────────────────────────────────────────────────────────╯         │
-│  Notiz und Tags             [O]  ││                                                                                  │
+│                                  ││         │  Das Claude-Transcript bleibt erhalten und ist über          │         │
+╰──────────────────────────── ↓ 4 ─╯│         │  "claude --resume 0f8fad5b-d9cb-469f-a165-70867728950e"      │         │
+╭─ Aktionen ───────────────────────╮│         │  erreichbar.                                                 │         │
+│  Neue Session               [N]  ││         │                                                              │         │
+│  Umbenennen                 [U]  ││         │   J Entfernen  ▸ N Abbrechen                                 │         │
+│  Notiz und Tags             [O]  ││         ╰──────────────────────────────────────────────────────────────╯         │
 │  Neu starten                [R]  ││                                                                                  │
 │  Forken                     [F]  ││                                                                                  │
 │  Archivieren                [A]  ││                                                                                  │
 │  Mehr zur Session…          [M]  ││                                                                                  │
+│  Skill-Verlauf              [S]  ││                                                                                  │
 │  Tools aktualisieren        [P]  ││                                                                                  │
 │  Einstellungen              [E]  ││                                                                                  │
 │  TUI schliessen             [X]  ││                                                                                  │

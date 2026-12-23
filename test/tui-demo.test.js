@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
+const { setTimeout: delay } = require('node:timers/promises');
 const { readBackendInfo } = require('../backend/address');
 const { claudeSetup, until } = require('./claude-setup');
 const { foldersIn } = require('./demo/folders');
@@ -47,9 +48,12 @@ describe('the demo', { concurrency: true }, () => {
   test('shows sessions in every state and leaves nothing behind', async (t) => {
     const demo = await openDemo(t);
     await demo.sees('Freigaben (1)');
-    const states = ['■ ABC-821 Haushalt lädt', '● shop#38 Suche', '◆ Doku überarbeiten', '● Terraform Staging ↻'];
+    const states = ['■ ABC-821 Haushalt lädt', '● shop#38 Suche', '◆ Doku überarbeiten'];
     for (const text of states) await demo.sees(text);
     assert.equal(demo.title(), '(1 Freigabe · 1 neu) Claude Sessions');
+    // The list has no room for more at this height.
+    demo.proc.write('\x1b[B\x1b[B\x1b[B');
+    await demo.sees('● Terraform Staging ↻');
     const processes = demo.processes();
     assert.equal(processes.length, 7);
     demo.proc.write('x');
@@ -89,6 +93,31 @@ describe('the demo', { concurrency: true }, () => {
     await demo.sees('Demo, nicht geöffnet: https://example.com/anleitung?kapitel=3');
     click('[Image #1]', 16);
     await until(() => /nicht geöffnet: (?!https)/.test(demo.screen()));
+    demo.proc.write('\x1bOQ');
+    await demo.sees('F2 zurück zu Claude');
+    demo.proc.write('x');
+    await demo.sees('es ist nichts zurückgeblieben');
+  });
+
+  test('shows which skills ran, also those of a session that has just used one', async (t) => {
+    const demo = await openDemo(t);
+    await demo.sees('Freigaben (1)');
+    demo.proc.write('s');
+    await demo.sees('Skill-Verlauf (6)');
+    await demo.sees('zuerst-der-test');
+    demo.proc.write('\r');
+    await demo.sees('von Claude aufgerufen');
+    demo.proc.write('\x1b');
+    await until(() => !demo.screen().includes('von Claude aufgerufen'));
+    // Back to the list, once keys count again.
+    await delay(650);
+    demo.proc.write('\t\x1b[B');
+    // On a slow machine that session has already used another one.
+    await demo.sees('Claude · Artikelnummern');
+    demo.proc.write('\r');
+    await demo.sees('F4 Vollbild');
+    demo.proc.write('/review ABC-1\r');
+    await demo.sees('Du · ABC-1');
     demo.proc.write('\x1bOQ');
     await demo.sees('F2 zurück zu Claude');
     demo.proc.write('x');

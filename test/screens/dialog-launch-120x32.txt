@@ -13,17 +13,17 @@
 │     #doku Kapitel 3 fehlt        ││ │                                                                              │ │
 │ ▸ ● Terraform Staging ↻          ││ │  Vorbereitung, einmalig in C:\src:                                           │ │
 │     #infra C:\src\infra          ││ │    npm ci                                                                    │ │
-│   ● ABC-905 Migration der Adres… ││ │                                                                              │ │
-│     #abc #migration Zuerst die…  ││ │  claude --append-system-prompt "Achte auf  doppelte Leerzeichen. Achte auf   │ │
-╰──────────────────────────── ↓ 3 ─╯│ │   doppelte Leerzeichen. Achte auf  doppelte Leerzeichen. Achte auf           │ │
-╭─ Aktionen ───────────────────────╮│ │  doppelte Leerzeichen. Achte auf  doppelte Leerzeichen. Achte auf            │ │
+│                                  ││ │                                                                              │ │
+╰──────────────────────────── ↓ 4 ─╯│ │  claude --append-system-prompt "Achte auf  doppelte Leerzeichen. Achte auf   │ │
+╭─ Aktionen ───────────────────────╮│ │   doppelte Leerzeichen. Achte auf  doppelte Leerzeichen. Achte auf           │ │
 │  Neue Session               [N]  ││ │  doppelte Leerzeichen. Achte auf  doppelte Leerzeichen. Achte auf            │ │
 │  Umbenennen                 [U]  ││ │  doppelte Leerzeichen. Achte auf  doppelte Leerzeichen. Achte auf            │ │
 │  Notiz und Tags             [O]  ││ │  doppelte Leerzeichen. Achte auf  doppelte Leerzeichen. Achte auf            │ │
-│  Neu starten                [R]  ││ │  doppelte Leerzeichen. ende"                                                 │ │
-│  Forken                     [F]  ││ │                                                                              │ │
-│  Archivieren                [A]  ││ │   J Starten  ▸ N Abbrechen                                                   │ │
-│  Mehr zur Session…          [M]  ││ ╰──────────────────────────────────────────────────────────────────────────────╯ │
+│  Neu starten                [R]  ││ │  doppelte Leerzeichen. Achte auf  doppelte Leerzeichen. Achte auf            │ │
+│  Forken                     [F]  ││ │  doppelte Leerzeichen. ende"                                                 │ │
+│  Archivieren                [A]  ││ │                                                                              │ │
+│  Mehr zur Session…          [M]  ││ │   J Starten  ▸ N Abbrechen                                                   │ │
+│  Skill-Verlauf              [S]  ││ ╰──────────────────────────────────────────────────────────────────────────────╯ │
 │  Tools aktualisieren        [P]  ││                                                                                  │
 │  Einstellungen              [E]  ││                                                                                  │
 │  TUI schliessen             [X]  ││                                                                                  │

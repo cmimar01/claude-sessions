@@ -38,6 +38,7 @@ const windowMethods = new Set([
   ...incidentalMethods,
   'set-default-cwd', 'set-bypass-permissions', 'set-soft-terminal', 'create', 'rename', 'set-note', 'set-tags',
   'paste-image', 'prompt-history', 'find-file', 'restart-outdated', 'update-tools', 'check-app-update',
+  'skill-history', 'set-skill-history-shown',
 ]);
 let win;
 let isWindowReady = false;

@@ -2,18 +2,24 @@
 // the hooks what a real one would, and says everywhere that it is none. The play of the demo tells it what to do by lines
 // in a file of its own, as its terminal belongs to the user.
 const { execFile } = require('node:child_process');
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
 const { clustersOf, cut, widthOf, wrap } = require('../../tui/cells');
 const { createKeyReader } = require('../../tui/keys');
+const { called, typed } = require('../skill-entries');
 const { conversationOf, takesMouse } = require('./conversations');
-const { foldersIn, playFile, storedName, writeTranscript } = require('./folders');
+const { foldersIn, playFile, transcriptFile, writeTranscript } = require('./folders');
 
 const args = process.argv.slice(2);
 const argument = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
-const claudeSessionId = argument('--session-id') ?? argument('--resume');
 const folders = foldersIn(process.env.CLAUDE_SESSIONS_DEMO_DIR);
+const startedId = argument('--session-id') ?? argument('--resume');
+const isFork = args.includes('--fork-session');
+const claudeSessionId = isFork ? crypto.randomUUID() : startedId;
+const transcript = transcriptFile(folders, claudeSessionId);
+if (isFork) fs.copyFileSync(transcriptFile(folders, startedId), transcript);
 const { hooks } = JSON.parse(argument('--settings'));
 
 const FRAME_MS = 16;
@@ -35,11 +41,18 @@ const answers = ['Ja', 'Ja, für diese Session', 'Nein, etwas anderes tun'];
 const help =
   'Ich bin nur eine Attrappe und verstehe nichts. Probier aus: tippen mit @ # { } ^ und Umlauten, Umschalt+Enter für eine ' +
   'neue Zeile, Einfügen, Mausrad zum Zurückblättern, Alt+↑ für frühere Eingaben, Strg+F zum Suchen. ' +
-  '«log» schreibt ein langes Protokoll, «freigabe» stellt eine Frage, zweimal Strg+C beendet mich.';
+  '«/review ABC-1» steht danach im Skill-Verlauf, «log» schreibt ein langes Protokoll, «freigabe» stellt eine Frage, ' +
+  'zweimal Strg+C beendet mich.';
 
-const name = argument('-n') ?? storedName(folders, claudeSessionId);
-const hasMouse = takesMouse(name);
-const entries = conversationOf(name).map(([kind, text, result]) => ({ kind, text, result }));
+// The transcript begins with the name.
+function readName() {
+  if (!fs.existsSync(transcript)) return argument('-n') ?? '';
+  return JSON.parse(fs.readFileSync(transcript, 'utf8').split('\n')[0]).customTitle;
+}
+
+const sessionName = readName();
+const hasMouse = takesMouse(sessionName);
+const entries = conversationOf(sessionName).map(([kind, text, result]) => ({ kind, text, result }));
 let input = '';
 // Counted in characters as a reader sees them.
 let cursor = 0;
@@ -61,6 +74,8 @@ function log(type, fields) {
   const entry = { type, pid: process.pid, at: Date.now(), id: claudeSessionId, ...fields };
   fs.appendFileSync(folders.logFile, `${JSON.stringify(entry)}\n`);
 }
+
+const noteInTranscript = (entry) => fs.appendFileSync(transcript, `${JSON.stringify(entry)}\n`);
 
 // One after the other, as they arrive in the order of what has happened.
 let reported = Promise.resolve();
@@ -373,6 +388,8 @@ async function submit() {
   setInput('');
   add('user', prompt);
   remember(prompt);
+  const [, skill, skillArgs] = prompt.match(/^\/(\S+)\s*(.*)$/s) ?? [];
+  if (skill) noteInTranscript(typed(new Date().toISOString(), skill, skillArgs));
   await startWork(true, prompt);
   await answer(prompt);
 }
@@ -389,6 +406,12 @@ async function answerQuestion(index) {
   await runAllowed({ tool, summary });
 }
 
+async function useSkill({ skill, args: skillArgs }) {
+  add('tool', `Skill(${skill})`, 'Skill gestartet (Demo)');
+  noteInTranscript(called(new Date().toISOString(), skill, skillArgs));
+  await report('PostToolUse', { tool_name: 'Skill' });
+}
+
 async function runAllowed({ tool, summary }) {
   add('tool', `${tool}(${summary})`, 'läuft… (Demo)');
   await startWork(false);
@@ -396,6 +419,8 @@ async function runAllowed({ tool, summary }) {
   await delay(1500);
   if (turn !== mine) return;
   entries.at(-1).result = '12 Tests, alle grün (Demo)';
+  await useSkill({ skill: 'entwicklung:ergebnis-pruefen', args: summary });
+  if (turn !== mine) return;
   if (await say('Alles grün. Bei leerem Ergebnis bleibt die Seite jetzt stehen und zeigt einen Hinweis.')) await finish();
 }
 
@@ -507,9 +532,11 @@ function handleInput(event) {
   draw();
 }
 
-// What the play of the demo wants: { do: 'work' }, { do: 'finish' } or { do: 'ask', tool, summary }.
+// What the play of the demo wants: { do: 'work' }, { do: 'finish' }, { do: 'ask', tool, summary } or
+// { do: 'skill', skill, args }.
 async function follow({ do: what, ...details }) {
   if (what === 'work') await startWork(false);
+  else if (what === 'skill') await useSkill(details);
   else if (what === 'finish') {
     if (workingSince) add('text', 'Fertig. Die Tests sind grün, du kannst es dir ansehen.');
     await finish();
@@ -536,7 +563,7 @@ process.stdin.setRawMode(true);
 process.stdin.on('data', createKeyReader({ onInput: handleInput }).write);
 process.stdin.on('end', () => process.exit(0));
 process.stdout.on('resize', draw);
-writeTranscript(folders, claudeSessionId);
+if (!fs.existsSync(transcript)) writeTranscript(folders, { id: claudeSessionId, name: sessionName });
 if (hasMouse) process.stdout.write('\x1b[?1049h\x1b[?1002h\x1b[?1006h\x1b[?2004h');
 else {
   const history = Array.from({ length: HISTORY_LINES }, (_, i) => ` Früherer Verlauf, Zeile ${i + 1} von ${HISTORY_LINES}\r\n`);
@@ -544,4 +571,5 @@ else {
 }
 setInterval(() => workingSince && draw(), SPINNER_MS);
 draw();
+if (isFork) void report('SessionStart', { source: 'resume' });
 void followPlay();

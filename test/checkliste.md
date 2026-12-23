@@ -207,3 +207,14 @@ Vorher den `PATH` des Benutzers notieren («Umgebungsvariablen für dieses Konto
 | 114 | Den Eintrag löschen und die App über die Versionszeile aktualisieren: Er kommt nicht zurück. | | |
 | 115 | Die App deinstallieren: Der Eintrag ist weg, alle anderen sind unverändert. | | |
 | 116 | Linux: AppImage mit `--tui` starten und den Befehl aus `docs/index.md` anlegen: Beide öffnen die Terminal-Oberfläche mit den Sessions des Fensters. | | |
+| 106 | Bei bereitliegendem Update das Fenster mit laufenden Sessions schliessen: Es wird nichts installiert, die Sessions laufen weiter. Ohne laufende Session wird installiert. | | |
+
+## Skill-Verlauf
+
+| Nr. | Prüfung | GUI | TUI |
+|---|---|---|---|
+| 107 | Einen Skill mit `/name argumente` tippen und Claude einen aufrufen lassen: Beide stehen im Skill-Verlauf, die neusten zuoberst, mit Zeit, «Du» bzw. «Claude» und der ersten Zeile der Argumente. `/model` erscheint nicht. | | |
+| 108 | Verlauf auf- und zuklappen (GUI: Streifen rechts, TUI: `S`): In der GUI bekommt das Terminal den Platz zurück, in der TUI stehen wieder die Aktionen. Nach einem Neustart der App ist es wie zuletzt. | | |
+| 109 | Einen Eintrag mit mehrzeiligen Argumenten anklicken bzw. in der TUI mit Enter öffnen: Sie stehen ganz da. | | |
+| 110 | Die Session neu starten und `/clear` ausführen: Der Verlauf bleibt vollständig. Einen Fork anlegen: Seiner ist leer. | | |
+| 111 | Eine Session ohne Skills wählen: «Noch kein Skill benutzt.» In der GUI muss die Spalte dafür offen sein. | | |

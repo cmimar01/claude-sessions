@@ -31,6 +31,8 @@ const validParams = {
   'resume-command': { id: '' },
   'prompt-history': { id: '' },
   'pasted-image': { id: '', number: 1 },
+  'skill-history': { id: '' },
+  'set-skill-history-shown': { ui: 'tui', shown: true },
   'find-file': { id: '', candidates: ['main.js'] },
   'launch-plan': { id: '', text: 'claude' },
   launch: { id: '', plan: {} },
@@ -49,8 +51,8 @@ const methodNames = [
   'list', 'permissions', 'set-default-cwd', 'set-bypass-permissions', 'set-soft-terminal', 'create', 'rename',
   'set-note', 'set-tags', 'attach', 'mark-waiting', 'write', 'paste-image', 'resize', 'view', 'stop', 'restart',
   'remove', 'set-archived', 'set-cwd', 'fork', 'resume-command', 'restart-outdated', 'update-tools',
-  'prompt-history', 'pasted-image', 'find-file', 'launch-plan', 'launch', 'list-dir',
-  'check-app-update', 'install-app-update', 'shutdown',
+  'prompt-history', 'pasted-image', 'find-file', 'skill-history', 'set-skill-history-shown', 'launch-plan', 'launch',
+  'list-dir', 'check-app-update', 'install-app-update', 'shutdown',
 ];
 
 // Real store and status; what the methods ask of the sessions is recorded.
@@ -71,6 +73,7 @@ function openMethods(t, { isUpdating = false, running = ['running'], appUpdate }
     outdatedRestart: recorder(),
     toolsUpdate: recorder({ isRunning: () => isUpdating }),
     transcripts: recorder(),
+    skillHistory: recorder(),
     launches: recorder(),
     appUpdate: appUpdate ?? recorder({ state: () => 'the update', warning: () => null }),
     shutdown: () => calls.push(['shutdown']),
@@ -116,6 +119,16 @@ test('settings are saved', (t) => {
   methods['set-soft-terminal']({ enabled: false });
   const { defaultCwd, bypassPermissions, softTerminal } = store.state;
   assert.deepEqual([defaultCwd, bypassPermissions, softTerminal], ['/work', true, false]);
+});
+
+test('each UI has its own answer whether the skills are shown', (t) => {
+  const { methods, store } = openMethods(t);
+  methods['set-skill-history-shown']({ ui: 'tui', shown: true });
+  assert.deepEqual(store.state.skillHistoryShown, { tui: true });
+  methods['set-skill-history-shown']({ ui: 'gui', shown: true });
+  methods['set-skill-history-shown']({ ui: 'tui', shown: false });
+  assert.deepEqual(store.state.skillHistoryShown, { tui: false, gui: true });
+  assert.throws(() => methods['set-skill-history-shown']({ ui: 'web', shown: true }), { code: 'bad-params' });
 });
 
 test('a renamed session is no longer named automatically', (t) => {
@@ -164,6 +177,7 @@ test('session methods pass their params on and return the result', (t) => {
     'prompt-history': 'promptHistory',
     'pasted-image': 'pastedImage',
     'find-file': 'findFile',
+    'skill-history': 'list',
     'launch-plan': 'plan',
   };
   const sameName = ['create', 'attach', 'write', 'resize', 'stop', 'restart', 'remove', 'fork', 'launch'];

@@ -196,7 +196,9 @@ function createSessions({
       bypassPermissions: store.state.bypassPermissions,
       settings: hooks.settingsFor(id),
     });
-    // A new fork starts with the id of its source.
+    // A new fork starts with the id of its source. What it had before without a transcript was never used, so it is
+    // again as it was created, until claude reports the new id.
+    if (args.includes('--fork-session') && claudeSessionId !== id) store.update(id, { claudeSessionId: id });
     const claudeId = args[1];
     spawnTracked(id, claude.file, [...claude.args, ...args], { cwd, claudeId }, () => reportExit(id));
     onClaudeStart({ id, cwd });

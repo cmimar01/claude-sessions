@@ -346,6 +346,97 @@ li.editing .name {
   min-width: 0;
 }
 
+#skill-history {
+  width: 220px;
+  flex-shrink: 0;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: #252526;
+}
+
+#skill-history[hidden],
+#skill-history.closed ul,
+#skill-history.closed p,
+#no-skills:empty {
+  display: none;
+}
+
+#toggle-skills {
+  padding: 0 8px;
+  border: none;
+  background: none;
+  color: #888;
+  text-align: left;
+}
+
+#toggle-skills::after {
+  content: " ▸";
+}
+
+/* It is turned by the vertical text and points to the left. */
+#skill-history.closed #toggle-skills::after {
+  content: " ▾";
+}
+
+#toggle-skills:hover {
+  color: #ddd;
+}
+
+/* The whole strip opens the column. */
+#skill-history.closed {
+  width: 26px;
+  padding: 0;
+}
+
+#skill-history.closed #toggle-skills {
+  flex: 1;
+  padding: 10px 0;
+  writing-mode: vertical-rl;
+}
+
+#no-skills {
+  margin: 0 8px;
+  color: #888;
+}
+
+#skill-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+#skill-list li {
+  cursor: default;
+}
+
+#skill-list li.has-args {
+  cursor: pointer;
+}
+
+#skill-list li:focus-visible {
+  outline: 1px solid #007acc;
+  outline-offset: -1px;
+}
+
+#skill-list .name {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+#skill-list .args {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #b0b0b0;
+}
+
+#skill-list .open .args {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
 .terminal-host {
   position: absolute;
   inset: 0;

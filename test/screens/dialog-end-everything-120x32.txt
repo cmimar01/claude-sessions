@@ -13,17 +13,17 @@
 │     #doku Kapitel 3 fehlt        ││         │  Alle Sessions und das Backend beenden?                      │         │
 │ ▸ ● Terraform Staging ↻          ││         │                                                              │         │
 │     #infra C:\src\infra          ││         │  6 Session(s) laufen, 2 davon arbeiten. Das Beenden bricht   │         │
-│   ● ABC-905 Migration der Adres… ││         │  laufende Antworten ab. Alle Sessions lassen sich später     │         │
-│     #abc #migration Zuerst die…  ││         │  fortsetzen.                                                 │         │
-╰──────────────────────────── ↓ 3 ─╯│         │                                                              │         │
-╭─ Aktionen ───────────────────────╮│         │   J Alles beenden  ▸ N Abbrechen                             │         │
-│  Neue Session               [N]  ││         ╰──────────────────────────────────────────────────────────────╯         │
-│  Umbenennen                 [U]  ││                                                                                  │
+│                                  ││         │  laufende Antworten ab. Alle Sessions lassen sich später     │         │
+╰──────────────────────────── ↓ 4 ─╯│         │  fortsetzen.                                                 │         │
+╭─ Aktionen ───────────────────────╮│         │                                                              │         │
+│  Neue Session               [N]  ││         │   J Alles beenden  ▸ N Abbrechen                             │         │
+│  Umbenennen                 [U]  ││         ╰──────────────────────────────────────────────────────────────╯         │
 │  Notiz und Tags             [O]  ││                                                                                  │
 │  Neu starten                [R]  ││                                                                                  │
 │  Forken                     [F]  ││                                                                                  │
 │  Archivieren                [A]  ││                                                                                  │
 │  Mehr zur Session…          [M]  ││                                                                                  │
+│  Skill-Verlauf              [S]  ││                                                                                  │
 │  Tools aktualisieren        [P]  ││                                                                                  │
 │  Einstellungen              [E]  ││                                                                                  │
 │  TUI schliessen             [X]  ││                                                                                  │

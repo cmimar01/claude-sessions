@@ -434,6 +434,8 @@ function disposeTerminal(id) {
 
 function select(id) {
   selectedId = id;
+  // First, as the terminal gets the room that is left.
+  showSkills();
   $('placeholder').hidden = true;
   const entry = terminals.get(id) ?? createTerminal(id);
   terminals.forEach((other) => (other.host.hidden = other !== entry));
@@ -447,6 +449,7 @@ function select(id) {
 
 function deselect() {
   selectedId = null;
+  showSkills();
   $('placeholder').hidden = false;
   reportView();
   updateLaunchButton();
@@ -462,6 +465,7 @@ function showStore() {
   [...terminals.keys()].filter((id) => !visibleIds.has(id)).forEach(disposeTerminal);
   if (selectedId && !visibleIds.has(selectedId)) deselect();
   showSettings();
+  showSkills();
   applyTerminalStyle();
 }
 
@@ -519,6 +523,86 @@ function showBackendNotice() {
   button.textContent = notice?.button ?? '';
 }
 
+const skills = skillList.createSkillList({ load: window.api.skillHistory, onChange: renderSkills });
+const areSkillsOpen = () => Boolean(state.store.skillHistoryShown?.gui);
+// The skills whose arguments are shown in full. They are counted from the oldest one, so that a new one changes nothing.
+let openSkills = { id: null, indexes: new Set() };
+let drawnSkills = '';
+
+function showSkills() {
+  if (openSkills.id !== selectedId) openSkills = { id: selectedId, indexes: new Set() };
+  skills.show(selectedId);
+  renderSkills();
+}
+
+// Drawing again takes away the selection of text, and clicks that have begun.
+function renderSkills() {
+  const entries = skills.entries();
+  const isOpen = areSkillsOpen();
+  const today = new Date().toDateString();
+  const drawn = JSON.stringify([selectedId, isOpen, entries, [...openSkills.indexes], today]);
+  if (drawn === drawnSkills) return;
+  drawnSkills = drawn;
+  $('skill-history').hidden = !selectedId;
+  $('skill-history').classList.toggle('closed', !isOpen);
+  $('toggle-skills').textContent = skillList.skillHistoryTitle(entries);
+  $('toggle-skills').setAttribute('aria-expanded', String(isOpen));
+  $('no-skills').textContent = entries?.length === 0 ? skillList.noSkills : '';
+  const focusedIndex = document.activeElement.closest('#skill-list li')?.dataset.index;
+  $('skill-list').replaceChildren(...(entries ?? []).map(skillItem).reverse());
+  if (focusedIndex) $('skill-list').querySelector(`[data-index="${focusedIndex}"]`)?.focus();
+}
+
+function skillItem(entry, index) {
+  const { at, skill, args, by } = entry;
+  const li = document.createElement('li');
+  li.title = skillList.skillDetails(entry);
+  li.dataset.index = index;
+  const name = document.createElement('span');
+  name.className = 'name';
+  name.textContent = skill;
+  const origin = document.createElement('small');
+  origin.textContent = `${skillList.skillTime(at)} · ${skillList.origins[by]}`;
+  li.append(name, origin);
+  if (!args.trim()) return li;
+  const isOpen = openSkills.indexes.has(index);
+  const detail = document.createElement('small');
+  detail.className = 'args';
+  detail.textContent = isOpen ? args : skillList.firstLine(args);
+  li.classList.add('has-args');
+  li.classList.toggle('open', isOpen);
+  li.append(detail);
+  li.tabIndex = 0;
+  li.setAttribute('role', 'button');
+  li.setAttribute('aria-expanded', String(isOpen));
+  li.addEventListener('click', () => {
+    // Whoever selects some of the text does not want to close it.
+    if (!getSelection().isCollapsed) return;
+    toggleSkill(index);
+    focusTerminal();
+  });
+  li.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+    toggleSkill(index);
+  });
+  return li;
+}
+
+function toggleSkill(index) {
+  const { indexes } = openSkills;
+  if (!indexes.delete(index)) indexes.add(index);
+  renderSkills();
+}
+
+const focusTerminal = () => terminals.get(selectedId)?.term.focus();
+
+$('toggle-skills').addEventListener('click', (e) => {
+  window.api.setSkillHistoryShown(!areSkillsOpen());
+  // Whoever has pressed a key instead of the mouse goes on to the entries.
+  if (e.detail > 0) focusTerminal();
+});
+
 async function pickInto(input) {
   const folder = await window.api.pickFolder(input.value);
   if (folder) input.value = folder;
@@ -549,6 +633,7 @@ function handleEvent(event, params) {
   const before = state;
   state = applyEvent(state, event, params);
   eventHandlers[event]?.(params, before);
+  skills.handleEvent(event, params);
   if (state !== before) renderList();
   if (state.appUpdate !== before.appUpdate) showAppUpdate();
 }

@@ -11,6 +11,7 @@ const definitions = [
   { key: 'f', name: 'fork', label: 'Forken', action: 'fork' },
   { key: 'a', name: 'archive', label: 'Archivieren', short: 'Archiv', action: 'archive' },
   { key: 'm', name: 'more', label: 'Mehr zur Session…', short: 'Mehr', needsSession: true },
+  { key: 's', name: 'skills', label: 'Skill-Verlauf', short: 'Skills' },
   { key: 'p', name: 'update-tools', label: 'Tools aktualisieren', short: 'Tools' },
   { key: 'e', name: 'settings', label: 'Einstellungen' },
   { key: 'x', name: 'close', label: 'TUI schliessen', short: 'Schliessen' },

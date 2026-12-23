@@ -5,9 +5,8 @@
 │     #shop C:\src\shop            ││ Tags     #shop                                               │
 │   ◆ Doku überarbeiten            ││                                                              │
 │     #doku Kapitel 3 fehlt        ││                                                              │
-│   ● Terraform Staging ↻          ││                                                              │
-│     #infra C:\src\infra          ││                                                              │
-╰──────────────────────────── ↓ 2 ─╯│                                                              │
+│                                  ││                                                              │
+╰──────────────────────────── ↓ 3 ─╯│                                                              │
 ╭─ Aktionen ───────────────────────╮│                                                              │
 │  Neue Session               [N]  ││                                                              │
 │  Umbenennen                 [U]  ││                                                              │
@@ -16,6 +15,7 @@
 │  Forken                     [F]  ││                                                              │
 │  Archivieren                [A]  ││                                                              │
 │  Mehr zur Session…          [M]  ││                                                              │
+│  Skill-Verlauf              [S]  ││                                                              │
 │  Tools aktualisieren        [P]  ││                                                              │
 │  Einstellungen              [E]  ││                                                              │
 │  TUI schliessen             [X]  ││                                                              │

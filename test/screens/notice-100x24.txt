@@ -1,12 +1,11 @@
 ╭─ Hinweis ────────────────────────╮╭─ ABC-821 Haushalt lädt ──────────────────────────────────────╮
-│ Das Backend wurde neu gestartet  ││ Nicht gestartet                                              │
-│ Es hat sich unerwartet beendet,… ││                                                              │
-│ Esc schliesst den Hinweis        ││ Ordner   C:\src\webclient                                    │
-╰──────────────────────────────────╯│ Tags     #abc                                                │
-╭─ Sessions ───────────────────────╮│ Notiz    Review bis Freitag                                  │
-│ / filtern, #tag                  ││                                                              │
-│ ▸   ABC-821 Haushalt lädt        ││ Enter startet die Session.                                   │
-│     #abc Review bis Freitag      ││                                                              │
+│ Das Backend wurde neu gestartet… ││ Nicht gestartet                                              │
+│ Esc schliesst den Hinweis        ││                                                              │
+╰──────────────────────────────────╯│ Ordner   C:\src\webclient                                    │
+╭─ Sessions ───────────────────────╮│ Tags     #abc                                                │
+│ / filtern, #tag                  ││ Notiz    Review bis Freitag                                  │
+│ ▸   ABC-821 Haushalt lädt        ││                                                              │
+│     #abc Review bis Freitag      ││ Enter startet die Session.                                   │
 ╰──────────────────────────── ↓ 7 ─╯│                                                              │
 ╭─ Aktionen ───────────────────────╮│                                                              │
 │  Neue Session               [N]  ││                                                              │
@@ -16,6 +15,7 @@
 │  Forken                     [F]  ││                                                              │
 │  Archivieren                [A]  ││                                                              │
 │  Mehr zur Session…          [M]  ││                                                              │
+│  Skill-Verlauf              [S]  ││                                                              │
 │  Tools aktualisieren        [P]  ││                                                              │
 │  Einstellungen              [E]  ││                                                              │
 │  TUI schliessen             [X]  ││                                                              │

@@ -10,6 +10,7 @@ const path = require('node:path');
 const { pipeAddress } = require('../../backend/address');
 const { isolatedEnv } = require('../isolated-env');
 const { endOwnProcesses, recordedProcesses, untilGone } = require('../own-processes');
+const { called, typed } = require('../skill-entries');
 const { conversationOf } = require('./conversations');
 const { foldersIn, writeTranscript } = require('./folders');
 const { files, otherFolders, samples } = require('./samples');
@@ -33,6 +34,11 @@ function writeHistory(homeDir, sessions) {
   fs.writeFileSync(path.join(homeDir, '.claude', 'history.jsonl'), `${prompts.join('\n')}\n`);
 }
 
+const skillEntries = ({ skills = [] }) =>
+  skills.map(([age, by, skill, args]) =>
+    (by === 'user' ? typed : called)(new Date(Date.now() - age * MINUTE_MS).toISOString(), skill, args),
+  );
+
 function writeSessions(folders) {
   const { dataDir, sourceDir, homeDir } = folders;
   const sessions = samples.map(({ name, folder, tags, note, link, archived = false }, index) => {
@@ -49,7 +55,7 @@ function writeSessions(folders) {
     fs.writeFileSync(file, 'Erfunden, nur für die Demo.\n');
   });
   writeHistory(homeDir, sessions);
-  sessions.forEach(({ id }) => writeTranscript(folders, id));
+  sessions.forEach(({ id, name }, index) => writeTranscript(folders, { id, name, entries: skillEntries(samples[index]) }));
   fs.writeFileSync(path.join(sourceDir, 'infra', 'CLAUDE.md'), 'Vorsicht mit Staging.\n');
   fs.writeFileSync(path.join(dataDir, 'sessions.json'), JSON.stringify({ defaultCwd: sourceDir, sessions }));
 }

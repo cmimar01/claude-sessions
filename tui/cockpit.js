@@ -7,10 +7,12 @@ const {
   waitingTime,
 } = require('../client/session-list');
 const messages = require('../client/messages');
+const { firstLine, noSkills, origins, skillHistoryTitle, skillTime } = require('../client/skill-list');
 const { actionCount, actionsFor } = require('./actions');
 const { cut, cutPath, cutStart, widthOf, wrap } = require('./cells');
 const { dialogHints, drawDialog } = require('./dialog-box');
 const { ARCHIVE_ID, listItems, visibleRange } = require('./list');
+const { visibleSkills } = require('./skill-panel');
 const { marks, onBar, outdatedMark, styles } = require('./theme');
 
 const MIN_COLS = 60;
@@ -30,6 +32,7 @@ const NARROW_ACTION_COLUMNS = 2;
 const LABEL_COLS = 9;
 const ACTION_GAP = 2;
 const ACTIONS_BY_NEED = 'nmxqraoufep';
+const SKILL_TIME_COLS = 7;
 // More than any window has room for.
 const MAX_NOTICE_LINES = 100;
 
@@ -223,7 +226,7 @@ function drawSessions(grid, area, model) {
   const { state, view } = model;
   const { items, first, count } = visibleList(model, area);
   // An open dialog has the focus.
-  const isFocused = view.focus === 'list' && !model.dialog;
+  const isFocused = view.focus === 'list' && !model.dialog && !model.skills?.isFocused;
   drawBox(grid, area, 'Sessions', { isFocused });
   drawFilter(grid, area, view);
   const x = area.x + 2;
@@ -256,6 +259,31 @@ function drawActions(grid, area, { state, view, toolsPhase }) {
     grid.put(x + 2, y, label, isAllowed ? styles.text : styles.secondary);
     grid.put(x + width - 5, y, `[${key.toUpperCase()}]`, isAllowed ? styles.hint : styles.secondary);
   });
+}
+
+// Instead of the actions.
+function drawSkills(grid, area, { skills, dialog, now }) {
+  const { entries, selected } = skills;
+  const isFocused = skills.isFocused && !dialog;
+  drawBox(grid, area, skillHistoryTitle(entries), { isFocused });
+  if (!entries) return;
+  const { items, first, count } = visibleSkills(skills, area.height - BORDER_ROWS);
+  const x = area.x + 4;
+  const width = area.width - 6;
+  if (items.length === 0) grid.put(x, area.y + 1, cut(noSkills, width), styles.secondary);
+  items.slice(first, first + count).forEach(({ id, rows, entry }, index) => {
+    const y = area.y + 1 + index * rows;
+    const isSelected = isFocused && id === selected;
+    if (isSelected) grid.put(x - 2, y, '▸', styles.focus);
+    grid.put(x, y, skillTime(entry.at, now), styles.secondary);
+    // The end says more, before it stands the plugin.
+    const name = cutStart(entry.skill, width - SKILL_TIME_COLS);
+    grid.put(x + SKILL_TIME_COLS, y, name, isSelected ? styles.title : styles.name);
+    const detail = [origins[entry.by], firstLine(entry.args)].filter(Boolean).join(' · ');
+    grid.put(x, y + 1, cut(detail, width), styles.secondary);
+  });
+  drawHiddenCount(grid, area, area.y, '↑', first);
+  drawHiddenCount(grid, area, area.y + area.height - 1, '↓', items.length - first - count);
 }
 
 const hintWidth = (hint) => (Array.isArray(hint) ? widthOf(hint.join(' ')) : widthOf(hint));
@@ -296,7 +324,9 @@ function shownInLine(actions, width) {
 
 function drawActionLine(grid, { x, y, width }, { state, view, toolsPhase }) {
   let column = x + 1;
-  shownInLine(actionsFor(state, view.selectedId, toolsPhase), width).forEach(({ key, short, isAllowed }) => {
+  // The history of the skills stands in the panel, which this line replaces.
+  const actions = actionsFor(state, view.selectedId, toolsPhase).filter(({ name }) => name !== 'skills');
+  shownInLine(actions, width).forEach(({ key, short, isAllowed }) => {
     grid.target(rect(column, y, widthOf(short) + 2, 1), 'action', key);
     column = grid.put(column, y, `${key.toUpperCase()} `, isAllowed ? styles.hint : styles.secondary);
     column = grid.put(column, y, short, isAllowed ? styles.text : styles.secondary) + ACTION_GAP;
@@ -376,7 +406,10 @@ function drawClaude(grid, area, model) {
     });
 }
 
-function listHints({ state, view, notice, canLaunch }) {
+const skillHints = [['↑↓', 'wählen'], ['Enter', 'ganz lesen'], ['S', 'Aktionen'], ['Esc', 'zur Liste']];
+
+function listHints({ state, view, notice, canLaunch, skills }) {
+  if (skills?.isFocused) return skillHints;
   if (view.isFiltering) return [['Enter', 'übernehmen'], ['Esc', 'löschen'], ['↑↓', 'wählen'], 'Text oder #tag'];
   const session = findSession(state, view.selectedId);
   const isActive = Boolean(session) && !session.archived;
@@ -389,6 +422,8 @@ function listHints({ state, view, notice, canLaunch }) {
     ...(session?.archived ? [['A', 'wiederherstellen']] : []),
     ['/', 'filtern'],
     ...(view.filter && !notice ? [['Esc', 'Filter löschen']] : []),
+    ...(skills ? [['S', 'Aktionen']] : []),
+    ...(skills?.entries?.length ? [['Tab', 'Skills']] : []),
     ...(isActive ? [['F2', 'zurück zu Claude']] : []),
   ];
 }
@@ -451,7 +486,7 @@ function drawFooter(grid, areas, model) {
   else drawHints(grid, area, listHints(model));
 }
 
-// `model` is { state, view, isLoaded, notice, dialog, message, toolsPhase, now, picture, isStarting }:
+// `model` is { state, view, isLoaded, notice, dialog, message, toolsPhase, now, picture, isStarting, skills }:
 // - `state` as in session-list.js, `isLoaded` says that it comes from the backend
 // - `view` { focus: 'list' or 'claude', selectedId, filter, isFiltering, scroll, isArchiveOpen, isFullScreen }
 // - `notice` { title, detail, hint } at the top, null if there is none. With `isNews` it is not worth taking rows from
@@ -461,6 +496,7 @@ function drawFooter(grid, areas, model) {
 //   `isStarting` says that it will come soon
 // - `dialog` what a dialog of dialogs.js gives as its `view()`, null if none is open
 // - `toolsPhase` as in tools-update.js
+// - `skills` what skill-panel.js gives as its `view()`, null if the actions are shown
 // - `selected` the selected cells of the picture as { y, from, to }, `canLaunch` whether they or a copy of claude can be
 //   started as a session
 // What can be clicked becomes a target of the grid: `session`, `permission` and `tag` with their id or text, `action` with
@@ -486,7 +522,7 @@ function drawCockpit(grid, model) {
   if (areas.notice) drawNotice(grid, areas.notice, model.notice);
   if (areas.permissions) drawPermissions(grid, areas.permissions, model);
   if (areas.sessions) drawSessions(grid, areas.sessions, model);
-  if (areas.actions) drawActions(grid, areas.actions, model);
+  if (areas.actions) (model.skills ? drawSkills : drawActions)(grid, areas.actions, model);
   if (areas.actionLine) drawActionLine(grid, areas.actionLine, model);
   if (areas.claude) drawClaude(grid, areas.claude, model);
   if (model.dialog) drawDialog(grid, dialogArea(areas, grid), model.dialog);

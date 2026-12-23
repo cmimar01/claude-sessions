@@ -13,17 +13,17 @@
 │     #doku Kapitel 3 fehlt        ││         │  Tab vervollständigt den Pfad                                │         │
 │ ▸ ● Terraform Staging ↻          ││         │                                                              │         │
 │     #infra C:\src\infra          ││         │   [ ] Berechtigungen überspringen                            │         │
-│   ● ABC-905 Migration der Adres… ││         │       Startet Sessions mit --dangerously-skip-permissions.   │         │
-│     #abc #migration Zuerst die…  ││         │       Gilt ab dem nächsten Start einer Session.              │         │
-╰──────────────────────────── ↓ 3 ─╯│         │                                                              │         │
-╭─ Aktionen ───────────────────────╮│         │ ▸ Version 0.7.0 ist da. Client und Backend jetzt             │         │
-│  Neue Session               [N]  ││         │   aktualisieren?                                             │         │
-│  Umbenennen                 [U]  ││         │                                                              │         │
-│  Notiz und Tags             [O]  ││         │   Speichern    Abbrechen                                     │         │
-│  Neu starten                [R]  ││         ╰──────────────────────────────────────────────────────────────╯         │
-│  Forken                     [F]  ││                                                                                  │
+│                                  ││         │       Startet Sessions mit --dangerously-skip-permissions.   │         │
+╰──────────────────────────── ↓ 4 ─╯│         │       Gilt ab dem nächsten Start einer Session.              │         │
+╭─ Aktionen ───────────────────────╮│         │                                                              │         │
+│  Neue Session               [N]  ││         │ ▸ Version 0.7.0 ist da. Client und Backend jetzt             │         │
+│  Umbenennen                 [U]  ││         │   aktualisieren?                                             │         │
+│  Notiz und Tags             [O]  ││         │                                                              │         │
+│  Neu starten                [R]  ││         │   Speichern    Abbrechen                                     │         │
+│  Forken                     [F]  ││         ╰──────────────────────────────────────────────────────────────╯         │
 │  Archivieren                [A]  ││                                                                                  │
 │  Mehr zur Session…          [M]  ││                                                                                  │
+│  Skill-Verlauf              [S]  ││                                                                                  │
 │  Tools aktualisieren        [P]  ││                                                                                  │
 │  Einstellungen              [E]  ││                                                                                  │
 │  TUI schliessen             [X]  ││                                                                                  │

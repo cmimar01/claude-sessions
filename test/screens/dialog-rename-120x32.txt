@@ -13,17 +13,17 @@
 │     #doku Kapitel 3 fehlt        ││         ╭─ Umbenennen ─────────────────────────────────────────────────╮         │
 │ ▸ ● Terraform Staging ↻          ││         │                                                              │         │
 │     #infra C:\src\infra          ││         │  Name                                                        │         │
-│   ● ABC-905 Migration der Adres… ││         │  …f die neue Schnittstelle samt Rückbau der alten Tabellen   │         │
-│     #abc #migration Zuerst die…  ││         │                                                              │         │
-╰──────────────────────────── ↓ 3 ─╯│         │   Speichern    Abbrechen                                     │         │
-╭─ Aktionen ───────────────────────╮│         ╰──────────────────────────────────────────────────────────────╯         │
-│  Neue Session               [N]  ││                                                                                  │
+│                                  ││         │  …f die neue Schnittstelle samt Rückbau der alten Tabellen   │         │
+╰──────────────────────────── ↓ 4 ─╯│         │                                                              │         │
+╭─ Aktionen ───────────────────────╮│         │   Speichern    Abbrechen                                     │         │
+│  Neue Session               [N]  ││         ╰──────────────────────────────────────────────────────────────╯         │
 │  Umbenennen                 [U]  ││                                                                                  │
 │  Notiz und Tags             [O]  ││                                                                                  │
 │  Neu starten                [R]  ││                                                                                  │
 │  Forken                     [F]  ││                                                                                  │
 │  Archivieren                [A]  ││                                                                                  │
 │  Mehr zur Session…          [M]  ││                                                                                  │
+│  Skill-Verlauf              [S]  ││                                                                                  │
 │  Tools aktualisieren        [P]  ││                                                                                  │
 │  Einstellungen              [E]  ││                                                                                  │
 │  TUI schliessen             [X]  ││                                                                                  │

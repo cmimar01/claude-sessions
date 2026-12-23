@@ -1,9 +1,7 @@
-╭─ Sessions ──────────────────────── ↑ 19 ─╮╭─ Session 40 ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+╭─ Sessions ──────────────────────── ↑ 20 ─╮╭─ Session 40 ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ / filtern, #tag                          ││ ◆ Wartet auf dich                                                                                                                                        │
 │                                          ││                                                                                                                                                          │
-│   ◆ Session 20                           ││ Ordner   C:\src\projekt-40                                                                                                                               │
-│     C:\src\projekt-20                    ││                                                                                                                                                          │
-│   ● Session 21                           ││                                                                                                                                                          │
+│   ● Session 21                           ││ Ordner   C:\src\projekt-40                                                                                                                               │
 │     C:\src\projekt-21                    ││                                                                                                                                                          │
 │     Session 22                           ││                                                                                                                                                          │
 │     C:\src\projekt-22                    ││                                                                                                                                                          │
@@ -43,6 +41,7 @@
 │     C:\src\projekt-39                    ││                                                                                                                                                          │
 │ ▸ ◆ Session 40                           ││                                                                                                                                                          │
 │     C:\src\projekt-40                    ││                                                                                                                                                          │
+│                                          ││                                                                                                                                                          │
 ╰──────────────────────────────────────────╯│                                                                                                                                                          │
 ╭─ Aktionen ───────────────────────────────╮│                                                                                                                                                          │
 │  Neue Session                       [N]  ││                                                                                                                                                          │
@@ -52,6 +51,7 @@
 │  Forken                             [F]  ││                                                                                                                                                          │
 │  Archivieren                        [A]  ││                                                                                                                                                          │
 │  Mehr zur Session…                  [M]  ││                                                                                                                                                          │
+│  Skill-Verlauf                      [S]  ││                                                                                                                                                          │
 │  Tools aktualisieren                [P]  ││                                                                                                                                                          │
 │  Einstellungen                      [E]  ││                                                                                                                                                          │
 │  TUI schliessen                     [X]  ││                                                                                                                                                          │
