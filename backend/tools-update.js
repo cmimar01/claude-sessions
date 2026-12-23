@@ -8,9 +8,13 @@ const cliLabel = 'Claude Code';
 class VersionsUnreadableError extends Error {}
 
 function versionChanges(before, after) {
-  return [...after]
+  const changed = [...after]
     .filter(([name, version]) => before.get(name) !== version)
     .map(([name, version]) => `${name}: ${before.get(name) ?? 'neu'} → ${version}`);
+  const removed = [...before]
+    .filter(([name]) => !after.has(name))
+    .map(([name, version]) => `${name}: ${version} → entfernt`);
+  return [...changed, ...removed];
 }
 
 // Updates Claude Code and its plugins, one command after the other.
@@ -57,9 +61,9 @@ function createToolsUpdate({
     if (!plugins.ok) throw new VersionsUnreadableError(`claude plugin list: ${plugins.output}`);
     const installedPlugins = JSON.parse(plugins.output);
     const pluginVersions = installedPlugins.map((plugin) => [plugin.id, plugin.version]);
-    const orphaned = installedPlugins
-      .filter((plugin) => plugin.errorDetails?.some((detail) => detail.type === 'plugin-not-found'))
-      .map((plugin) => plugin.id);
+    const orphaned = installedPlugins.filter((plugin) =>
+      plugin.errorDetails?.some((detail) => detail.type === 'plugin-not-found'),
+    );
     return { versions: new Map([[cliLabel, cli.output.split(' ')[0]], ...pluginVersions]), orphaned };
   }
 
@@ -70,27 +74,33 @@ function createToolsUpdate({
     return names.filter((name) => marketplaceNames.has(name.split('@').pop()));
   }
 
+  // Removes plugins that their marketplace no longer lists, known only after the marketplaces are fresh.
   async function updateTools() {
-    const { versions: before, orphaned } = await installedTools();
-    const listedPluginIds = [...before.keys()].filter((id) => !orphaned.includes(id));
-    const pluginIds = await marketplacePluginIds(listedPluginIds);
-    const steps = [
-      [cliLabel, ['update']],
-      ['Marketplaces', ['plugin', 'marketplace', 'update']],
-      ...pluginIds.map((pluginId) => [pluginId, ['plugin', 'update', pluginId]]),
-    ];
+    const { versions: before } = await installedTools();
+    const pluginIds = await marketplacePluginIds([...before.keys()]);
+    const stepCount = 2 + pluginIds.length;
     const failures = [];
-    for (const [index, [label, args]] of steps.entries()) {
-      progress = `${index + 1}/${steps.length} ${label}`;
+    let stepNumber = 0;
+    async function runStep(label, args) {
+      stepNumber++;
+      progress = `${stepNumber}/${stepCount} ${label}`;
       sendProgress();
       const result = await runClaude(args);
       if (!result.ok) failures.push(`${label}: ${result.output}`);
+    }
+    await runStep(cliLabel, ['update']);
+    await runStep('Marketplaces', ['plugin', 'marketplace', 'update']);
+    const { orphaned } = await installedTools();
+    for (const pluginId of pluginIds) {
+      const orphan = orphaned.find((plugin) => plugin.id === pluginId);
+      const args = orphan ? ['plugin', 'uninstall', '--scope', orphan.scope, pluginId] : ['plugin', 'update', pluginId];
+      await runStep(pluginId, args);
     }
     const changes = versionChanges(before, (await installedTools()).versions);
     progress = null;
     areCommandsRunning = false;
     await startupContext.check();
-    return { changes, failures, orphaned, outdatedCount: startupContext.outdatedIds().length };
+    return { changes, failures, outdatedCount: startupContext.outdatedIds().length };
   }
 
   function failureResult(error) {

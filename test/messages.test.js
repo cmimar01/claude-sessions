@@ -7,7 +7,6 @@ test('the result of an update names changes, outdated sessions and failures', ()
   const { title, lines, outdatedCount } = messages.updateResult({
     changes: ['Claude Code: 1 → 2'],
     failures: ['a@m: geht nicht'],
-    orphaned: ['b@m'],
     outdatedCount: 2,
   });
   assert.equal(title, 'Claude Code und Plugins aktualisiert');
@@ -21,14 +20,11 @@ test('the result of an update names changes, outdated sessions and failures', ()
     '',
     'Fehlgeschlagen:',
     'a@m: geht nicht',
-    '',
-    'Nicht mehr im Marketplace, entfernen mit:',
-    'claude plugin uninstall b@m',
   ]);
 });
 
 test('an update without changes and one that failed say so', () => {
-  const unchanged = { changes: [], failures: [], orphaned: [], outdatedCount: 0 };
+  const unchanged = { changes: [], failures: [], outdatedCount: 0 };
   assert.deepEqual(messages.updateResult(unchanged).lines, ['Alles war schon aktuell.']);
   const failed = { ...unchanged, failures: ['a@m: geht nicht'] };
   assert.equal(messages.updateResult(failed).lines[0], 'Nichts aktualisiert.');

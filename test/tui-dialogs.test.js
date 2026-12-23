@@ -448,7 +448,7 @@ test('the tools are updated while everything else goes on, and P shows the resul
   assert.equal(ui.changes().length, 1);
   assert.match(ui.model().message, /läuft noch/);
 
-  const result = { changes: ['Claude Code: 1 → 2'], failures: [], orphaned: [], outdatedCount: 2 };
+  const result = { changes: ['Claude Code: 1 → 2'], failures: [], outdatedCount: 2 };
   ui.event('update-tools-ended', { result });
   end(result);
   await ui.settled();
@@ -467,7 +467,7 @@ test('the tools are updated while everything else goes on, and P shows the resul
 
 test('a result without outdated sessions has nothing to answer, and Esc in the list drops one', async () => {
   const ui = setupDialogs();
-  const result = { changes: [], failures: [], orphaned: [], outdatedCount: 0 };
+  const result = { changes: [], failures: [], outdatedCount: 0 };
   ui.event('update-tools-ended', { result });
   ui.press("'p");
   assert.deepEqual(ui.model().dialog.buttons.map(({ label }) => label), ['Schliessen']);

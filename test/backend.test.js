@@ -503,7 +503,7 @@ test('the backend stays until an update of the tools is done', async (t) => {
   await left;
   fs.writeFileSync(env.UPDATE_GATE, '');
   await backend.ended;
-  assert.equal(setup.claudeLog('command').length, 7, 'also the versions after the update');
+  assert.equal(setup.claudeLog('command').length, 9, 'also the versions after the update');
   assert.equal(JSON.parse(fs.readFileSync(env.FAKE_CLAUDE_TOOLS, 'utf8')).cli, '2');
 });
 

@@ -2,12 +2,11 @@ const messages = require('../client/messages');
 
 const count = (number, one, several) => (number ? [`${number} ${number === 1 ? one : several}`] : []);
 
-function summaryOf({ error, changes, failures, orphaned, outdatedCount }) {
+function summaryOf({ error, changes, failures, outdatedCount }) {
   if (error) return error;
   const parts = [
     ...count(changes.length, 'neue Version', 'neue Versionen'),
     ...count(failures.length, 'Fehler', 'Fehler'),
-    ...count(orphaned.length, 'Plugin nicht mehr im Marketplace', 'Plugins nicht mehr im Marketplace'),
     ...count(outdatedCount, 'veraltete Session', 'veraltete Sessions'),
   ];
   if (changes.length) return parts.join(', ');
