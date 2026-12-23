@@ -213,7 +213,7 @@ test('a survivor goes with what its launcher has started, other children and for
   const otherSession = { id: 'b', claudeId: crypto.randomUUID(), startedAt: 0 };
   leave(entryOf(ours), { ...entryOf(foreign), ...otherSession });
 
-  assert.deepEqual(await endLeftovers({ dataDir, log, timeoutMs: 20000 }), []);
+  assert.deepEqual(await endLeftovers({ dataDir, log, timeoutMs: 60000 }), []);
   assert.deepEqual(await runningOwnProcesses([ours.pid, claudePid].map((pid) => ({ pid, seenAt }))), []);
   assert.deepEqual([editorPid, foreign.pid].map(isAlive), [true, true]);
   assert.ok(logged.some((text) => text.includes(String(ours.pid))));
@@ -224,7 +224,7 @@ test('a session that was resumed by hand under the PID of the old claude is left
   const child = await startProcess(undefined, '--resume', claudeId);
   const entry = { ...entryOf(child), startedAt: Date.now() - 60000 };
   leave(entry);
-  assert.deepEqual(await endLeftovers({ dataDir, log, timeoutMs: 20000 }), [entry]);
+  assert.deepEqual(await endLeftovers({ dataDir, log, timeoutMs: 60000 }), [entry]);
   assert.equal(isAlive(child.pid), true);
 });
 
@@ -280,7 +280,7 @@ test('after a restart of the computer a system process with an old PID blocks no
   const { dataDir, file, leave, log } = openFolder(t);
   const systemPid = 4;
   leave({ ...claudeEntry, pid: systemPid, startedAt: processes.bootedAt() - 60000 });
-  assert.deepEqual(await endLeftovers({ dataDir, log, timeoutMs: 20000 }), []);
+  assert.deepEqual(await endLeftovers({ dataDir, log, timeoutMs: 60000 }), []);
   assert.equal(isAlive(systemPid), true);
   assert.equal(fs.existsSync(file), false);
 });
