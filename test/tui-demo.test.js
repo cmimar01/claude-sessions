@@ -83,7 +83,8 @@ describe('the demo', { concurrency: true }, () => {
     };
     click('Doku überarbeiten');
     await demo.sees('F2 zurück zu Claude');
-    await demo.sees('https://example.com/anleitung');
+    // The first picture is as large as the session was before. Once its last row stands on the frame, nothing moves.
+    await until(() => /https:\/\/example\.com\/anleitung[^]*«hilfe» zeigt[^\n]*\n[^\n]*╯$/m.test(demo.screen()));
     click('https://example.com', 16);
     await demo.sees('Demo, nicht geöffnet: https://example.com/anleitung?kapitel=3');
     click('[Image #1]', 16);

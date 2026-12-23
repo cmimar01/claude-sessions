@@ -95,7 +95,8 @@ describe('claude in the terminal UI', { concurrency: true }, () => {
 
   test('taking over from the window in the middle of an answer loses nothing', async (t) => {
     const shell = await openShell(t);
-    const gui = await connect({ kind: 'gui', dataDir: shell.dataDir });
+    // The backend may not have noticed yet that the connection before has gone.
+    const gui = await connect({ kind: 'gui', dataDir: shell.dataDir, takeOver: true });
     await gui.call('attach', { id: shell.id, cols: 150, rows: 45 });
     let hasBegun = false;
     gui.on('pty-data', ({ data }) => (hasBegun ||= data.includes('Zeile')));

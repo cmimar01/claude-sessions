@@ -1,3 +1,4 @@
+const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const { once } = require('node:events');
 const fs = require('node:fs');
@@ -81,7 +82,7 @@ async function openShell(t) {
         await until(() => !shell.screen().includes(question));
       }
       return shell.screen().includes(text);
-    });
+    }).catch(({ message }) => assert.fail(`${message}\n${shell.screen()}`));
     return { before, ...JSON.parse(fs.readFileSync(processFile, 'utf8')) };
   }
 
