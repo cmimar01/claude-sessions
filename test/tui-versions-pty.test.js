@@ -10,7 +10,7 @@ const { version } = require('../package.json');
 const { until } = require('./claude-setup');
 const { readJsonLines } = require('./json-lines');
 const { endOwnProcesses } = require('./own-processes');
-const { startReleaseServer } = require('./release-server');
+const { newerThanApp, offerNewerThanApp } = require('./release-server');
 const { ANSWERABLE_MS, fixture, openShell } = require('./tui-shell');
 
 const isWindows = process.platform === 'win32';
@@ -45,7 +45,7 @@ test('the terminal UI replaces a backend of another version only if the user agr
 });
 
 test('the terminal UI updates the app: it asks, ends and leaves the rest to a silent installer', async (t) => {
-  const releases = await startReleaseServer();
+  const releases = await offerNewerThanApp();
   t.after(releases.close);
   let recordFile;
   const records = () => readJsonLines(recordFile);
@@ -66,9 +66,9 @@ test('the terminal UI updates the app: it asks, ends and leaves the rest to a si
     });
   }
   const shell = await openShell(t, { startBackend });
-  const { pid, ppid } = await shell.startTui('Version 0.7.0 ist da');
+  const { pid, ppid } = await shell.startTui(`Version ${newerThanApp} ist da`);
   shell.proc.write('v');
-  const question = 'Auf Version 0.7.0 aktualisieren und alle Sessions';
+  const question = `Auf Version ${newerThanApp} aktualisieren und alle Sessions`;
   await answer(shell, question, 'n');
   await until(() => !shell.screen().includes(question));
   assert.deepEqual([shell.alivePids().length, releases.requests.length], [1, 1]);
@@ -76,7 +76,7 @@ test('the terminal UI updates the app: it asks, ends and leaves the rest to a si
   shell.proc.write('v');
   await answer(shell, question, 'j');
   assert.equal(await shell.untilEnded(), '0');
-  assert.match(shell.screen().replaceAll('\n', ''), /Claude Sessions wird jetzt auf Version 0\.7\.0 aktualisiert\./);
+  assert.match(shell.screen().replaceAll('\n', ''), new RegExp(`Claude Sessions wird jetzt auf Version ${newerThanApp.replaceAll('.', '\\.')} aktualisiert\\.`));
   await until(() => records().length);
   const [{ args, pids, alive }] = records();
   assert.deepEqual([args, alive], [isWindows ? ['--updated', '/S'] : [], []]);
