@@ -59,6 +59,27 @@ test('a launcher goes with the claude it has started, everything else that was o
   assert.deepEqual(pidsToEnd(claudeEntry, table), [1000, 1001, 1002]);
 });
 
+// A launcher keeps the session id in its command line, a claude below it that sets its title erases its own.
+const erased = { pid: 1001, parentPid: 1000, startedAt: claudeProcess.startedAt + 300, commandLine: '' };
+const erasedCases = {
+  'started with its launcher goes with it': [erased, [1000, 1001], false],
+  'whose start cannot be read': [{ ...erased, startedAt: null }, [], true],
+  // A slow launcher, or something that a claude with a command line has started.
+  'started later': [{ ...erased, startedAt: claudeProcess.startedAt + 2001 }, [], true],
+  'started before the launcher is not its own': [{ ...erased, startedAt: claudeProcess.startedAt - 10 }, [1000], false],
+  'of another parent is not its own': [{ ...erased, parentPid: 1 }, [1000], false],
+};
+
+for (const [name, [child, ended, isUncertain]] of Object.entries(erasedCases)) {
+  test(`a claude without a command line ${name}${isUncertain ? ' keeps the session from starting, nothing is ended' : ''}`, () => {
+    const { toEnd, uncertain } = findLeftovers([claudeEntry], [claudeProcess, child], 0);
+    assert.deepEqual(toEnd.map(({ pid }) => pid), ended);
+    // The launcher can end by itself. Then the child still has to keep the session from starting.
+    const childEntry = { ...claudeEntry, pid: child.pid, startedAt: child.startedAt ?? recordedAt };
+    assert.deepEqual(uncertain, isUncertain ? [claudeEntry, childEntry] : []);
+  });
+}
+
 test('of a setup only the shell goes', () => {
   const child = { pid: 1001, parentPid: 1000, startedAt: recordedAt + 1600, commandLine: 'npm install' };
   assert.deepEqual(pidsToEnd(setupEntry, [setupProcess, child]), [1000]);
@@ -70,7 +91,6 @@ const uncertainCases = {
     { commandLine: null, startedAt: recordedAt + 2001 },
     false,
   ],
-  'if nothing of it can be read': [{ commandLine: null, startedAt: null }, true],
   'if its command line fits and its time cannot be read': [{ startedAt: null }, true],
   'but not if nothing can be read and the computer was started later': [
     { commandLine: null, startedAt: null },
@@ -79,7 +99,7 @@ const uncertainCases = {
   ],
   'if the session was resumed by hand under the same PID': [{ startedAt: recordedAt + 60000 }, true],
   'if it has erased its command line': [{ commandLine: '' }, true],
-  'if its command line names no session': [{ commandLine: 'claude' }, true],
+  'but not if another program has got the PID at once': [{ commandLine: 'notepad.exe' }, false],
   'but not if it names another session': [{ commandLine: `claude --resume ${crypto.randomUUID()}` }, false],
   'but not if another program has got the PID later': [{ commandLine: 'notepad.exe', startedAt: recordedAt + 60000 }, false],
 };
@@ -92,10 +112,17 @@ for (const [name, [differences, isUncertain, bootedAt = 0]] of Object.entries(un
   });
 }
 
-test('an entry without a time stays uncertain if nothing of the process can be read', () => {
-  const entry = { ...claudeEntry, startedAt: undefined };
-  const { uncertain } = findLeftovers([entry], [{ ...claudeProcess, commandLine: null, startedAt: null }], recordedAt);
-  assert.deepEqual(uncertain, [entry]);
+test('if nothing of the process can be read, the session waits for one start of the backend only', () => {
+  const unknown = { ...claudeProcess, commandLine: null, startedAt: null };
+  for (const entry of [claudeEntry, { ...claudeEntry, startedAt: undefined }]) {
+    const { toEnd, uncertain } = findLeftovers([entry], [unknown], recordedAt);
+    assert.deepEqual([toEnd, uncertain], [[], [{ ...entry, isUnknown: true }]]);
+    assert.deepEqual(findLeftovers(uncertain, [unknown], recordedAt), { toEnd: [], uncertain: [] });
+  }
+  const seen = { ...claudeEntry, isUnknown: true };
+  assert.deepEqual(findLeftovers([seen], [{ ...unknown, isUnchecked: true }], 0).uncertain, [seen], 'nobody has looked');
+  assert.deepEqual(findLeftovers([seen], [{ ...claudeProcess, startedAt: null }], 0).uncertain, [seen], 'it names the session');
+  assert.deepEqual(findLeftovers([seen], [claudeProcess], 0).toEnd.map(({ pid }) => pid), [1000]);
 });
 
 function openFolder(t) {
@@ -111,13 +138,14 @@ function openFolder(t) {
   const file = path.join(dataDir, 'running.json');
   // Stays until it is ended. With `args` in its command line, as claude has its session id.
   async function startProcess(code = 'setInterval(() => {}, 1000)', ...args) {
-    const child = spawn(process.execPath, ['-e', `${code}; console.log('up')`, '--', ...args], {
-      stdio: ['ignore', 'pipe', 'ignore'],
-      windowsHide: true,
-    });
+    const child = startProgram(process.execPath, ['-e', `${code}; console.log('up')`, '--', ...args]);
+    await once(child.stdout, 'data');
+    return child;
+  }
+  function startProgram(file, args) {
+    const child = spawn(file, args, { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
     children.push(child);
     startTimes.set(child, Date.now());
-    await once(child.stdout, 'data');
     return child;
   }
   return {
@@ -126,6 +154,7 @@ function openFolder(t) {
     logged,
     log: (text) => logged.push(text),
     startProcess,
+    startProgram,
     entryOf: (child) => ({ ...claudeEntry, pid: child.pid, startedAt: startTimes.get(child) }),
     leave: (...entries) => fs.writeFileSync(file, JSON.stringify({ pid: oldBackend, processes: entries })),
     read: () => JSON.parse(fs.readFileSync(file, 'utf8')),
@@ -199,13 +228,51 @@ test('a session that was resumed by hand under the PID of the old claude is left
   assert.equal(isAlive(child.pid), true);
 });
 
-test('a claude that has erased its command line is left alone', { skip: process.platform !== 'linux' }, async (t) => {
+const onLinux = { skip: process.platform !== 'linux' };
+
+test('a claude that has erased its command line is left alone', onLinux, async (t) => {
   const { dataDir, leave, log, startProcess, entryOf } = openFolder(t);
   const child = await startProcess("process.title = 'claude'; setInterval(() => {}, 1000)", '--resume', claudeId);
   const entry = entryOf(child);
   leave(entry);
   assert.deepEqual(await endLeftovers({ dataDir, log }), [entry]);
   assert.equal(isAlive(child.pid), true);
+});
+
+// The launcher stays, as it does not `exec`.
+async function startLauncher({ dataDir, startProgram }, t) {
+  const script = path.join(dataDir, 'claude');
+  const pidFile = path.join(dataDir, 'claude-pid');
+  const code = `process.title = 'claude'; require('fs').writeFileSync('${pidFile}', String(process.pid)); setInterval(() => {}, 1000)`;
+  fs.writeFileSync(script, `#!/bin/sh\n"${process.execPath}" -e "${code}" -- "$@"\necho ended\n`, { mode: 0o755 });
+  const launcher = startProgram(script, ['--resume', claudeId]);
+  await until(() => fs.existsSync(pidFile) && fs.readFileSync(pidFile, 'utf8') !== '');
+  const claude = { pid: Number(fs.readFileSync(pidFile, 'utf8')), seenAt: Date.now() };
+  t.after(() => endOwnProcesses(() => [claude]));
+  return { launcher, claudePid: claude.pid };
+}
+
+test('a claude that has erased its command line goes with its launcher', onLinux, async (t) => {
+  const folder = openFolder(t);
+  const { launcher, claudePid } = await startLauncher(folder, t);
+  folder.leave(folder.entryOf(launcher));
+  assert.deepEqual(await endLeftovers(folder), []);
+  assert.deepEqual([launcher.pid, claudePid].map(isAlive), [false, false]);
+});
+
+test('the lookup tells which processes have erased their command line, and nothing else of them', onLinux, async (t) => {
+  const { startProcess } = openFolder(t);
+  const keepRunning = 'setInterval(() => {}, 1000)';
+  const [claude, other, plain] = await Promise.all([
+    startProcess(`process.title = 'claude'; ${keepRunning}`, claudeId),
+    startProcess(`process.title = 'npm exec geheim'; ${keepRunning}`, claudeId),
+    startProcess(keepRunning, 'geheim'),
+  ]);
+  const lineOf = async ({ pid }, asked = []) =>
+    (await processes.readProcesses(asked, 20000, [claudeId])).find((found) => found.pid === pid).commandLine;
+  assert.deepEqual(await Promise.all([claude, other, plain].map((child) => lineOf(child))), ['', null, null]);
+  assert.equal(await lineOf(other, [other.pid]), '');
+  assert.match(await lineOf(plain, [plain.pid]), / geheim $/);
 });
 
 test('after a restart of the computer a system process with an old PID blocks no session', { skip: process.platform !== 'win32' }, async (t) => {
@@ -237,26 +304,58 @@ test('a process whose time has changed since the lookup is not ended', async (t)
 });
 
 test('if the lookup fails nothing is ended and the session has to wait until the process is gone', async (t) => {
-  const { dataDir, leave, log, logged, startProcess, entryOf } = openFolder(t);
+  const { dataDir, leave, log, logged, read, startProcess, entryOf } = openFolder(t);
   const child = await startProcess(undefined, claudeId);
   const entry = entryOf(child);
   leave(entry, { ...entryOf(child), id: 'c', startedAt: processes.bootedAt() - 60000 });
   const failing = { ...processes, readProcesses: async () => assert.fail('no access') };
   const blocked = await endLeftovers({ dataDir, log, processes: failing });
-  assert.deepEqual(blocked, [entry]);
+  const waiting = { ...entry, isUnknown: true };
+  assert.deepEqual(blocked, [waiting]);
   assert.equal(isAlive(child.pid), true);
   assert.equal(logged.length, 2);
+  assert.deepEqual(read().processes, [waiting], 'the next backend knows it, also if this one starts nothing');
 
   const running = createRunningFile({ dataDir, log, blocked });
   assert.equal(running.blockingPid('a'), child.pid);
   assert.equal(running.blockingPid('b'), undefined);
   running.add({ pid: 11, id: 'b', claudeId })();
-  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dataDir, 'running.json'))).processes, [entry], 'the next backend tries again');
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dataDir, 'running.json'))).processes, [waiting], 'the next backend tries again');
   const seenAt = Date.now();
   child.kill('SIGKILL');
   await untilGone([{ pid: child.pid, seenAt }]);
   assert.equal(running.blockingPid('a'), undefined);
   assert.equal(fs.existsSync(path.join(dataDir, 'running.json')), false);
+});
+
+test('a lookup that takes too long keeps the session waiting, however often', async (t) => {
+  const { dataDir, leave, log, startProcess, entryOf } = openFolder(t);
+  const entry = entryOf(await startProcess());
+  leave(entry);
+  const slow = { ...processes, readProcesses: async () => Promise.reject(Object.assign(new Error('timeout'), { killed: true })) };
+  for (let start = 0; start < 3; start++) {
+    assert.deepEqual(await endLeftovers({ dataDir, log, processes: slow }), [entry]);
+  }
+});
+
+test('what a launcher has started keeps the session from starting too, if it cannot be ended in time', async (t) => {
+  const { dataDir, leave, log, read, startProcess } = openFolder(t);
+  const [launcher, claude] = await Promise.all([startProcess(), startProcess()]);
+  const entry = { ...claudeEntry, pid: launcher.pid };
+  leave(entry);
+  const child = { ...claudeProcess, pid: claude.pid, parentPid: launcher.pid };
+  const slow = {
+    ...processes,
+    readProcesses: async () => [{ ...claudeProcess, pid: launcher.pid }, child],
+    endProcesses: async () => {
+      launcher.kill('SIGKILL');
+      await once(launcher, 'exit');
+    },
+  };
+  const blocked = await endLeftovers({ dataDir, log, processes: slow, timeoutMs: 500 });
+  assert.deepEqual(blocked, [{ ...entry, pid: claude.pid, startedAt: child.startedAt }]);
+  assert.deepEqual(read().processes, blocked, 'the next backend knows it');
+  assert.equal(createRunningFile({ dataDir, log, blocked }).blockingPid('a'), claude.pid);
 });
 
 test('a survivor that cannot be ended in time keeps its session from starting', async (t) => {
