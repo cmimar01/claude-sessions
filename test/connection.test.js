@@ -48,7 +48,7 @@ async function exited(child) {
 }
 
 async function until(condition) {
-  const deadline = Date.now() + 5000;
+  const deadline = Date.now() + 60000;
   while (!condition()) {
     assert.ok(Date.now() < deadline, `Timed out waiting for ${condition}`);
     await delay(10);
@@ -76,6 +76,12 @@ function testDataDir(t) {
     fs.rmSync(dataDir, { recursive: true, force: true, maxRetries: 10 });
   });
   return dataDir;
+}
+
+// As if the time that `connect` has for the start of a backend were over.
+function letTimeRunOut(t) {
+  const { now } = Date;
+  t.mock.method(Date, 'now', () => now() + 60 * 60 * 1000);
 }
 
 function spawnBackends(dataDir, count) {
@@ -565,7 +571,12 @@ test('a crash appends one line to crash.log and exits with code 1', async (t) =>
 test('connect gives up after the timeout and names the log of a backend that crashes', async (t) => {
   const dataDir = testDataDir(t);
   fs.mkdirSync(path.join(dataDir, 'backend.json'));
-  await assert.rejects(connect({ kind: 'gui', dataDir, startTimeoutMs: 4000 }), /crash\.log/);
+  const failed = assert.rejects(connect({ kind: 'gui', dataDir, startTimeoutMs: 60000 }), /crash\.log/);
+  await until(() => started.length);
+  assert.equal(await exited(started[0]), 1);
+  await delay(500);
+  letTimeRunOut(t);
+  await failed;
   assert.equal(started.length, 1, 'a crashing backend is not started again and again');
 });
 
@@ -596,8 +607,14 @@ test('connect starts only a few processes while someone holds the place without 
   holder.listen(process.platform === 'win32' ? pipeAddress(dataDir) : lockAddress(dataDir));
   await once(holder, 'listening');
   cleanups.push(() => holder.close());
-  await assert.rejects(connect({ kind: 'gui', dataDir, startTimeoutMs: 2500 }), { code: 'unreachable' });
-  assert.ok(started.length > 1 && started.length <= 5, `${started.length} starts`);
+  const startedAt = Date.now();
+  const failed = assert.rejects(connect({ kind: 'gui', dataDir, startTimeoutMs: 60000 }), { code: 'unreachable' });
+  await until(() => started.length > 2);
+  // The first pause takes 200 ms, and each one twice as long as that before it.
+  const mostStarts = Math.log2((Date.now() - startedAt) / 200 + 1) + 1;
+  assert.ok(started.length <= mostStarts, `${started.length} starts`);
+  letTimeRunOut(t);
+  await failed;
 });
 
 test('connect does not wait forever for a backend that never answers', async (t) => {

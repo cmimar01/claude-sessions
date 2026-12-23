@@ -103,7 +103,7 @@ test('who asks during an update gets the result of the same one', async (t) => {
 
 test('a step that takes too long is ended and reported, the others still run', async (t) => {
   // Long enough for the other commands on a slow machine.
-  const { toolsUpdate, commands, claudesGone } = openUpdate(t, { updateWaitsFor: 'never' }, { commandTimeoutMs: 2000 });
+  const { toolsUpdate, commands, claudesGone } = openUpdate(t, { updateWaitsFor: 'never' }, { commandTimeoutMs: 5000 });
   const { changes, failures } = await toolsUpdate.update();
   assert.deepEqual(failures, ['Claude Code: Dauerte zu lange und wurde abgebrochen.']);
   assert.deepEqual(changes, ['a@m: 1 → 2']);

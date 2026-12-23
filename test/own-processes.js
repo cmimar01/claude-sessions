@@ -20,7 +20,7 @@ async function runningOwnProcesses(known) {
 
 // Asking when a process was started takes long, so only for those that do not go at once. `describe` adds to the failure
 // what may help to understand it.
-async function untilGone(known, { sureAfterMs = 2000, timeoutMs = 10000, describe = () => '' } = {}) {
+async function untilGone(known, { sureAfterMs = 2000, timeoutMs = TIMEOUT_MS, describe = () => '' } = {}) {
   const startedAt = Date.now();
   while (known.some(({ pid }) => isAlive(pid))) {
     const waited = Date.now() - startedAt;

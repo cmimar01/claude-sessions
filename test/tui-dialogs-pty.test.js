@@ -19,6 +19,8 @@ test('a session is created, renamed, tagged and removed through the dialogs', as
     return sessions.find((entry) => entry.name === name);
   };
   const sees = (text) => until(() => screen().includes(text));
+  // A dialog can close after the backend has already done what it was asked for.
+  const closes = (title) => until(() => !screen().includes(`─ ${title} ─`));
   const press = async (...keys) => {
     for (const key of keys) {
       proc.write(key);
@@ -44,11 +46,13 @@ test('a session is created, renamed, tagged and removed through the dialogs', as
   await sees('─ Umbenennen ─');
   await press(' neu', ENTER);
   await until(() => stored('Zwei neu'));
+  await closes('Umbenennen');
   await delay(PAUSE_MS);
   await press('o');
   await sees('─ Notiz und Tags ─');
   await press('\t', '#eins zwei', ENTER);
   await sees('#eins #zwei');
+  await closes('Notiz und Tags');
   assert.deepEqual([stored('Zwei neu').tags, stored('Zwei neu').note], [['eins', 'zwei'], 'Notiz']);
 
   await delay(PAUSE_MS);
