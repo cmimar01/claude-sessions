@@ -2,7 +2,8 @@
 // a pseudo console wraps long output. Lines typed into it: "exit <code>", "hook <event as JSON>",
 // "print <output as JSON>", "count <number>" and "flood". After "keys" it only logs and repeats what arrives.
 // With FAKE_CLAUDE_TOOLS it answers the commands around versions and updates. That file holds { cli, plugins },
-// { marketplaces }, the versions after an update as { newCli, newPlugins } and the commands that fail as { failing }.
+// { marketplaces }, the versions after an update as { newCli, newPlugins }, the commands that fail as { failing } and the
+// plugins that their marketplace no longer lists as { orphaned }.
 // "update" only ends once the file named in { updateWaitsFor } exists.
 const { execFileSync } = require('child_process');
 const fs = require('fs');
@@ -108,7 +109,9 @@ async function answerToolCommand() {
   const update = (changes) => fs.writeFileSync(FAKE_CLAUDE_TOOLS, JSON.stringify({ ...tools, ...changes }));
   if (command === '--version') console.log(`${tools.cli} (Claude Code)`);
   if (command === 'plugin list --json') {
-    console.log(JSON.stringify(Object.entries(tools.plugins).map(([id, version]) => ({ id, version }))));
+    const errorDetails = (id) => (tools.orphaned?.includes(id) ? [{ type: 'plugin-not-found' }] : []);
+    const plugins = Object.entries(tools.plugins).map(([id, version]) => ({ id, version, errorDetails: errorDetails(id) }));
+    console.log(JSON.stringify(plugins));
   }
   if (command === 'plugin marketplace list --json') console.log(JSON.stringify(tools.marketplaces.map((name) => ({ name }))));
   if (command === 'update') {

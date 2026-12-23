@@ -51,12 +51,16 @@ function createToolsUpdate({
     }
   }
 
-  async function installedVersions() {
+  async function installedTools() {
     const [cli, plugins] = await Promise.all([runClaude(['--version']), runClaude(['plugin', 'list', '--json'])]);
     if (!cli.ok) throw new VersionsUnreadableError(`claude --version: ${cli.output}`);
     if (!plugins.ok) throw new VersionsUnreadableError(`claude plugin list: ${plugins.output}`);
-    const pluginVersions = JSON.parse(plugins.output).map((plugin) => [plugin.id, plugin.version]);
-    return new Map([[cliLabel, cli.output.split(' ')[0]], ...pluginVersions]);
+    const installedPlugins = JSON.parse(plugins.output);
+    const pluginVersions = installedPlugins.map((plugin) => [plugin.id, plugin.version]);
+    const orphaned = installedPlugins
+      .filter((plugin) => plugin.errorDetails?.some((detail) => detail.type === 'plugin-not-found'))
+      .map((plugin) => plugin.id);
+    return { versions: new Map([[cliLabel, cli.output.split(' ')[0]], ...pluginVersions]), orphaned };
   }
 
   async function marketplacePluginIds(names) {
@@ -67,8 +71,9 @@ function createToolsUpdate({
   }
 
   async function updateTools() {
-    const before = await installedVersions();
-    const pluginIds = await marketplacePluginIds([...before.keys()]);
+    const { versions: before, orphaned } = await installedTools();
+    const listedPluginIds = [...before.keys()].filter((id) => !orphaned.includes(id));
+    const pluginIds = await marketplacePluginIds(listedPluginIds);
     const steps = [
       [cliLabel, ['update']],
       ['Marketplaces', ['plugin', 'marketplace', 'update']],
@@ -81,11 +86,11 @@ function createToolsUpdate({
       const result = await runClaude(args);
       if (!result.ok) failures.push(`${label}: ${result.output}`);
     }
-    const changes = versionChanges(before, await installedVersions());
+    const changes = versionChanges(before, (await installedTools()).versions);
     progress = null;
     areCommandsRunning = false;
     await startupContext.check();
-    return { changes, failures, outdatedCount: startupContext.outdatedIds().length };
+    return { changes, failures, orphaned, outdatedCount: startupContext.outdatedIds().length };
   }
 
   function failureResult(error) {

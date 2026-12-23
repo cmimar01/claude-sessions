@@ -40,7 +40,8 @@ function openUpdate(t, changes, options) {
 test('updates claude, the marketplaces and their plugins and returns what has changed', async (t) => {
   const { toolsUpdate, progress, commands, claudeLog, homeDir } = openUpdate(t);
   const result = await toolsUpdate.update();
-  assert.deepEqual(result, { changes: ['Claude Code: 1.0.0 → 1.1.0', 'a@m: 1 → 2'], failures: [], outdatedCount: 2 });
+  const expected = { changes: ['Claude Code: 1.0.0 → 1.1.0', 'a@m: 1 → 2'], failures: [], orphaned: [], outdatedCount: 2 };
+  assert.deepEqual(result, expected);
   const updates = ['update', 'plugin marketplace update', 'plugin update a@m', 'plugin update b@m'];
   assert.deepEqual(commands().slice(3, 7), updates);
   assert.deepEqual(commands().slice(0, 3).sort(), [...readCommands].sort());
@@ -75,6 +76,13 @@ test('a failing step is reported and the others still run', async (t) => {
   assert.deepEqual(changes, []);
   assert.deepEqual(failures, ['Claude Code: update geht nicht', 'a@m: plugin update a@m geht nicht']);
   assert.ok(commands().includes('plugin update b@m'));
+});
+
+test('a plugin that its marketplace no longer lists is not updated but reported', async (t) => {
+  const { toolsUpdate, commands } = openUpdate(t, { orphaned: ['b@m'] });
+  const { failures, orphaned } = await toolsUpdate.update();
+  assert.deepEqual([failures, orphaned], [[], ['b@m']]);
+  assert.ok(!commands().includes('plugin update b@m'));
 });
 
 for (const [command, label] of [
