@@ -80,7 +80,7 @@ Node.js-Version laut `.nvmrc`: 24. Das Backend läuft dabei mit dem Node.js, das
 | Link öffnen | Strg+Klick auf einen Link oder eine URL im Text (nur `http`/`https`). Hat Claude Code die Maus übernommen, öffnet es den Link selbst |
 | Neue Zeile im Prompt | Strg+Enter oder Shift+Enter |
 | Session durchsuchen | Strg+F öffnet die Suche im Transcript-Modus von Claude Code (Strg+O, dann `/`). `n`/`N` springt zum nächsten oder vorigen Treffer, Esc oder `q` schliesst den Modus. Sessions starten dafür immer im Fullscreen-Modus |
-| Skill-Verlauf | Der Streifen rechts vom Terminal zählt die Skills der Session. Ein Klick klappt ihn zur Spalte auf und wieder zu, die App merkt sich das. Die Spalte zeigt je Skill die Zeit (an älteren Tagen das Datum), wer ihn gestartet hat (du oder Claude) und die erste Zeile der Argumente, die neusten zuoberst. Ein Klick auf einen Eintrag zeigt die Argumente ganz. Neustart, Resume und `/clear` behalten den Verlauf, ein Fork beginnt mit einem eigenen. Eingebaute Befehle wie `/model` und Skills, deren Aufruf fehlgeschlagen ist, erscheinen nicht. In der Terminal-Oberfläche wechselt `S` zwischen Aktionen und Skill-Verlauf, Enter zeigt die Argumente ganz; dafür braucht das Fenster mindestens 24 Zeilen |
+| Skill-Verlauf | Der Streifen rechts vom Terminal zählt die Skills der Session. Ein Klick klappt ihn zur Spalte auf und wieder zu, die App merkt sich das. Die Spalte zeigt je Skill die Zeit (an älteren Tagen das Datum), wer ihn gestartet hat (du oder Claude) und die erste Zeile der Argumente, die neusten zuoberst. Ein Klick auf einen Eintrag zeigt die Argumente ganz. Neustart, Resume und `/clear` behalten den Verlauf, ein Fork beginnt mit einem eigenen. Eingebaute Befehle wie `/model` und Skills, deren Aufruf fehlgeschlagen ist, erscheinen nicht. In der Terminal-Oberfläche öffnet ihn die Taste S |
 | Frühere Prompts der Session | Alt+Pfeil hoch / Alt+Pfeil runter |
 | Status «arbeitet» zurücksetzen | Esc oder Strg+C |
 | Claude Code und Plugins aktualisieren | Knopf oben in der Seitenleiste. Führt nacheinander `claude update`, `claude plugin marketplace update` und `claude plugin update` für jedes Plugin aus einem konfigurierten Marketplace aus. Plugins aus dem claude.ai-Konto (`@synced`) und von Claude Code mitgelieferte (`@builtin`) lassen sich so nicht aktualisieren und bleiben aussen vor. Ein Kasten in der Seitenleiste zeigt danach die geänderten Versionen und, was fehlgeschlagen ist. Das Update läuft auch bei geschlossenem Fenster zu Ende. Laufende Sessions mit altem Stand bekommen ein ↻ hinter dem Namen, auch wenn schon vorher ausserhalb der App aktualisiert wurde, und übernehmen den neuen Stand mit «Neu starten». «Alle neu starten» im Kasten oder «Veraltete Sessions neu starten» im Kontextmenü startet alle markierten Sessions neu, ohne die Ansicht zu wechseln. Wartende starten sofort neu. Arbeitende und solche mit offener Freigabe starten neu, sobald Claude die Antwort beendet hat. Bricht man eine Antwort mit Esc ab, wartet die Session bis zum Ende der nächsten Antwort. Text, der im Eingabefeld steht, aber nicht abgeschickt ist, geht beim Neustart verloren |
@@ -139,6 +139,7 @@ In der Liste wirken einzelne Buchstaben sofort. Das Feld «Aktionen» nennt sie,
 | P | Claude Code und Plugins aktualisieren, danach das Ergebnis zeigen |
 | E | Einstellungen und Suche nach Updates der App |
 | V | Neue Version der App installieren, wenn eine da ist |
+| S | Zwischen Aktionen und Skill-Verlauf wechseln. Im Verlauf wählt ↑ ↓ einen Eintrag, Enter zeigt die Argumente ganz, Esc führt zur Liste und Tab wieder zurück. Das Terminal braucht dafür mindestens 24 Zeilen |
 | X oder zweimal Strg+C | Terminal-Oberfläche schliessen, die Sessions laufen weiter |
 | Q | Alles beenden: alle Sessions, das Backend und die Terminal-Oberfläche. Laufen Sessions, fragt sie vorher |
 
@@ -164,11 +165,11 @@ Alle anderen Tasten gehen an Claude Code, auch Esc und Strg+C.
 
 ### Maus und Zwischenablage
 
-- **Liste:** Ein Klick wählt eine Session, ein Doppelklick öffnet sie. Ein Klick auf einen Tag filtert danach, ein Klick auf eine Freigabe geht zu ihrer Session. Das Mausrad blättert. Auch Aktionen, Tasten in der untersten Zeile sowie Felder und Knöpfe der Dialoge lassen sich anklicken. Ein Klick auf die andere Seite wechselt dorthin.
+- **Liste:** Ein Klick wählt eine Session, ein Doppelklick öffnet sie. Ein Klick auf einen Tag filtert danach, ein Klick auf eine Freigabe geht zu ihrer Session. Das Mausrad blättert. Im Skill-Verlauf wählt ein Klick einen Eintrag, ein Doppelklick zeigt die Argumente ganz. Auch Aktionen, Tasten in der untersten Zeile sowie Felder und Knöpfe der Dialoge lassen sich anklicken. Ein Klick auf die andere Seite wechselt dorthin.
 - **Bei Claude, wenn Claude Code die Maus übernommen hat:** Klicken, Ziehen und Mausrad gehen an Claude Code. Kopiert es etwas, landet das in der Zwischenablage.
 - **Bei Claude, sonst:** Ziehen markiert Text nur auf der rechten Seite, auch über mehrere Zeilen und zurück in den Verlauf. Loslassen kopiert ihn. Rechtsklick kopiert eine Markierung. Ohne Markierung fügt er anders als im Fenster nichts ein, dafür gibt es Strg+V.
-- **Pfade, Bilder und Links:** Ein Doppelklick markiert und kopiert einen ganzen Pfad oder eine Adresse. Strg+Klick öffnet Datei, Ordner, Bild oder Webadresse wie im Fenster, auf dem Rechner, auf dem die Terminal-Oberfläche läuft. Gibt es das Ziel nicht, ertönt ein Signalton.
-- **Als Session starten:** Enthält die Markierung oder die Kopie eine `claude`-Zeile, nennt die unterste Zeile die Taste dafür.
+- **Pfade, Bilder und Links:** Das gilt auch, wenn Claude Code die Maus übernommen hat. Ein Doppelklick markiert und kopiert einen ganzen Pfad oder eine Adresse. Strg+Klick öffnet Ordner, Bild oder Webadresse und zeigt eine Datei in ihrem Ordner, auf dem Rechner, auf dem die Terminal-Oberfläche läuft. Gibt es das Ziel nicht, ertönt ein Signalton.
+- **Als Session starten:** Enthält die Markierung oder die Kopie eine `claude`-Zeile, erscheint das in der untersten Zeile. F5 oder ein Klick darauf startet sie.
 - **Umschalt+Ziehen** bleibt die Markierung von Windows Terminal selbst. Sie geht über beide Seiten hinweg.
 
 ### Unterschiede zum Fenster

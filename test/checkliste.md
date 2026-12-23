@@ -89,112 +89,112 @@ Zuerst mit `npm run tui:demo`: «Doku überarbeiten» gibt Claude die Maus, «Te
 
 | Nr. | Prüfung | GUI | TUI |
 |---|---|---|---|
-| T1 | Auf eine Session, ein Tag, das Filterfeld, das Archiv, eine Aktion und eine Taste in der Fusszeile klicken: Alles wirkt wie mit der Tastatur. Beim Loslassen an einer anderen Stelle passiert nichts. | – | |
-| T2 | Mit dem Mausrad über der Liste blättern: Die Auswahl bleibt, die nächste Pfeiltaste führt zu ihr zurück. | – | |
-| T3 | In einem Dialog auf Felder, Schalter, Einträge und Knöpfe klicken: Sie reagieren, was dahinter liegt nicht. | – | |
-| T4 | Ohne übernommene Maus im Bereich von Claude ziehen, auch über den oberen Rand hinaus: Nur sein Text ist markiert, darüber läuft der Verlauf weiter, beim Loslassen ist alles kopiert. Mit Einfügen in einem anderen Programm prüfen. | – | |
-| T5 | Mit übernommener Maus im Bereich von Claude ziehen und ausserhalb loslassen: Claude Code beendet seine Markierung und kopiert sie. | – | |
-| T6 | Mit gedrückter Umschalttaste ziehen: Das Terminal markiert selbst, über alle Bereiche hinweg. | – | |
+| 52 | Auf eine Session, ein Tag, das Filterfeld, das Archiv, eine Aktion und eine Taste in der Fusszeile klicken: Alles wirkt wie mit der Tastatur. Beim Loslassen an einer anderen Stelle passiert nichts. | – | |
+| 53 | Mit dem Mausrad über der Liste und über dem Skill-Verlauf blättern: Die Auswahl bleibt, die nächste Pfeiltaste führt zu ihr zurück. | – | |
+| 54 | In einem Dialog auf Felder, Schalter, Einträge und Knöpfe klicken: Sie reagieren, was dahinter liegt nicht. | – | |
+| 55 | Ohne übernommene Maus im Bereich von Claude ziehen, auch über den oberen Rand hinaus: Nur sein Text ist markiert, darüber läuft der Verlauf weiter, beim Loslassen ist alles kopiert. Mit Einfügen in einem anderen Programm prüfen. | – | |
+| 56 | Mit übernommener Maus im Bereich von Claude ziehen und ausserhalb loslassen: Claude Code beendet seine Markierung und kopiert sie. | – | |
+| 57 | Mit gedrückter Umschalttaste ziehen: Das Terminal markiert selbst, über alle Bereiche hinweg. | – | |
 
 ## Claude Code und Plugins aktualisieren
 
 | Nr. | Prüfung | GUI | TUI |
 |---|---|---|---|
-| 52 | Aktualisieren-Knopf oben in der Seitenleiste: Claude Code, Marketplaces und alle Plugins aus konfigurierten Marketplaces werden aktualisiert, `@synced` und `@builtin` nicht. TUI: P. | | |
-| 53 | Nach dem Lauf: Ein Dialog zeigt geänderte Versionen und Fehlgeschlagenes. | | |
-| 54 | Bei laufenden Sessions mit altem Stand (auch nach einem Update ausserhalb der App): Hinter dem Namen steht ↻; «Neu starten» übernimmt den neuen Stand. | | |
-| 55 | «Alle neu starten» im Dialog und «Veraltete Sessions neu starten» im Kontextmenü: Alle markierten Sessions starten neu, die Ansicht wechselt nicht; wartende sofort. | | |
-| 56 | Dasselbe bei einer arbeitenden Session und einer mit offener Freigabe: Sie starten erst, wenn Claude die Antwort beendet hat; nach Esc erst am Ende der nächsten Antwort. Nicht abgeschickter Text geht verloren. | | |
+| 58 | Aktualisieren-Knopf oben in der Seitenleiste: Claude Code, Marketplaces und alle Plugins aus konfigurierten Marketplaces werden aktualisiert, `@synced` und `@builtin` nicht. TUI: P. | | |
+| 59 | Nach dem Lauf: Ein Kasten in der Seitenleiste zeigt geänderte Versionen und Fehlgeschlagenes. TUI: Ein Hinweis über der Liste, P zeigt alles. | | |
+| 60 | Bei laufenden Sessions mit altem Stand (auch nach einem Update ausserhalb der App): Hinter dem Namen steht ↻; «Neu starten» übernimmt den neuen Stand. | | |
+| 61 | «Alle neu starten» im Kasten (TUI: im Dialog hinter P) und «Veraltete Sessions neu starten» im Kontextmenü: Alle markierten Sessions starten neu, die Ansicht wechselt nicht; wartende sofort. | | |
+| 62 | Dasselbe bei einer arbeitenden Session und einer mit offener Freigabe: Sie starten erst, wenn Claude die Antwort beendet hat; nach Esc erst am Ende der nächsten Antwort. Nicht abgeschickter Text geht verloren. | | |
 
 ## Statussymbole und Liste
 
 | Nr. | Prüfung | GUI | TUI |
 |---|---|---|---|
-| 57 | Nachrichten an verschiedene Sessions schicken: Die Liste ist nach der letzten eigenen Nachricht sortiert; ein Statuswechsel verschiebt nichts. | | |
-| 58 | Berechtigungsfrage oder MCP-Rückfrage auslösen: Rotes ■, Name fett («Braucht Freigabe»). | | |
-| 59 | Prompt abschicken: Gelber pulsierender Punkt («Claude arbeitet»), auch während ein Tool läuft. | | |
-| 60 | Claude in einer nicht sichtbaren Session fertig werden lassen: Oranges ◆, Name fett («Wartet auf dich»); beim Öffnen der Session erlischt es. | | |
-| 61 | Claude in der sichtbaren Session fertig werden lassen: Gedämpfter grüner Punkt («Läuft»). | | |
-| 62 | Eine Session beenden: Kein Symbol («Nicht gestartet»). | | |
-| 63 | Eine Session mit offener Freigabe öffnen, ohne zu antworten: ■ bleibt. Es verschwindet erst, wenn das Werkzeug läuft, ein Prompt abgeschickt, mit Esc abgebrochen oder die Antwort beendet ist. | | |
-| 64 | Eine Session arbeiten lassen und das Gerät nicht bedienen: Es geht nicht in den Standby, der Bildschirm darf ausgehen. Bei nur offener Freigabe oder ohne Arbeit gilt das nicht. Nicht auf Geräten mit Modern Standby (S0) prüfen, dort ist der Schutz nicht zugesichert. | | |
-| 65 | Nach dem Start einer Session Claude Code, ein Plugin, `~/.claude/CLAUDE.md`, `~/.claude/rules`, `CLAUDE.md`/`.claude/rules` im Ordner oder darüber oder das `MEMORY.md` des Projekts ändern: Innert rund 10 Sekunden erscheint ein blaues ↻. | | |
-| 66 | Eine dieser Dateien mit gleichem Inhalt neu schreiben: Kein ↻. | | |
-| 67 | Eine Session selbst eine Memory schreiben lassen: Auch sie bekommt das ↻. | | |
+| 63 | Nachrichten an verschiedene Sessions schicken: Die Liste ist nach der letzten eigenen Nachricht sortiert; ein Statuswechsel verschiebt nichts. | | |
+| 64 | Berechtigungsfrage oder MCP-Rückfrage auslösen: Rotes ■, Name fett («Braucht Freigabe»). | | |
+| 65 | Prompt abschicken: Gelber pulsierender Punkt («Claude arbeitet»), auch während ein Tool läuft. | | |
+| 66 | Claude in einer nicht sichtbaren Session fertig werden lassen: Oranges ◆, Name fett («Wartet auf dich»); beim Öffnen der Session erlischt es. | | |
+| 67 | Claude in der sichtbaren Session fertig werden lassen: Gedämpfter grüner Punkt («Läuft»). | | |
+| 68 | Eine Session beenden: Kein Symbol («Nicht gestartet»). | | |
+| 69 | Eine Session mit offener Freigabe öffnen, ohne zu antworten: ■ bleibt. Es verschwindet erst, wenn das Werkzeug läuft, ein Prompt abgeschickt, mit Esc abgebrochen oder die Antwort beendet ist. | | |
+| 70 | Eine Session arbeiten lassen und das Gerät nicht bedienen: Es geht nicht in den Standby, der Bildschirm darf ausgehen. Bei nur offener Freigabe oder ohne Arbeit gilt das nicht. Nicht auf Geräten mit Modern Standby (S0) prüfen, dort ist der Schutz nicht zugesichert. | | |
+| 71 | Nach dem Start einer Session Claude Code, ein Plugin, `~/.claude/CLAUDE.md`, `~/.claude/rules`, `CLAUDE.md`/`.claude/rules` im Ordner oder darüber oder das `MEMORY.md` des Projekts ändern: Innert rund 10 Sekunden erscheint ein blaues ↻. | | |
+| 72 | Eine dieser Dateien mit gleichem Inhalt neu schreiben: Kein ↻. | | |
+| 73 | Eine Session selbst eine Memory schreiben lassen: Auch sie bekommt das ↻. | | |
 
 ## Freigaben und Benachrichtigungen
 
 | Nr. | Prüfung | GUI | TUI |
 |---|---|---|---|
-| 68 | Freigaben in mehreren Sessions offen lassen: Der rot umrandete Block «Freigaben» über der Liste zeigt sie, die älteste zuoberst, je mit Session, Werkzeug, Befehl oder Pfad und Wartezeit. | | |
-| 69 | Auf eine Zeile im Block klicken: Das Terminal der Session öffnet, dort lässt sich die Freigabe beantworten. TUI: Der Fokus wechselt zu Claude. | | |
-| 70 | Claude in derselben Session mehrmals hintereinander fragen lassen: Der Block zeigt die jüngste Frage. | | |
-| 71 | Mit der App im Hintergrund eine Freigabe auslösen: Windows meldet sie als Benachrichtigung, ein Klick öffnet die Session. | | |
-| 72 | Freigaben und wartende Sessions erzeugen: Der Fenstertitel zeigt die Zahlen, etwa «(1 Freigabe · 2 neu)». | | |
-| 73 | Mit dem Fenster im Hintergrund eine Session fertig werden lassen oder eine Freigabe auslösen: Der Taskleisten-Knopf blinkt. TUI: Stattdessen ein Signalton des Terminals. | | |
-| 74 | Freigaben und wartende Sessions erzeugen: Ein roter Zähler am App-Icon zeigt die Summe (Linux nur mit Unterstützung der Desktop-Umgebung). Nur GUI; den Zähler am Taskleisten-Icon gibt es in der TUI nicht. | | |
+| 74 | Freigaben in mehreren Sessions offen lassen: Der rot umrandete Block «Freigaben» über der Liste zeigt sie, die älteste zuoberst, je mit Session, Werkzeug, Befehl oder Pfad und Wartezeit. | | |
+| 75 | Auf eine Zeile im Block klicken: Das Terminal der Session öffnet, dort lässt sich die Freigabe beantworten. TUI: Der Fokus wechselt zu Claude. | | |
+| 76 | Claude in derselben Session mehrmals hintereinander fragen lassen: Der Block zeigt die jüngste Frage. | | |
+| 77 | Mit der App im Hintergrund eine Freigabe auslösen: Windows meldet sie als Benachrichtigung, ein Klick öffnet die Session. | | |
+| 78 | Freigaben und wartende Sessions erzeugen: Der Fenstertitel zeigt die Zahlen, etwa «(1 Freigabe · 2 neu)». | | |
+| 79 | Mit dem Fenster im Hintergrund eine Session fertig werden lassen oder eine Freigabe auslösen: Der Taskleisten-Knopf blinkt. TUI: Stattdessen ein Signalton des Terminals. | | |
+| 80 | Freigaben und wartende Sessions erzeugen: Ein roter Zähler am App-Icon zeigt die Summe (Linux nur mit Unterstützung der Desktop-Umgebung). Nur GUI; den Zähler am Taskleisten-Icon gibt es in der TUI nicht. | | |
 
 ## Kontextmenü und Archiv
 
 | Nr. | Prüfung | GUI | TUI |
 |---|---|---|---|
-| 75 | Rechtsklick auf einen Eintrag: Das Menü bietet Umbenennen, Notiz bearbeiten, Tags bearbeiten, Resume-Befehl kopieren, Ordner öffnen, Link öffnen (nur bei Sessions aus einem Link), Neu starten, Session beenden, Arbeitsverzeichnis ändern, Als neue Session forken, Veraltete Sessions neu starten, Archivieren/Wiederherstellen und Endgültig entfernen. TUI: M statt Rechtsklick; Umbenennen, Notiz, Tags, Neu starten, Forken und Archivieren haben eigene Buchstaben. | | |
-| 76 | «Umbenennen»: Der neue Name steht in der Liste und bleibt nach einem Neustart der App. | | |
-| 77 | «Resume-Befehl kopieren»: Der Befehl in der Zwischenablage setzt die Session in einem normalen Terminal fort, samt zusätzlichen Argumenten. | | |
-| 78 | «Ordner öffnen»: Das Arbeitsverzeichnis öffnet im Dateimanager. | | |
-| 79 | «Link öffnen»: Der Link der Session öffnet im Browser. | | |
-| 80 | «Neu starten»: Der Prozess startet neu und setzt die Unterhaltung fort. | | |
-| 81 | «Session beenden»: Der Prozess endet, der Eintrag bleibt. | | |
-| 82 | «Arbeitsverzeichnis ändern»: Die Session nutzt danach den gewählten Ordner. | | |
-| 83 | «Als neue Session forken»: Eine neue Session mit derselben Unterhaltung entsteht, die ursprüngliche bleibt unverändert. | | |
-| 84 | «Archivieren» und «Wiederherstellen»: Die Session wandert ins Archiv und zurück; das Archiv zeigt die zuletzt archivierte zuoberst, früher ohne Zeitpunkt archivierte nach letzter Aktivität. | | |
-| 85 | «Endgültig entfernen»: Nur der Listeneintrag verschwindet; `claude --resume <id>` führt die Unterhaltung weiter. | | |
+| 81 | Rechtsklick auf einen Eintrag: Das Menü bietet Umbenennen, Notiz bearbeiten, Tags bearbeiten, Resume-Befehl kopieren, Ordner öffnen, Link öffnen (nur bei Sessions aus einem Link), Neu starten, Session beenden, Arbeitsverzeichnis ändern, Als neue Session forken, Veraltete Sessions neu starten, Archivieren/Wiederherstellen und Endgültig entfernen. TUI: M statt Rechtsklick; Umbenennen, Notiz, Tags, Neu starten, Forken und Archivieren haben eigene Buchstaben. | | |
+| 82 | «Umbenennen»: Der neue Name steht in der Liste und bleibt nach einem Neustart der App. | | |
+| 83 | «Resume-Befehl kopieren»: Der Befehl in der Zwischenablage setzt die Session in einem normalen Terminal fort, samt zusätzlichen Argumenten. | | |
+| 84 | «Ordner öffnen»: Das Arbeitsverzeichnis öffnet im Dateimanager. | | |
+| 85 | «Link öffnen»: Der Link der Session öffnet im Browser. | | |
+| 86 | «Neu starten»: Der Prozess startet neu und setzt die Unterhaltung fort. | | |
+| 87 | «Session beenden»: Der Prozess endet, der Eintrag bleibt. | | |
+| 88 | «Arbeitsverzeichnis ändern»: Die Session nutzt danach den gewählten Ordner. | | |
+| 89 | «Als neue Session forken»: Eine neue Session mit derselben Unterhaltung entsteht, die ursprüngliche bleibt unverändert. | | |
+| 90 | «Archivieren» und «Wiederherstellen»: Die Session wandert ins Archiv und zurück; das Archiv zeigt die zuletzt archivierte zuoberst, früher ohne Zeitpunkt archivierte nach letzter Aktivität. | | |
+| 91 | «Endgültig entfernen»: Nur der Listeneintrag verschwindet; `claude --resume <id>` führt die Unterhaltung weiter. | | |
 
 ## Aufräumen gelöschter Sessions
 
 | Nr. | Prüfung | GUI | TUI |
 |---|---|---|---|
-| 86 | Das Transcript einer beendeten Session löschen (aktiv und archiviert) und die App neu starten oder 4 Stunden warten: Der Eintrag verschwindet. | | |
-| 87 | Dasselbe bei einer laufenden Session und bei einer ohne ersten Prompt: Der Eintrag bleibt. | | |
-| 88 | Die App ohne Ordner `~/.claude/projects` starten: Kein Eintrag wird entfernt. | | |
+| 92 | Das Transcript einer beendeten Session löschen (aktiv und archiviert) und die App neu starten oder 4 Stunden warten: Der Eintrag verschwindet. | | |
+| 93 | Dasselbe bei einer laufenden Session und bei einer ohne ersten Prompt: Der Eintrag bleibt. | | |
+| 94 | Die App ohne Ordner `~/.claude/projects` starten: Kein Eintrag wird entfernt. | | |
 
 ## Updates der App
 
 | Nr. | Prüfung | GUI | TUI |
 |---|---|---|---|
-| 89 | Installierte App starten und eine neuere Version unter Releases bereitstellen: Beim Start und danach alle 4 Stunden wird sie gefunden, aber nicht geladen. Fenster schliessen und öffnen installiert nichts. | | |
-| 90 | Auf die Versionszeile unten in der Seitenleiste klicken («Nach Updates suchen»): Die Prüfung läuft sofort. | | |
-| 91 | Bei einer neueren Version: Die Zeile heisst «Version X ist da. Client und Backend jetzt aktualisieren?». Ein Klick lädt sie mit Fortschritt, der Installer zeigt sein Fenster, und die App startet wieder. | | |
-| 92 | Dasselbe mit laufenden Sessions: Die App fragt vorher und nennt, wie viele laufen und arbeiten; bei «Abbrechen» läuft alles weiter und nichts wird geladen. Nach dem Update setzt Enter die Sessions fort. | | |
-| 93 | Die App aus dem Quellcode starten (`npm ci`, `npm start`): Sie prüft nicht auf Updates. | | |
-| 94 | Eine Vorabversion installieren: Sie bietet das nächste stabile Release an, sofern es neuer ist. | | |
+| 95 | Installierte App starten und eine neuere Version unter Releases bereitstellen: Beim Start und danach alle 4 Stunden wird sie gefunden, aber nicht geladen. Fenster schliessen und öffnen installiert nichts. | | |
+| 96 | Auf die Versionszeile unten in der Seitenleiste klicken («Nach Updates suchen»): Die Prüfung läuft sofort. | | |
+| 97 | Bei einer neueren Version: Die Zeile heisst «Version X ist da. Client und Backend jetzt aktualisieren?». Ein Klick lädt sie mit Fortschritt, der Installer zeigt sein Fenster, und die App startet wieder. | | |
+| 98 | Dasselbe mit laufenden Sessions: Die App fragt vorher und nennt, wie viele laufen und arbeiten; bei «Abbrechen» läuft alles weiter und nichts wird geladen. Nach dem Update setzt Enter die Sessions fort. | | |
+| 99 | Die App aus dem Quellcode starten (`npm ci`, `npm start`): Sie prüft nicht auf Updates. | | |
+| 100 | Eine Vorabversion installieren: Sie bietet das nächste stabile Release an, sofern es neuer ist. | | |
 
 ## Ablage und Datenschutz
 
 | Nr. | Prüfung | GUI | TUI |
 |---|---|---|---|
-| 95 | Sessions anlegen, ändern und archivieren: `%APPDATA%\claude-sessions\sessions.json` (Linux: `~/.config/claude-sessions/`) enthält Name, Notiz, Arbeitsverzeichnis, Session-ID, Link, Zeitstempel, Archiv-Flag und -Zeitpunkt, zusätzliche Argumente und offene Vorbereitungsbefehle. | | |
-| 96 | Einen Prozess der App (nicht den Hauptprozess) beenden: `crash.log` im selben Ordner erhält Zeitpunkt, Grund und Exit-Code. | | |
-| 97 | Nach einem Absturz: Der Minidump liegt lokal unter `Crashpad` im selben Ordner und wird nicht versendet. Ein Absturz des Hauptprozesses schreibt keine Zeile in `crash.log`. | | |
-| 98 | `~/.claude/settings.json` vor und nach einem Testlauf vergleichen, ohne dabei in Claude Code etwas einzustellen: Die Datei ist unverändert. | | |
+| 101 | Sessions anlegen, ändern und archivieren: `%APPDATA%\claude-sessions\sessions.json` (Linux: `~/.config/claude-sessions/`) enthält Name, Notiz, Arbeitsverzeichnis, Session-ID, Link, Zeitstempel, Archiv-Flag und -Zeitpunkt, zusätzliche Argumente und offene Vorbereitungsbefehle. | | |
+| 102 | Einen Prozess der App (nicht den Hauptprozess) beenden: `crash.log` im selben Ordner erhält Zeitpunkt, Grund und Exit-Code. | | |
+| 103 | Nach einem Absturz: Der Minidump liegt lokal unter `Crashpad` im selben Ordner und wird nicht versendet. Ein Absturz des Hauptprozesses schreibt keine Zeile in `crash.log`. | | |
+| 104 | `~/.claude/settings.json` vor und nach einem Testlauf vergleichen, ohne dabei in Claude Code etwas einzustellen: Die Datei ist unverändert. | | |
 
 ## Fenster und Backend
 
 | Nr. | Prüfung | GUI | TUI |
 |---|---|---|---|
-| 99 | Mit laufenden Sessions das Fenster schliessen: Eine Benachrichtigung «N Session(s) laufen weiter» nennt, wo man sie beendet, und bleibt sichtbar. Ohne laufende Session erscheint keine. | | |
-| 100 | Danach die App wieder öffnen: Die Liste zeigt sofort den Status, die Sessions haben ihren Bildschirm samt Verlauf und nehmen Eingaben an. | | |
-| 101 | Mit geschlossenem Fenster eine Freigabe auslösen: Windows meldet sie. | | |
-| 102 | «Alles beenden» in den Einstellungen: Die App fragt mit der Zahl der laufenden und arbeitenden Sessions, danach laufen weder `claude`-Prozesse noch Backend. | | |
-| 103 | «Alles beenden», während Claude Code und Plugins aktualisiert werden: Die Seitenleiste sagt, warum es nicht geht, alles läuft weiter. | | |
-| 104 | Den Backend-Prozess beenden (Prozess-ID in `backend.json`): Die Seitenleiste meldet es, ein neues Backend startet, Enter setzt die Session fort. Gleich nochmals beenden: Die App bietet «Erneut versuchen» an. | | |
-| 105 | Die App ein zweites Mal starten: Das offene Fenster kommt nach vorn. | | |
-| 106 | Während des Downloads eines Updates das Fenster schliessen: Es wird nichts installiert, die Sessions laufen weiter. | | |
-| 107 | Mit geschlossenem Fenster und laufender Session den Windows-Installer von Hand starten, dann die App deinstallieren: Beide fragen vorher; bei «Abbrechen» läuft die Session weiter, sonst endet auch das Backend. | | |
-| 108 | Mit laufender Session eine andere Version der App starten: Sie fragt, ob das Backend der alten Version beendet werden soll; «Abbrechen» macht mit ihm weiter. Ohne laufende Session ersetzt sie es ohne Frage. | | |
-| 109 | Version 0.6.44 mit ihrem alten Updater auf das neue Release aktualisieren: Die neue Version startet, die Sessions stehen in der Liste. | | |
-| 110 | AppImage: Fenster schliessen, während eine Session läuft, und wieder öffnen: Die Session läuft noch. Danach ein Update installieren: Die Datei behält ihren Namen und startet als neue Version. | | |
-| 111 | Automatisch, ohne Installation: `npm run dist`, `npm run test:package`, dann `npm run test:gui` mit `GUI_PACKAGED=dist/win-unpacked`. | | |
+| 105 | Mit laufenden Sessions das Fenster schliessen: Eine Benachrichtigung «N Session(s) laufen weiter» nennt, wo man sie beendet, und bleibt sichtbar. Ohne laufende Session erscheint keine. | | |
+| 106 | Danach die App wieder öffnen: Die Liste zeigt sofort den Status, die Sessions haben ihren Bildschirm samt Verlauf und nehmen Eingaben an. | | |
+| 107 | Mit geschlossenem Fenster eine Freigabe auslösen: Windows meldet sie. | | |
+| 108 | «Alles beenden» in den Einstellungen: Die App fragt mit der Zahl der laufenden und arbeitenden Sessions, danach laufen weder `claude`-Prozesse noch Backend. | | |
+| 109 | «Alles beenden», während Claude Code und Plugins aktualisiert werden: Die Seitenleiste sagt, warum es nicht geht, alles läuft weiter. | | |
+| 110 | Den Backend-Prozess beenden (Prozess-ID in `backend.json`): Die Seitenleiste meldet es, ein neues Backend startet, Enter setzt die Session fort. Gleich nochmals beenden: Die App bietet «Erneut versuchen» an. | | |
+| 111 | Die App ein zweites Mal starten: Das offene Fenster kommt nach vorn. | | |
+| 112 | Während des Downloads eines Updates das Fenster schliessen: Es wird nichts installiert, die Sessions laufen weiter. | | |
+| 113 | Mit geschlossenem Fenster und laufender Session den Windows-Installer von Hand starten, dann die App deinstallieren: Beide fragen vorher; bei «Abbrechen» läuft die Session weiter, sonst endet auch das Backend. | | |
+| 114 | Mit laufender Session eine andere Version der App starten: Sie fragt, ob das Backend der alten Version beendet werden soll; «Abbrechen» macht mit ihm weiter. Ohne laufende Session ersetzt sie es ohne Frage. | | |
+| 115 | Version 0.6.44 mit ihrem alten Updater auf das neue Release aktualisieren: Die neue Version startet, die Sessions stehen in der Liste. | | |
+| 116 | AppImage: Fenster schliessen, während eine Session läuft, und wieder öffnen: Die Session läuft noch. Danach ein Update installieren: Die Datei behält ihren Namen und startet als neue Version. | | |
+| 117 | Automatisch, ohne Installation: `npm run dist`, `npm run test:package`, dann `npm run test:gui` mit `GUI_PACKAGED=dist/win-unpacked`. | | |
 
 ## Befehl `claude-sessions`
 
@@ -202,19 +202,18 @@ Vorher den `PATH` des Benutzers notieren («Umgebungsvariablen für dieses Konto
 
 | Nr. | Prüfung | GUI | TUI |
 |---|---|---|---|
-| 112 | Installer von Hand starten, neues Terminal öffnen: `claude-sessions` startet in Windows Terminal, PowerShell, cmd und Git Bash. Im `PATH` ist genau ein Eintrag dazugekommen, alle anderen sind unverändert, Variablen wie `%USERPROFILE%` sind noch Variablen. | | |
-| 113 | Den Installer nochmals starten: Der Eintrag steht nur einmal da. | | |
-| 114 | Den Eintrag löschen und die App über die Versionszeile aktualisieren: Er kommt nicht zurück. | | |
-| 115 | Die App deinstallieren: Der Eintrag ist weg, alle anderen sind unverändert. | | |
-| 116 | Linux: AppImage mit `--tui` starten und den Befehl aus `docs/index.md` anlegen: Beide öffnen die Terminal-Oberfläche mit den Sessions des Fensters. | | |
-| 106 | Bei bereitliegendem Update das Fenster mit laufenden Sessions schliessen: Es wird nichts installiert, die Sessions laufen weiter. Ohne laufende Session wird installiert. | | |
+| 118 | Installer von Hand starten, neues Terminal öffnen: `claude-sessions` startet in Windows Terminal, PowerShell, cmd und Git Bash. Im `PATH` ist genau ein Eintrag dazugekommen, alle anderen sind unverändert, Variablen wie `%USERPROFILE%` sind noch Variablen. | | |
+| 119 | Den Installer nochmals starten: Der Eintrag steht nur einmal da. | | |
+| 120 | Den Eintrag löschen und die App über die Versionszeile aktualisieren: Er kommt nicht zurück. | | |
+| 121 | Die App deinstallieren: Der Eintrag ist weg, alle anderen sind unverändert. | | |
+| 122 | Linux: AppImage mit `--tui` starten und den Befehl aus `docs/index.md` anlegen: Beide öffnen die Terminal-Oberfläche mit den Sessions des Fensters. | | |
 
 ## Skill-Verlauf
 
 | Nr. | Prüfung | GUI | TUI |
 |---|---|---|---|
-| 107 | Einen Skill mit `/name argumente` tippen und Claude einen aufrufen lassen: Beide stehen im Skill-Verlauf, die neusten zuoberst, mit Zeit, «Du» bzw. «Claude» und der ersten Zeile der Argumente. `/model` erscheint nicht. | | |
-| 108 | Verlauf auf- und zuklappen (GUI: Streifen rechts, TUI: `S`): In der GUI bekommt das Terminal den Platz zurück, in der TUI stehen wieder die Aktionen. Nach einem Neustart der App ist es wie zuletzt. | | |
-| 109 | Einen Eintrag mit mehrzeiligen Argumenten anklicken bzw. in der TUI mit Enter öffnen: Sie stehen ganz da. | | |
-| 110 | Die Session neu starten und `/clear` ausführen: Der Verlauf bleibt vollständig. Einen Fork anlegen: Seiner ist leer. | | |
-| 111 | Eine Session ohne Skills wählen: «Noch kein Skill benutzt.» In der GUI muss die Spalte dafür offen sein. | | |
+| 123 | Einen Skill mit `/name argumente` tippen und Claude einen aufrufen lassen: Beide stehen im Skill-Verlauf, die neusten zuoberst, mit Zeit, «Du» bzw. «Claude» und der ersten Zeile der Argumente. `/model` erscheint nicht. | | |
+| 124 | Verlauf auf- und zuklappen (GUI: Streifen rechts, TUI: `S`): In der GUI bekommt das Terminal den Platz zurück, in der TUI stehen wieder die Aktionen. Nach einem Neustart der App ist es wie zuletzt. | | |
+| 125 | Einen Eintrag mit mehrzeiligen Argumenten anklicken: Sie stehen ganz da. TUI: Enter oder Doppelklick, ein einfacher Klick wählt nur aus. | | |
+| 126 | Die Session neu starten und `/clear` ausführen: Der Verlauf bleibt vollständig. Einen Fork anlegen: Seiner ist leer. | | |
+| 127 | Eine Session ohne Skills wählen: «Noch kein Skill benutzt.» In der GUI muss die Spalte dafür offen sein. | | |
