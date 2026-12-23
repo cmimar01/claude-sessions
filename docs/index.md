@@ -51,6 +51,8 @@ npm run tui    # Terminal-Oberfläche
 
 Node.js-Version laut `.nvmrc`: 24. Das Backend läuft dabei mit dem Node.js, das den Befehl ausführt. Der Release-Build bringt sein eigenes Node.js mit (`scripts/fetch-node.js`). Mit der Umgebungsvariable `CLAUDE_SESSIONS_DATA_DIR` legt die App alle ihre Daten in einen anderen Ordner und läuft so neben der installierten App, ohne deren Sessions anzufassen. Nur eingefügte Bilder liegen weiter im gemeinsamen Temp-Ordner.
 
+`npm run tui` arbeitet ohne diese Variable mit den echten Sessions, im selben Ordner wie die installierte App. Vorher die installierte App schliessen oder die Variable setzen: Bis Version 0.6.44 kennt die App kein Backend, und beide würden einander die Liste der Sessions überschreiben.
+
 `npm run tui:demo` ist für die Arbeit am Code: Es öffnet die Terminal-Oberfläche mit erfundenen Sessions, einem nachgeahmten Claude und eigenen Ordnern im Temp-Ordner. Die eigenen Sessions und das installierte Claude Code bleiben unberührt. Nach einer Minute erscheint ein erfundenes Update. Am Schluss räumt die Demo alles weg.
 
 ## Bedienung
@@ -184,7 +186,7 @@ Alle anderen Tasten gehen an Claude Code, auch Esc und Strg+C.
 
 Das Backend ist ein eigener Prozess ohne Fenster. Fenster und Terminal-Oberfläche starten es, wenn noch keines läuft, und verbinden sich mit ihm. Es hält die `claude`-Prozesse, ihren Status und ihre Bildschirme. Die Sessions bekommen die Umgebungsvariablen, die beim Start des Backends galten. Damit eine Änderung wirkt, etwa am `PATH`, einmal «Alles beenden» und die App neu öffnen. Läuft keine Session mehr und ist weder Fenster noch Terminal-Oberfläche offen, beendet es sich nach kurzer Zeit selbst.
 
-Endet das Backend unerwartet, enden auch die Sessions. Überlebt ein `claude`-Prozess, beendet ihn das neue Backend, bevor es Sessions startet. Es beendet nur Prozesse, die sicher vom alten Backend stammen. Programme, die Claude geöffnet hat, etwa ein Editor oder ein Server, laufen weiter. Ist bei einem Prozess nicht klar, ob er dazugehört, startet seine Session nicht, und das Terminal nennt den Prozess. Die Seitenleiste meldet das Ende des Backends, die App startet ein neues, und Enter im Terminal setzt eine Session fort. Endet auch das neue innert einer Minute, versucht es die App nicht weiter und bietet stattdessen den Knopf «Erneut versuchen» an.
+Endet das Backend unerwartet, enden auch die Sessions. Überlebt ein `claude`-Prozess, beendet ihn das neue Backend, bevor es Sessions startet. Es beendet nur Prozesse, die sicher vom alten Backend stammen. Programme, die Claude geöffnet hat, etwa ein Editor oder ein Server, laufen weiter. Ist bei einem Prozess nicht klar, ob er dazugehört, startet seine Session nicht, und das Terminal nennt den Prozess. Lässt sich auch beim nächsten Start des Backends nichts über ihn herausfinden, gilt er als fremd, und die Session startet wieder. Die Seitenleiste meldet das Ende des Backends, die App startet ein neues, und Enter im Terminal setzt eine Session fort. Endet auch das neue innert einer Minute, versucht es die App nicht weiter und bietet stattdessen den Knopf «Erneut versuchen» an.
 
 Schlägt eine Aktion fehl, steht der Grund in einem Kasten in der Seitenleiste.
 
