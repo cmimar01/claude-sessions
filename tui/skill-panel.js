@@ -7,9 +7,10 @@ const ENTRY_ROWS = 2;
 
 // The skills with the latest one first, as { items, first, count }. An id is the place counted from the oldest one, so
 // that a new skill changes none of them.
-function visibleSkills({ entries, selected, scroll }, rows) {
+function visibleSkills({ entries, selected, scroll, isScrolled = false }, rows) {
   const items = entries.map((entry, id) => ({ id, rows: ENTRY_ROWS, entry })).reverse();
-  return { items, ...visibleRange(items, { selectedId: selected, scroll }, rows) };
+  const place = { selectedId: selected, scroll, scrolledFor: isScrolled ? selected : null };
+  return { items, ...visibleRange(items, place, rows) };
 }
 
 // The history of the skills, which can take the place of the actions. While it has the focus, the list does not.
@@ -23,6 +24,8 @@ function createSkillPanel({ client, request, onChange, onEnter }) {
   // Null is the latest one, whichever that will be.
   let selected = null;
   let scroll = 0;
+  // Whether the wheel has moved it away from the selected one.
+  let isScrolled = false;
   let rows = 0;
   const list = createSkillList({
     async load(id) {
@@ -49,12 +52,14 @@ function createSkillPanel({ client, request, onChange, onEnter }) {
 
   function toggle() {
     isShown = !isShown;
+    isScrolled = false;
     leave();
     wantsFocus = isShown;
     void request('set-skill-history-shown', { ui: 'tui', shown: isShown });
   }
 
   function moveBy(step) {
+    isScrolled = false;
     if (lastIndex() >= 0) selected = Math.max(0, Math.min(selectedIndex() - step, lastIndex()));
   }
 
@@ -80,6 +85,7 @@ function createSkillPanel({ client, request, onChange, onEnter }) {
       leave();
       sessionId = id;
       scroll = 0;
+      isScrolled = false;
     }
     rows = newRows;
     if (id === null || !isListActive || !rows) leave();
@@ -88,15 +94,29 @@ function createSkillPanel({ client, request, onChange, onEnter }) {
   }
 
   function view() {
-    return { entries: list.entries(), selected: selectedIndex(), scroll, isFocused };
+    return { entries: list.entries(), selected: selectedIndex(), scroll, isScrolled, isFocused };
   }
+
+  // Not without skills, then the list keeps the keys.
+  const focus = () => (isFocused = isShown && rows > 0 && lastIndex() >= 0);
 
   return {
     keys,
     toggle,
     settle,
     isFocused: () => isFocused,
-    focus: () => (isFocused = isShown && rows > 0 && lastIndex() >= 0),
+    focus,
+    leave,
+    select(id) {
+      selected = id;
+      isScrolled = false;
+      focus();
+    },
+    // Leaves the selected one, the next key goes back to it.
+    scrollBy(step) {
+      scroll = Math.max(0, scroll + step);
+      isScrolled = true;
+    },
     handleEvent(event, params) {
       if (event === 'state') isShown = Boolean(client.state.store.skillHistoryShown?.tui);
       list.handleEvent(event, params);

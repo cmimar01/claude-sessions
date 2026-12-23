@@ -306,3 +306,13 @@ test('a click beside a dialog does nothing, also to what has the focus behind it
     assert.equal(ui.model().dialog?.title, 'Umbenennen', 'the keys still belong to the list');
   }
 });
+
+test('quick clicks on Tab in a dialog go on from field to field', () => {
+  const ui = setup();
+  ui.type('n');
+  const field = () => ui.model().dialog.rows.find(({ isFocused }) => isFocused).label;
+  ui.click('Tab nächstes');
+  assert.equal(field(), 'Notiz (optional)');
+  ui.click('Tab nächstes');
+  assert.equal(field(), 'Arbeitsverzeichnis');
+});

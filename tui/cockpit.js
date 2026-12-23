@@ -266,6 +266,7 @@ function drawSkills(grid, area, { skills, dialog, now }) {
   const { entries, selected } = skills;
   const isFocused = skills.isFocused && !dialog;
   drawBox(grid, area, skillHistoryTitle(entries), { isFocused });
+  grid.target(area, 'skills');
   if (!entries) return;
   const { items, first, count } = visibleSkills(skills, area.height - BORDER_ROWS);
   const x = area.x + 4;
@@ -274,6 +275,7 @@ function drawSkills(grid, area, { skills, dialog, now }) {
   items.slice(first, first + count).forEach(({ id, rows, entry }, index) => {
     const y = area.y + 1 + index * rows;
     const isSelected = isFocused && id === selected;
+    grid.target(rect(area.x + 1, y, area.width - 2, rows), 'skill', id);
     if (isSelected) grid.put(x - 2, y, '▸', styles.focus);
     grid.put(x, y, skillTime(entry.at, now), styles.secondary);
     // The end says more, before it stands the plugin.
@@ -500,8 +502,9 @@ function drawFooter(grid, areas, model) {
 // - `selected` the selected cells of the picture as { y, from, to }, `canLaunch` whether they or a copy of claude can be
 //   started as a session
 // What can be clicked becomes a target of the grid: `session`, `permission` and `tag` with their id or text, `action` with
-// its letter, `hint` with the key as the footer names it, `control` for a part of a dialog, `archive`, `filter`, and
-// `list` and `claude` for the rest of the two sides.
+// its letter, `hint` with the key as the footer names it, `control` for a part of a dialog, `skill` with its place
+// in the history, `skills` for the rest of that panel, `archive`, `filter`, and `list` and `claude` for the rest of the
+// two sides.
 function drawCockpit(grid, model) {
   const areas = areasOf(model, grid);
   if (areas.isTooSmall) {

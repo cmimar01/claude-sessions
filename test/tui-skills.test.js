@@ -229,3 +229,75 @@ test('names and arguments cannot leave the panel', () => {
     assert.doesNotMatch(grid.cells.flat().map(({ text }) => text).join(''), /[\p{Cc}\u202e]/u);
   }
 });
+
+const long = Array.from({ length: 30 }, (_, index) => entry(index, `skill-${index}`, 'ABC'));
+
+test('a click selects a skill and takes the keys, a second one soon after shows it in full', async () => {
+  const { click, model, later, selected, footer, view, press } = await open({ shown: true });
+  click('plan');
+  assert.match(selected(), /plan/);
+  assert.match(footer(), /Enter ganz lesen/);
+  later(600);
+  click('demo:review');
+  assert.match(selected(), /demo:review/);
+  assert.equal(model().dialog, null);
+  click('Du · ABC-1');
+  assert.equal(model().dialog.title, 'demo:review', 'on either of its lines');
+  later(1000);
+  await press('escape');
+  later(1000);
+  click('Name b  ');
+  assert.equal(selected(), undefined);
+  assert.equal(view().selectedId, 'b');
+  await press('down');
+  assert.equal(view().selectedId, 'c', 'the list has the keys again');
+});
+
+test('a click beside the skills gives them the keys and keeps the place, without skills the list keeps them', async () => {
+  const { click, placeOf, selected, press } = await open({ shown: true });
+  await press('tab', 'down');
+  click('─ Skill-Verlauf');
+  assert.match(selected(), /plan/);
+  const { y } = placeOf('demo:review');
+  click({ x: 3, y: y + 2 });
+  assert.match(selected(), /plan/);
+  const empty = await open({ shown: true, histories: {} });
+  empty.click('Noch kein Skill');
+  await empty.press('down');
+  assert.equal(empty.view().selectedId, 'b');
+});
+
+test('a click on Tab in the footer and one in the terminal move the keys', async () => {
+  const { click, selected, view } = await open({ shown: true });
+  click('Tab Skills');
+  assert.match(selected(), /demo:brainstorming/);
+  click({ x: 60, y: 20 });
+  assert.equal(view().focus, 'claude');
+  assert.equal(selected(), undefined);
+});
+
+test('the wheel scrolls the skills and leaves the selection, until the next key', async () => {
+  const { mouse, placeOf, sees, selected, press, view } = await open({ shown: true, histories: { a: long } });
+  const { x, y } = placeOf('skill-29');
+  const turn = (action, count) => Array.from({ length: count }, () => mouse(action, x, y, { button: null }));
+  turn('wheel-down', 2);
+  assert.ok(sees(' ↑ 2 ') && !sees('skill-29'));
+  assert.equal(view().scroll, 0, 'the list stays');
+  turn('wheel-down', 50);
+  assert.ok(sees('skill-0 ') && sees(' ↑ 24 '));
+  await press('tab');
+  assert.equal(selected(), undefined);
+  await press('down');
+  assert.match(selected(), /skill-28/);
+  turn('wheel-down', 50);
+  turn('wheel-up', 50);
+  assert.ok(sees('skill-29'));
+});
+
+test('the wheel also reaches the end if the oldest skill is selected', async () => {
+  const { mouse, placeOf, sees, press } = await open({ shown: true, histories: { a: long } });
+  await press('tab', 'end');
+  const { x, y } = placeOf('skill-0 ');
+  mouse('wheel-up', x, y, { button: null });
+  assert.ok(sees(' ↑ 23 '));
+});

@@ -674,6 +674,8 @@ function createController({
       view.scroll = Math.max(0, view.scroll + step);
       view.scrolledFor = view.selectedId;
     },
+    skillArea: () => (skills.view() ? currentAreas().actions : null),
+    scrollSkills: skills.scrollBy,
     cockpit: {
       toList,
       select,
@@ -685,6 +687,10 @@ function createController({
       filterBy: (tag) => (view.filter = `#${tag}`),
       startFilter: () => (view.isFiltering = true),
       endFilter: () => (view.isFiltering = false),
+      selectSkill: skills.select,
+      openSkill: skills.keys.enter,
+      focusSkills: skills.focus,
+      leaveSkills: skills.leave,
       pressLetter: (letter) => (letter === '/' ? typeInList(letter) : handleLetter(letter)),
       pressKey: (name) => handleKey({ type: 'key', name, ...noModifiers, raw: '' }),
     },

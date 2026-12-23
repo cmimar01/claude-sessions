@@ -4,6 +4,7 @@ const { createGrid } = require('./grid');
 const LEFT = 0;
 const DOUBLE_CLICK_MS = 500;
 const DIALOG_WHEEL_ROWS = 3;
+const skillTargets = ['skill', 'skills'];
 // By their names in the footer. Of two keys in one name each character stands for one.
 const hintKeys = {
   Enter: ['enter'],
@@ -17,7 +18,7 @@ const hintKeys = {
   '←→': ['left', 'right'],
 };
 // Those that are pressed several times to get on.
-const repeatedHints = ['↑↓', '←→'];
+const repeatedHints = ['↑↓', '←→', 'Tab'];
 
 const isSame = (one, other) => one?.kind === other?.kind && one.value === other.value;
 
@@ -29,7 +30,7 @@ const isNear = (one, other) => Math.abs(one.x - other.x) <= 1 && Math.abs(one.y 
 
 // Whether the click with this number in a row of quick ones on the same target has nothing left to do.
 function isSpent({ kind, value }, count) {
-  if (kind === 'session') return count > 2;
+  if (kind === 'session' || kind === 'skill') return count > 2;
   return count > 1 && (kind === 'action' || (kind === 'hint' && !repeatedHints.includes(value)));
 }
 
@@ -41,8 +42,10 @@ const relativeTo = (area, event) => ({ ...event, x: event.x - area.x, y: event.y
 // - `dialog()` the open one or null, `scrollRoom()` how far it can be scrolled
 // - `claudeArea()` the cells of claude, null if they are not visible. `selectedId()`, `focusClaude()`
 // - `listArea()` that of the sessions, `scrollList(step)`
+// - `skillArea()` that of the history of the skills, null if it is not shown, `scrollSkills(step)`
 // - `cockpit` what a click does: `toList`, `select(id)`, `open`, `toggleArchive`, `filterBy(tag)`, `startFilter`,
-//   `endFilter`, `pressLetter(letter)`, `pressKey(name)`
+//   `endFilter`, `pressLetter(letter)`, `pressKey(name)`, and in the history of the skills `selectSkill(id)`,
+//   `openSkill`, `focusSkills` and `leaveSkills`
 function createClicks({
   size,
   model,
@@ -54,6 +57,8 @@ function createClicks({
   focusClaude,
   listArea,
   scrollList,
+  skillArea,
+  scrollSkills,
   cockpit,
   claudeMouse,
   now,
@@ -89,6 +94,11 @@ function createClicks({
     tag: (tag) => cockpit.filterBy(tag),
     filter: () => cockpit.startFilter(),
     action: (key) => cockpit.pressLetter(key),
+    skills: () => cockpit.focusSkills(),
+    skill(id, { isDouble }) {
+      cockpit.selectSkill(id);
+      if (isDouble) cockpit.openSkill();
+    },
   };
 
   function pressHint(hint, column) {
@@ -104,6 +114,7 @@ function createClicks({
     else if (Object.hasOwn(actions, kind)) {
       cockpit.toList();
       cockpit.endFilter();
+      if (!skillTargets.includes(kind)) cockpit.leaveSkills();
       actions[kind](value, { isDouble });
     }
   }
@@ -170,6 +181,7 @@ function createClicks({
       for (let i = 0; i < DIALOG_WHEEL_ROWS; i++) dialog().pressKey({ name }, scrollRoom());
     } else if (isWithin(area, event)) claudeMouse.turnWheel(selectedId(), relativeTo(area, event));
     else if (isWithin(listArea(), event)) scrollList(step);
+    else if (isWithin(skillArea(), event)) scrollSkills(step);
   }
 
   // Tells whether something can have changed.
