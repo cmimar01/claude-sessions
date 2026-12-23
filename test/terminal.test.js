@@ -73,6 +73,20 @@ test('a helper that fails ends nothing, and nobody is killed once the process is
   assert.deepEqual(lines, ['Prozesse der Konsole nicht lesbar: EMFILE']);
 });
 
+// node-pty stops reading a second after the kill and reports that as the exit, also if the process still runs.
+test('a process that outlives its console has only exited once it is gone, and is still ended', onWindows, async (t) => {
+  const stubborn = `process.on('SIGHUP', () => {}); ${running}`;
+  const { proc, killed, isReady } = spawnNode(t, stubborn, () => {}, { listTimeoutMs: 2000 });
+  const exits = [];
+  proc.onExit(({ exitCode }) => exits.push(exitCode));
+  await until(isReady);
+  proc.kill();
+  await until(() => exits.length);
+  assert.deepEqual(killed, [proc.pid]);
+  await until(isReleased);
+  assert.deepEqual(exits.map(Number.isInteger), [true]);
+});
+
 test('errors of the pipes and the thread of node-pty end nothing', onWindows, async (t) => {
   const { proc, lines, isReady, hasExited } = spawnNode(t, running, listOf);
   const agent = proc._agent;

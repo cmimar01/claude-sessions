@@ -66,6 +66,21 @@ function guardWindowsTerminal(proc, { log, listTimeoutMs }) {
       ? Promise.resolve([])
       : consoleProcesses(agent.innerPid, { hasExited: () => hasExited, log, listTimeoutMs });
 
+  // After a kill node-pty soon stops reading and reports that as the exit, even if the process still runs. It would
+  // then never be ended, and its session could be started a second time. So the report waits for the process.
+  const emit = proc.emit.bind(proc);
+  const noteEnd = agent._$onProcessExit.bind(agent);
+  let isExitDue = false;
+  proc.emit = (event, ...args) => {
+    if (event !== 'exit' || agent.exitCode !== undefined) return emit(event, ...args);
+    isExitDue = true;
+    return false;
+  };
+  agent._$onProcessExit = (exitCode) => {
+    noteEnd(exitCode);
+    if (isExitDue) emit('exit', exitCode);
+  };
+
   // Without this node-pty keeps a thread and a conhost.exe for every process that ended by itself.
   proc.onExit(() => {
     hasExited = true;
