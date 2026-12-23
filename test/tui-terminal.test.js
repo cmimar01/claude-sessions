@@ -125,9 +125,9 @@ test('without a terminal it says so and starts nothing', (t) => {
   assert.equal(fs.existsSync(dataDir), false);
 });
 
-function openKeyLog(setup, keyMode, options) {
+async function openKeyLog(setup, keyMode, options) {
   const file = path.join(setup.dir, `keys-${keyMode}-${options?.isOwnConsole}.log`);
-  const terminal = openPty(setup, [fixture('key-log.js'), file, keyMode], options);
+  const terminal = await openPty(setup, [fixture('key-log.js'), file, keyMode], options);
   const events = () => {
     if (!fs.existsSync(file)) return [];
     return fs.readFileSync(file, 'utf8').split('\n').slice(0, -1).map((line) => JSON.parse(line));
@@ -151,7 +151,7 @@ function comparable(events) {
 }
 
 async function assertKeys(setup, keyMode, options) {
-  const terminal = openKeyLog(setup, keyMode, options);
+  const terminal = await openKeyLog(setup, keyMode, options);
   const label = `${keyMode} ${JSON.stringify(options)}`;
   await until(() => terminal.screen().includes('bereit'));
   terminal.proc.write(`${swiss}${special}`);

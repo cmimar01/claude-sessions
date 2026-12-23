@@ -20,7 +20,7 @@ async function openDemo(t) {
   const tempDir = path.join(setup.dir, 'temp');
   fs.mkdirSync(tempDir);
   const env = { ...process.env, TEMP: tempDir, TMP: tempDir, TMPDIR: tempDir, WT_SESSION: 'test', TERM_PROGRAM: '' };
-  const terminal = openPty(setup, [demoPath], { env });
+  const terminal = await openPty(setup, [demoPath], { env });
   const sees = async (text) => {
     try {
       await until(() => terminal.screen().includes(text));

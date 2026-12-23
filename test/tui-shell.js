@@ -47,7 +47,7 @@ async function openShell(t, { version, startBackend } = {}) {
     // The UI may start a backend of its own, which must not find the installed claude.
     PATH: pathWithoutClaude(),
   };
-  const shell = openPty(setup, [fixture('line-shell.js')], { env });
+  const shell = await openPty(setup, [fixture('line-shell.js')], { env });
   cleanUp(async () => {
     backend.kill('SIGKILL');
     await ended;

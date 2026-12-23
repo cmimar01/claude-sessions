@@ -223,7 +223,7 @@ describe('the command claude-sessions', { skip: !isWindows }, () => {
       const setup = commandSetup(t);
       const { env, dataDir, cleanUp } = setup;
       cleanUp(() => endBackend({ dataDir, takeOver: true, endSessions: true }));
-      const { proc, screen } = openPty(setup, line('claude-sessions'), { file, env });
+      const { proc, screen } = await openPty(setup, line('claude-sessions'), { file, env });
       const ended = new Promise((resolve) => proc.onExit(resolve));
       await until(() => readBackendInfo(dataDir) && screen().includes('Noch keine Session'));
       const info = readBackendInfo(dataDir);
