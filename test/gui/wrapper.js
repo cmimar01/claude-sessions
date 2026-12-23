@@ -6,9 +6,10 @@ const fs = require('fs');
 const Module = require('module');
 const path = require('path');
 const electron = require('electron');
-const { version } = require('../../package.json');
 
-const root = path.join(__dirname, '..', '..');
+// The source or the packaged app.
+const root = process.env.GUI_APP_DIR;
+const { version } = require(path.join(root, 'package.json'));
 const calls = [];
 const dialogs = [];
 const notifications = [];
@@ -66,16 +67,6 @@ class SilentNotification extends EventEmitter {
   }
 }
 
-// Finds nothing by itself, the test sends its events.
-const autoUpdater = Object.assign(new EventEmitter(), {
-  autoInstallOnAppQuit: true,
-  checkForUpdatesAndNotify: async () => null,
-  quitAndInstall: () => {
-    record('quitAndInstall')();
-    electron.app.quit();
-  },
-});
-
 const handlers = new Map();
 const { ipcMain } = electron;
 const handle = ipcMain.handle.bind(ipcMain);
@@ -117,7 +108,6 @@ const electronForApp = new Proxy(electron, { get: (target, name) => stubs[name] 
 const load = Module._load;
 Module._load = function (request, ...rest) {
   if (request === 'electron') return electronForApp;
-  if (request === 'electron-updater') return { autoUpdater };
   return load.call(this, request, ...rest);
 };
 
@@ -137,7 +127,6 @@ const commands = {
   setClipboard: (content) => {
     clipboardContent = { text: '', hasImage: false, ...content };
   },
-  sendUpdaterEvent: (event, params) => void autoUpdater.emit(event, params),
   // As a window could do that no longer runs our code.
   requestFromWindow: async (method, params) => {
     try {
@@ -151,15 +140,16 @@ const commands = {
 
 // For what happens while the app ends and can no longer be asked.
 electron.app.on('quit', () => {
-  record('installsOnQuit')(autoUpdater.autoInstallOnAppQuit);
   fs.writeFileSync(path.join(process.env.GUI_REPORT_DIR, 'calls.json'), JSON.stringify(calls));
 });
 
-// Whatever becomes of the app, the test can end the backends that it has started.
+// Whatever becomes of the app, the test can end the backends that it has started. GUI_BACKEND takes their place.
 const { spawn } = childProcess;
-childProcess.spawn = (...args) => {
-  const child = spawn(...args);
-  if (child.pid) fs.appendFileSync(path.join(process.env.GUI_REPORT_DIR, 'pids'), `${JSON.stringify({ pid: child.pid, at: Date.now() })}\n`);
+const backendPath = path.join(root, 'backend', 'index.js');
+childProcess.spawn = (file, args, options) => {
+  const usedArgs = args.map((arg) => (arg === backendPath && process.env.GUI_BACKEND) || arg);
+  const child = spawn(file, usedArgs, options);
+  if (child.pid) fs.appendFileSync(path.join(process.env.GUI_REPORT_DIR, 'pids'), `${JSON.stringify({ pid: child.pid, at: Date.now(), file })}\n`);
   return child;
 };
 

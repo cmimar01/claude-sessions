@@ -7,6 +7,7 @@ const { setTimeout: delay } = require('node:timers/promises');
 const { readBackendInfo } = require('../backend/address');
 const { connect } = require('../client/connection');
 const { claudeSetup, until } = require('./claude-setup');
+const { pathWithoutClaude } = require('./isolated-env');
 const { openPty } = require('./open-pty');
 
 const isWindows = process.platform === 'win32';
@@ -20,11 +21,13 @@ const press = (vk, scan, char, state) =>
   [1, 0].map((isDown) => `\x1b[${vk};${scan};${char.charCodeAt(0)};${isDown};${state};1_`).join('');
 
 // A real backend with one session of the fake claude, and a shell in a pseudo terminal in which the UI is started.
-async function openShell(t) {
+// `version` is that of the backend if it is to be another one. `startBackend(setup)` starts a different backend.
+async function openShell(t, { version, startBackend } = {}) {
   const setup = claudeSetup(t);
   const { dir, dataDir, homeDir, imageDir, workDir, claude, cleanUp } = setup;
-  const args = [fixture('backend-process.js'), JSON.stringify({ dataDir, homeDir, imageDir, claude, env: setup.env })];
-  const backend = spawn(process.execPath, args, { stdio: 'ignore', windowsHide: true });
+  const options = { dataDir, homeDir, imageDir, claude, env: setup.env };
+  const args = [fixture('backend-process.js'), JSON.stringify(options), ...(version ? [version] : [])];
+  const backend = startBackend?.(setup) ?? spawn(process.execPath, args, { stdio: 'ignore', windowsHide: true });
   const ended = once(backend, 'exit');
   await until(() => readBackendInfo(dataDir));
   const gui = await connect({ kind: 'gui', dataDir });
@@ -41,6 +44,8 @@ async function openShell(t) {
     TERM_PROGRAM: '',
     HOME: homeDir,
     USERPROFILE: homeDir,
+    // The UI may start a backend of its own, which must not find the installed claude.
+    PATH: pathWithoutClaude(),
   };
   const shell = openPty(setup, [fixture('line-shell.js')], { env });
   cleanUp(async () => {

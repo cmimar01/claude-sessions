@@ -55,6 +55,7 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run dist
+      - run: npm run test:package
       - run: |
           shopt -s nullglob
           gh release upload "$TAG" dist/*.exe dist/*.AppImage dist/*.blockmap dist/latest*.yml --repo "$GITHUB_REPOSITORY"

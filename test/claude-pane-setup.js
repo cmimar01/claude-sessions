@@ -114,6 +114,7 @@ function setup(t, { cols = 120, rows = 32, running = ['a', 'b'], answers = {}, .
   }
 
   const client = createSessionClient({
+    version: '1',
     connect,
     confirmTakeOver: async () => true,
     onEvent: (...event) => controller.handleEvent(...event),

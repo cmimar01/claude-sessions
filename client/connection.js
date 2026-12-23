@@ -16,11 +16,14 @@ const {
   readMessages,
   uiProof,
 } = require('../backend/protocol');
+const { isAlive } = require('../backend/processes');
+const { backendStart } = require('./runtime');
 
 const RETRY_INTERVAL_MS = 50;
 const FIRST_START_INTERVAL_MS = 200;
 const MAX_HELD_EVENTS = 1000;
-const backendPath = path.join(__dirname, '..', 'backend', 'index.js');
+// Ending the sessions alone may take 4 seconds.
+const END_TIMEOUT_MS = 15000;
 
 function errorWith(message, details) {
   return Object.assign(new Error(message), details);
@@ -53,6 +56,14 @@ function createEvents() {
   return { emit, on };
 }
 
+function closedError() {
+  return errorWith('Die Verbindung zum Backend ist geschlossen.', { code: 'closed' });
+}
+
+function impostorError() {
+  return errorWith('Die Gegenseite ist nicht das eigene Backend.', { code: 'proof' });
+}
+
 async function connectStream(stream, { kind, token, takeOver = false }) {
   const events = createEvents();
   const pending = new Map();
@@ -72,10 +83,6 @@ async function connectStream(stream, { kind, token, takeOver = false }) {
       pending.set(id, { resolve, reject, check });
       stream.write(line);
     });
-  }
-
-  function closedError() {
-    return errorWith('Die Verbindung zum Backend ist geschlossen.', { code: 'closed' });
   }
 
   function handleMessage({ id, result, error, event, params }) {
@@ -104,7 +111,7 @@ async function connectStream(stream, { kind, token, takeOver = false }) {
     await call('hello', hello, (result, error) => {
       if (!isProof((error ?? result)?.proof, backendProof(token, nonce))) {
         stream.destroy();
-        throw errorWith('Die Gegenseite ist nicht das eigene Backend.', { code: 'proof' });
+        throw impostorError();
       }
       reader.setMaxLineBytes(Infinity);
       if (!error) backend = result;
@@ -150,11 +157,9 @@ async function connectStream(stream, { kind, token, takeOver = false }) {
   };
 }
 
-// Resolves to null if no backend answers there, which may change with the next attempt.
-async function tryConnect(dataDir, timeoutMs, options) {
-  const info = readBackendInfo(dataDir);
-  if (!info) return null;
-  const stream = net.connect(info.address);
+// Null if nobody listens there.
+async function openStream(address, timeoutMs) {
+  const stream = net.connect(address);
   const timer = setTimeout(() => stream.destroy(new Error('timeout')), timeoutMs);
   try {
     await once(stream, 'connect');
@@ -162,6 +167,15 @@ async function tryConnect(dataDir, timeoutMs, options) {
     clearTimeout(timer);
     return null;
   }
+  return { stream, timer };
+}
+
+// Resolves to null if no backend answers there, which may change with the next attempt.
+async function tryConnect(dataDir, timeoutMs, options) {
+  const info = readBackendInfo(dataDir);
+  const opened = info && (await openStream(info.address, timeoutMs));
+  if (!opened) return null;
+  const { stream, timer } = opened;
   try {
     return await connectStream(stream, { ...options, token: info.token });
   } catch (err) {
@@ -173,15 +187,10 @@ async function tryConnect(dataDir, timeoutMs, options) {
   }
 }
 
-function startBackendProcess(nodePath, dataDir) {
+function startBackendProcess(options) {
   const start = { exitCode: null, error: null };
-  const child = spawn(nodePath, [backendPath, path.resolve(dataDir)], {
-    detached: true,
-    windowsHide: true,
-    stdio: 'ignore',
-    cwd: os.homedir(),
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
-  });
+  const { file, args, env } = backendStart(options);
+  const child = spawn(file, args, { detached: true, windowsHide: true, stdio: 'ignore', cwd: os.homedir(), env });
   child.on('error', (err) => (start.error = err));
   child.on('exit', (code) => (start.exitCode = code ?? 1));
   child.unref();
@@ -193,11 +202,12 @@ function unreachableError(dataDir, start) {
   return errorWith(`Das Backend antwortet nicht.${hint}`, { code: 'unreachable' });
 }
 
+// With `nodePath` the backend next to this file runs with that Node.js, otherwise with the one of the app.
 async function connect({
   kind,
   takeOver = false,
   dataDir = defaultDataDir(),
-  nodePath = process.execPath,
+  nodePath,
   startTimeoutMs = 10000,
 }) {
   const deadline = Date.now() + startTimeoutMs;
@@ -211,7 +221,7 @@ async function connect({
     // Code 0 without a backend to connect to: ours met one that was just ending, so another is needed. If that one
     // stays, more starts do not help, hence the growing interval.
     if ((!start || start.exitCode === 0) && Date.now() >= nextStartAt) {
-      start = startBackendProcess(nodePath, dataDir);
+      start = startBackendProcess({ dataDir, nodePath });
       nextStartAt = Date.now() + startInterval;
       startInterval *= 2;
     }
@@ -220,4 +230,52 @@ async function connect({
   throw unreachableError(dataDir, start);
 }
 
-module.exports = { connect, connectStream };
+// Only needs what every version of a backend understands, see `handleEnd` in backend/server.js.
+function askToEnd(stream, token, options) {
+  const nonce = crypto.randomBytes(32).toString('hex');
+  return new Promise((resolve, reject) => {
+    stream.on('error', () => {});
+    stream.on('close', () => reject(closedError()));
+    readMessages(
+      stream,
+      ({ result, error }) => {
+        if (!isProof((error ?? result)?.proof, backendProof(token, nonce))) reject(impostorError());
+        else if (error) reject(errorWith(error.message, error));
+        else resolve(result);
+        stream.destroy();
+      },
+      { maxLineBytes: UNPROVEN_MAX_LINE_BYTES },
+    );
+    stream.write(encodeMessage({ id: 1, method: 'hello', params: { nonce, proof: uiProof(token, nonce), end: true, ...options } }));
+  });
+}
+
+// Ends the backend of the folder, also one of another version. Without `takeOver` it stays if another UI is connected,
+// without `endSessions` if sessions run. Resolves to its answer { version, ended, running, busy, occupiedBy }, if it
+// has ended once the process has gone, and to null if none runs.
+async function endBackend({
+  dataDir = defaultDataDir(),
+  takeOver = false,
+  endSessions = false,
+  timeoutMs = END_TIMEOUT_MS,
+} = {}) {
+  const deadline = Date.now() + timeoutMs;
+  const info = readBackendInfo(dataDir);
+  const opened = info && (await openStream(info.address, timeoutMs));
+  if (!opened) return null;
+  let answer;
+  try {
+    answer = await askToEnd(opened.stream, info.token, { takeOver, endSessions });
+  } catch (error) {
+    if (error.code !== 'closed') throw error;
+    if (Date.now() >= deadline) throw unreachableError(dataDir);
+    // It was just ending by itself.
+    return null;
+  } finally {
+    clearTimeout(opened.timer);
+  }
+  while (answer.ended && isAlive(info.pid) && Date.now() < deadline) await delay(RETRY_INTERVAL_MS);
+  return answer;
+}
+
+module.exports = { connect, connectStream, endBackend };

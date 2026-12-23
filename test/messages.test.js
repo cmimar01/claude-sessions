@@ -55,15 +55,10 @@ test('the question before ending everything counts running and working sessions'
   assert.match(detail, /^3 Session\(s\) laufen, 1 davon arbeiten\./);
 });
 
-test('texts for both UIs leave it to the UI how something is done there', () => {
-  const connection = { status: 'connected', wasLost: true };
-  const texts = [
-    messages.endEverythingQuestion(emptyState).detail,
-    messages.sessionsGoOnNotice(2, '').body,
-    messages.backendNotice(connection, 0, '').detail,
-  ];
-  texts.forEach((text) => assert.doesNotMatch(text, /Enter|Einstellungen|Terminal|Fenster/));
-  assert.deepEqual(messages.sessionsGoOnNotice(2, 'Hinweis.'), { title: '2 Session(s) laufen weiter', body: 'Hinweis.' });
+test('the question before replacing another version names it and its sessions', () => {
+  const { message, detail } = messages.otherVersionQuestion({ version: '0.7.0', running: 3, busy: 1 });
+  assert.equal(message, 'Es läuft noch das Backend der Version 0.7.0 mit 3 Session(s). Beenden und neu starten?');
+  assert.match(detail, /^1 davon arbeiten\./);
 });
 
 test('the version line offers a known update and says what goes on', () => {
@@ -87,6 +82,21 @@ test('the question before an update of the app counts running and working sessio
   const { message, detail } = messages.appUpdateQuestion(state);
   assert.equal(message, 'Auf Version 0.8.0 aktualisieren und alle Sessions beenden?');
   assert.match(detail, /^2 Session\(s\) laufen, 1 davon arbeiten\./);
+});
+
+test('a kind of UI that only a later version knows has no name', () => {
+  assert.equal(messages.otherUiQuestion('web').message, 'Eine andere Oberfläche ist offen. Hierher wechseln?');
+});
+
+test('texts for both UIs leave it to the UI how something is done there', () => {
+  const connection = { status: 'connected', wasLost: true };
+  const texts = [
+    messages.endEverythingQuestion(emptyState).detail,
+    messages.sessionsGoOnNotice(2, '').body,
+    messages.backendNotice(connection, 0, '').detail,
+  ];
+  texts.forEach((text) => assert.doesNotMatch(text, /Enter|Einstellungen|Terminal|Fenster/));
+  assert.deepEqual(messages.sessionsGoOnNotice(2, 'Hinweis.'), { title: '2 Session(s) laufen weiter', body: 'Hinweis.' });
 });
 
 test('the question about the other UI names it', () => {

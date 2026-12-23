@@ -3,8 +3,8 @@ const { applyEvent, emptyState } = require('./session-list');
 const MAX_FAILURES = 2;
 // A backend that ends sooner after its start counts as a failed start. Otherwise it could be restarted for ever.
 const STABLE_MS = 60000;
-// Another attempt would end the same way: another version runs, or there is no Node.js.
-const finalErrorCodes = new Set(['protocol', 'proof', 'ENOENT']);
+// Another attempt would end the same way: another version runs and cannot be ended now, or there is no Node.js.
+const finalErrorCodes = new Set(['protocol', 'update-running', 'proof', 'ENOENT']);
 const backendEvents = [
   'list-changed', 'running-changed', 'busy-changed', 'attention-changed', 'permissions-changed', 'outdated-changed',
   'update-tools-progress', 'update-tools-ended', 'app-update-changed', 'pty-data', 'pty-exit',
@@ -15,7 +15,9 @@ function notConnected() {
 }
 
 // Keeps a UI connected to the backend and the state of the sessions current. `connect` opens a connection as in
-// connection.js, `confirmTakeOver(kind)` asks the user whether to take over from another UI.
+// connection.js, `confirmTakeOver(kind)` asks the user whether to take over from another UI. `version` is that of the
+// UI. A backend of another one is ended with `endBackend` of connection.js so that `connect` starts the right one;
+// `confirmReplace(answer)` asks before that if sessions run there.
 //
 // `onEvent(event, params, before)` gets everything in the order in which it counts, `before` is the state until then:
 // - the events of the backend
@@ -24,7 +26,15 @@ function notConnected() {
 // - `state`: the whole state after each connect
 // - `screen` { id, snapshot, cols, rows, running }: the answer to `attach`, before the `pty-data` that follows it
 // - `close`: the backend has gone, nothing runs any more
-function createSessionClient({ connect, confirmTakeOver, onEvent, stableMs = STABLE_MS }) {
+function createSessionClient({
+  version,
+  connect,
+  endBackend,
+  confirmTakeOver,
+  confirmReplace = async () => false,
+  onEvent,
+  stableMs = STABLE_MS,
+}) {
   let connection = null;
   let state = emptyState;
   let status = null;
@@ -34,6 +44,8 @@ function createSessionClient({ connect, confirmTakeOver, onEvent, stableMs = STA
   let wasLost = false;
   let opening = null;
   let isEnding = false;
+  // Once decided, for as long as this UI runs. Also keeps two versions from ending each other for ever.
+  let isVersionSettled = false;
 
   function setStatus(newStatus, error) {
     status = newStatus;
@@ -68,9 +80,55 @@ function createSessionClient({ connect, confirmTakeOver, onEvent, stableMs = STA
     });
   }
 
+  // Resolves to whether the backend has gone. The user may want it, or the UI that is open there, to stay.
+  async function endOther({ takeOver }) {
+    let endSessions = false;
+    for (;;) {
+      const answer = await endBackend({ takeOver, endSessions });
+      if (!answer || answer.ended) return true;
+      if (answer.occupiedBy && !takeOver) {
+        if (!(await confirmTakeOver(answer.occupiedBy))) return false;
+        takeOver = true;
+      } else {
+        if (!(await confirmReplace(answer))) return false;
+        endSessions = true;
+      }
+    }
+  }
+
+  // Resolves to null if a backend that this UI cannot talk to has to stay.
+  async function connectOrReplace() {
+    try {
+      return await connect();
+    } catch (error) {
+      if (error.code !== 'protocol' || isVersionSettled) throw error;
+    }
+    if (!(await endOther({ takeOver: false }))) return null;
+    isVersionSettled = true;
+    return connect();
+  }
+
+  // Resolves to the connection to go on with: with the same protocol the old backend will do.
+  async function replaceOtherVersion(opened) {
+    if (opened.backendVersion === version || isVersionSettled) return opened;
+    isVersionSettled = true;
+    try {
+      if (!(await endOther({ takeOver: true }))) return opened;
+    } catch (error) {
+      if (error.code === 'update-running') return opened;
+      throw error;
+    }
+    opened.close();
+    return connect();
+  }
+
   // Resolves to the connection, or to null if this UI has to go.
   async function openOnce() {
-    const opened = await connect();
+    let opened = await connectOrReplace();
+    if (!opened) {
+      setStatus('declined');
+      return null;
+    }
     const { occupiedBy } = opened;
     if (occupiedBy) {
       if (!(await confirmTakeOver(occupiedBy))) {
@@ -80,6 +138,7 @@ function createSessionClient({ connect, confirmTakeOver, onEvent, stableMs = STA
       }
       await opened.takeOver();
     }
+    opened = await replaceOtherVersion(opened);
     try {
       await load(opened);
     } catch (error) {

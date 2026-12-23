@@ -30,4 +30,4 @@ function isolatedEnv({ homeDir, tempDir, dataDir, ...others }) {
   return { ...Object.fromEntries(inherited), ...changed };
 }
 
-module.exports = { isolatedEnv };
+module.exports = { isolatedEnv, pathWithoutClaude };

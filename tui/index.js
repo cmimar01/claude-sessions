@@ -1,13 +1,17 @@
 const os = require('os');
-const { connect } = require('../client/connection');
+const { connect, endBackend } = require('../client/connection');
 const { createSessionClient } = require('../client/session-client');
 const { drawCockpit } = require('./cockpit');
 const { createController } = require('./controller');
 const { createDesktopShell } = require('./desktop-shell');
 const { createGrid, diff } = require('./grid');
 const { createTerminal, defaultKeyMode } = require('./terminal');
+const { version } = require('../package.json');
 
 const NO_TERMINAL = 'Die Terminal-Oberfläche von Claude Sessions läuft nur in einem Terminal.';
+// Such a Git Bash gives programs of Windows no terminal, only pipes.
+const NO_PSEUDO_CONSOLE =
+  'Fehlt Git Bash die Unterstützung für Pseudokonsolen, hilft «MSYS=enable_pcon claude-sessions» oder «winpty claude-sessions.cmd».';
 const CRASHED = 'Die Terminal-Oberfläche hat sich wegen eines Fehlers beendet. Die Sessions laufen weiter.';
 
 // Not 1: that is what a process that was killed ends with on Windows, see start.js.
@@ -29,7 +33,9 @@ function start() {
   let nextDrawAt = 0;
 
   const client = createSessionClient({
+    version,
     connect: () => connect({ kind: 'tui' }),
+    endBackend,
     confirmTakeOver: (kind) => controller.confirmTakeOver(kind),
     confirmReplace: (answer) => controller.confirmReplace(answer),
     onEvent: (...event) => controller.handleEvent(...event),
@@ -109,6 +115,6 @@ function start() {
 
 if (process.stdin.isTTY && process.stdout.isTTY) start();
 else {
-  process.stderr.write(`${NO_TERMINAL}\n`);
+  process.stderr.write(`${NO_TERMINAL}\n${process.env.MSYSTEM ? `${NO_PSEUDO_CONSOLE}\n` : ''}`);
   process.exitCode = 1;
 }

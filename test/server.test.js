@@ -368,3 +368,88 @@ test('close ends every stream and runs no further calls', async () => {
   await Promise.all([connected.closed, silent.closed]);
   assert.equal(calls, 0);
 });
+
+// What every later version of a UI and of the installer sends to end this backend. Never change it.
+function endHello(params) {
+  return { id: 0, method: 'hello', params: { nonce, proof: uiProof(token, nonce), end: true, ...params } };
+}
+
+// A backend whose sessions `counts` tells, and what its shutdown does.
+function serveSessions(counts, shutdown = async () => {}) {
+  let shutdowns = 0;
+  const served = serve({
+    countSessions: () => counts,
+    methods: {
+      shutdown: () => {
+        shutdowns++;
+        return shutdown();
+      },
+    },
+  });
+  return { ...served, shutdowns: () => shutdowns };
+}
+
+test('hello with end ends a backend without sessions, whatever protocol and kind it names', async () => {
+  for (const params of [{}, { protocol: 99, kind: 'web' }]) {
+    const { server, kinds, shutdowns } = serveSessions({ running: 0, busy: 0 });
+    const peer = openPeer(server);
+    peer.send(endHello(params));
+    const result = { version: '1.2.3', ended: true, running: 0, busy: 0, occupiedBy: null, proof };
+    assert.deepEqual(await peer.next(), { id: 0, result });
+    await peer.closed;
+    assert.equal(shutdowns(), 1);
+    assert.deepEqual(kinds, [], 'it does not count as a UI');
+  }
+});
+
+test('hello with end only tells what runs until it may end that too', async () => {
+  const { server, shutdowns } = serveSessions({ running: 3, busy: 1 });
+  for (const endSessions of [undefined, false, 1, 'true', unconvertible]) {
+    const peer = openPeer(server);
+    peer.send(endHello({ endSessions }));
+    const result = { version: '1.2.3', ended: false, running: 3, busy: 1, occupiedBy: null, proof };
+    assert.deepEqual(await peer.next(), { id: 0, result });
+    await peer.closed;
+  }
+  assert.equal(shutdowns(), 0);
+  const peer = openPeer(server);
+  peer.send(endHello({ endSessions: true }));
+  assert.equal((await peer.next()).result.ended, true);
+  assert.equal(shutdowns(), 1);
+});
+
+test('hello with end leaves a connected UI alone unless it takes over, then that UI has to go', async () => {
+  const { server, shutdowns } = serveSessions({ running: 0, busy: 0 });
+  const ui = await openConnected(server);
+  const asking = openPeer(server);
+  asking.send(endHello());
+  const { ended, occupiedBy } = (await asking.next()).result;
+  assert.deepEqual([ended, occupiedBy, shutdowns()], [false, 'gui', 0]);
+  assert.equal(server.connectedKind(), 'gui');
+  const ending = openPeer(server);
+  ending.send(endHello({ takeOver: true }));
+  assert.equal((await ending.next()).result.ended, true);
+  assert.deepEqual(await ui.next(), { event: 'taken-over', params: {} });
+  await ui.closed;
+});
+
+test('if the shutdown is refused, hello with end says why and changes nothing', async () => {
+  const refusal = Object.assign(new Error('Bitte warte'), { code: 'update-running' });
+  const { server } = serveSessions({ running: 0, busy: 0 }, () => Promise.reject(refusal));
+  const ui = await openConnected(server);
+  const peer = openPeer(server);
+  peer.send(endHello({ takeOver: true }));
+  const error = { message: 'Bitte warte', code: 'update-running', version: '1.2.3', proof };
+  assert.deepEqual(await peer.next(), { id: 0, error });
+  await peer.closed;
+  assert.equal(server.connectedKind(), 'gui');
+  assert.deepEqual(ui.received, []);
+});
+
+test('hello with end and a wrong proof ends nothing and gets no answer', async () => {
+  const { server, shutdowns } = serveSessions({ running: 0, busy: 0 });
+  const peer = openPeer(server);
+  peer.send(endHello({ proof: 'wrong', endSessions: true, takeOver: true }));
+  await peer.closed;
+  assert.deepEqual([peer.received, shutdowns()], [[], 0]);
+});

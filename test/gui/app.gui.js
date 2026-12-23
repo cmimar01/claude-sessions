@@ -8,7 +8,8 @@ const path = require('node:path');
 const { connect } = require('../../client/connection');
 const { isAlive } = require('../claude-setup');
 const { untilGone } = require('../own-processes');
-const { buildFakeClaude, guiSetup, removeFolder, until } = require('./app');
+const { content, installerPath, startReleaseServer, yml, ymlPath } = require('../release-server');
+const { buildFakeClaude, guiSetup, prepareApp, removeFolder, until } = require('./app');
 
 const ended = '[Session beendet, Enter startet neu]';
 const hook = (event) => `hook ${JSON.stringify(event)}`;
@@ -17,14 +18,20 @@ const permission = hook({ hook_event_name: 'PermissionRequest', tool_name: 'Bash
 const stop = hook({ hook_event_name: 'Stop' });
 const print = (text) => `print ${JSON.stringify(text)}`;
 
+const packagedNode = process.env.GUI_PACKAGED ? 'the packaged app has its own Node.js' : false;
+
 let claudeDir;
 let claudeFile;
+let installed;
 
 before(() => {
   claudeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-sessions-gui-claude-'));
   claudeFile = buildFakeClaude(claudeDir);
+  installed = prepareApp(path.join(claudeDir, 'app'));
 });
 after(() => removeFolder(claudeDir));
+
+const setupOf = (t) => guiSetup(t, claudeFile, installed);
 
 function connectTui({ dataDir }) {
   return connect({ kind: 'tui', dataDir, nodePath: process.execPath, takeOver: true });
@@ -40,7 +47,7 @@ const clipboardRead = (app) => app.evaluate('window.api.readClipboard().then(() 
 
 describe('the app', { concurrency: 4 }, () => {
   test('a new session starts, takes input and shows its output', async (t) => {
-    const setup = guiSetup(t, claudeFile);
+    const setup = setupOf(t);
     const app = await setup.start();
     await app.createSession('Eins', setup.workDir, 'Rabatt klären');
     await app.seesInList('Eins:running');
@@ -59,8 +66,15 @@ describe('the app', { concurrency: 4 }, () => {
     assert.equal((await app.list()).length, 1);
   });
 
+  test('the packaged app runs its backend with its own Node.js', { skip: !packagedNode }, async (t) => {
+    const setup = setupOf(t);
+    const app = await setup.start();
+    await app.createSession('Eins', setup.workDir);
+    assert.equal(setup.backendProgram(), fs.realpathSync.native(installed.node[0]));
+  });
+
   test('sessions run on without the window and are there again with their screen', async (t) => {
-    const setup = guiSetup(t, claudeFile);
+    const setup = setupOf(t);
     const first = await setup.start();
     await first.createSession('Eins', setup.workDir);
     await first.say(print('vor dem Schliessen'));
@@ -84,7 +98,7 @@ describe('the app', { concurrency: 4 }, () => {
   });
 
   test('closing says how many sessions run on, and nothing if none does', async (t) => {
-    const setup = guiSetup(t, claudeFile);
+    const setup = setupOf(t);
     const app = await setup.start();
     await app.createSession('Eins', setup.workDir);
     await app.close();
@@ -100,7 +114,7 @@ describe('the app', { concurrency: 4 }, () => {
   });
 
   test('background output, marks, counts and the way they go away', async (t) => {
-    const setup = guiSetup(t, claudeFile);
+    const setup = setupOf(t);
     const app = await setup.start();
     await app.createSession('Eins', setup.workDir);
     await app.createSession('Zwei', setup.workDir);
@@ -130,7 +144,7 @@ describe('the app', { concurrency: 4 }, () => {
   });
 
   test('names, notes, tags, filter, archive and removal', async (t) => {
-    const setup = guiSetup(t, claudeFile);
+    const setup = setupOf(t);
     const app = await setup.start();
     await app.createSession('Eins', setup.workDir);
     await app.createSession('Zwei', setup.workDir);
@@ -177,7 +191,7 @@ describe('the app', { concurrency: 4 }, () => {
   });
 
   test('a restart keeps the scrollback, an ended session goes on with Enter', async (t) => {
-    const setup = guiSetup(t, claudeFile);
+    const setup = setupOf(t);
     const app = await setup.start();
     await app.createSession('Eins', setup.workDir);
     await app.say('count 200');
@@ -201,7 +215,7 @@ describe('the app', { concurrency: 4 }, () => {
   });
 
   test('a permission shows until it is answered and is notified without the focus', async (t) => {
-    const setup = guiSetup(t, claudeFile);
+    const setup = setupOf(t);
     const app = await setup.start();
     await app.createSession('Eins', setup.workDir);
     await app.createSession('Zwei', setup.workDir);
@@ -228,7 +242,7 @@ describe('the app', { concurrency: 4 }, () => {
   });
 
   test('ending everything asks, and then nothing is left', async (t) => {
-    const setup = guiSetup(t, claudeFile);
+    const setup = setupOf(t);
     const app = await setup.start();
     await app.createSession('Eins', setup.workDir);
     await app.createSession('Zwei', setup.workDir);
@@ -250,7 +264,7 @@ describe('the app', { concurrency: 4 }, () => {
   });
 
   test('during an update of the tools nothing is ended, the window says why', async (t) => {
-    const setup = guiSetup(t, claudeFile);
+    const setup = setupOf(t);
     const [toolsFile, gate] = ['tools.json', 'gate'].map((name) => path.join(setup.dir, name));
     const tools = { cli: '1', newCli: '2', plugins: { 'a@m': '1' }, marketplaces: ['m'], updateWaitsFor: gate };
     fs.writeFileSync(toolsFile, JSON.stringify(tools));
@@ -282,64 +296,87 @@ describe('the app', { concurrency: 4 }, () => {
     assert.deepEqual(await next.callsOf('flashFrame'), [[true]]);
   });
 
-  // The checks after the download must not make it forgotten.
-  async function downloadUpdate(app) {
-    await app.main('sendUpdaterEvent', 'update-downloaded', { version: '9.9.9' });
-    await app.main('sendUpdaterEvent', 'checking-for-update');
-    await app.main('sendUpdaterEvent', 'error', { message: 'kein Netz' });
+  // With a new version on a server of the test and an installer that only notes how it was started.
+  async function updateSetup(t) {
+    const setup = setupOf(t);
+    const releases = await startReleaseServer({ [ymlPath]: yml({ version: '9.9.9' }), [installerPath('9.9.9')]: content });
+    t.after(releases.close);
+    const recordFile = path.join(setup.dir, 'installer');
+    const env = {
+      GUI_BACKEND: path.join(__dirname, '..', 'fixtures', 'update-backend.js'),
+      TEST_RELEASES_URL: releases.url,
+      TEST_INSTALL_RECORD: recordFile,
+    };
+    const installs = () =>
+      fs.existsSync(recordFile) ? fs.readFileSync(recordFile, 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : [];
+    const offered = 'Version 9.9.9 ist da. Client und Backend jetzt aktualisieren?';
+    const seesOffer = (app) => until(async () => (await app.textOf('#app-update')) === offered);
+    return { ...setup, releases, installs, seesOffer, start: () => setup.start(env) };
   }
 
-  test('an update of the app waits for the sessions when the window is closed', async (t) => {
-    const setup = guiSetup(t, claudeFile);
-    const app = await setup.start();
-    await app.createSession('Eins', setup.workDir);
-    await downloadUpdate(app);
+  test('an update of the app is only offered, closing the window neither loads nor installs it', async (t) => {
+    const { workDir, claudePids, releases, installs, seesOffer, start } = await updateSetup(t);
+    const app = await start();
+    await seesOffer(app);
+    await app.createSession('Eins', workDir);
     await app.close();
-    assert.deepEqual(setup.callsBeforeExit('installsOnQuit'), [[false]]);
-    assert.equal(setup.claudePids().filter(isAlive).length, 1);
-
-    const next = await setup.start();
-    await next.clickMenu('Eins', 'Session beenden');
-    await next.seesInList('Eins:stopped');
-    await downloadUpdate(next);
-    await next.close();
-    assert.deepEqual(setup.callsBeforeExit('installsOnQuit'), [[true]]);
-    await until(() => !isAlive(setup.backendPids()[0]));
+    const next = await start();
+    await seesOffer(next);
+    await next.seesInList('Eins:running');
+    assert.deepEqual([releases.requests.length, installs(), claudePids().filter(isAlive).length], [1, [], 1]);
   });
 
-  test('installing an update of the app at once asks first and ends the backend before', async (t) => {
-    const setup = guiSetup(t, claudeFile);
-    const app = await setup.start();
-    await app.createSession('Eins', setup.workDir);
+  test('installing an update asks first, then ends sessions, backend and window before the installer', async (t) => {
+    const { workDir, backendPids, claudePids, releases, installs, seesOffer, start } = await updateSetup(t);
+    const app = await start();
+    await seesOffer(app);
+    await app.createSession('Eins', workDir);
     await app.say(prompt);
     await app.seesInList('Eins:busy');
-    await app.main('sendUpdaterEvent', 'update-downloaded', { version: '9.9.9' });
-    await until(async () => (await app.textOf('#app-update')) === 'Auf 9.9.9 aktualisieren und neu starten');
     await app.click('#app-update');
-    assert.equal((await app.dialog()).options.message, '1 Session(s) arbeiten noch');
+    assert.match((await app.dialog()).options.detail, /^1 Session\(s\) laufen, 1 davon arbeiten\./);
     await app.answer('Abbrechen');
     await app.click('#app-update');
-    assert.deepEqual(await app.callsOf('quitAndInstall'), []);
-    await app.answer('Neu starten');
+    await app.dialog();
+    assert.deepEqual([releases.requests.length, claudePids().filter(isAlive).length], [1, 1]);
+    await app.answer('Aktualisieren');
     await exitsWith(app, 0);
-    assert.equal(setup.callsBeforeExit('quitAndInstall').length, 1);
-    await until(() => ![...setup.backendPids(), ...setup.claudePids()].some(isAlive));
+    await until(() => installs().length);
+    const [{ args, alive }] = installs();
+    assert.deepEqual([args, alive], [process.platform === 'win32' ? ['--updated', '--force-run'] : [], []]);
+    assert.deepEqual([...backendPids(), ...claudePids()].filter(isAlive), []);
   });
 
-  test('without a backend there is nothing to end, to install or to create', async (t) => {
-    const setup = guiSetup(t, claudeFile);
+  test('if the download fails, the window says so and the session runs on', async (t) => {
+    const { workDir, releases, installs, seesOffer, start } = await updateSetup(t);
+    releases.answers[installerPath('9.9.9')] = 'something else';
+    const app = await start();
+    await seesOffer(app);
+    await app.createSession('Eins', workDir);
+    await app.click('#app-update');
+    await app.answer('Aktualisieren');
+    await until(async () => (await app.textOf('#failure')).includes('stimmt nicht mit den Angaben des Releases überein'));
+    assert.equal(await app.textOf('#app-update'), 'Update auf 9.9.9 fehlgeschlagen');
+    await app.seesInList('Eins:running');
+    assert.deepEqual(installs(), []);
+    // The next click looks again.
+    await app.click('#app-update');
+    await seesOffer(app);
+  });
+
+  test('without a backend there is nothing to end, to install or to create', { skip: packagedNode }, async (t) => {
+    const setup = setupOf(t);
     const app = await setup.start({ npm_node_execpath: path.join(setup.dir, 'fehlt.exe') });
     await until(async () => (await app.textOf('#backend-notice')).includes('Node.js wurde nicht gefunden'));
     assert.equal(await app.evaluate(`document.querySelector('#new-session').disabled`), true);
-    await downloadUpdate(app);
+    assert.equal(await app.evaluate(`document.querySelector('#app-update').disabled`), true);
     await app.click('#toggle-settings');
     await app.click('#end-everything');
     await exitsWith(app, 0);
-    assert.deepEqual(setup.callsBeforeExit('installsOnQuit'), [[false]]);
   });
 
   test('ending everything before the list has arrived still asks for the sessions that run', async (t) => {
-    const setup = guiSetup(t, claudeFile);
+    const setup = setupOf(t);
     await setup.startBackend();
     const tui = await connectTui(setup);
     const id = await tui.call('create', { name: 'Eins', cwd: setup.workDir });
@@ -355,7 +392,7 @@ describe('the app', { concurrency: 4 }, () => {
   });
 
   test('the window may only ask for what it needs', async (t) => {
-    const app = await guiSetup(t, claudeFile).start();
+    const app = await setupOf(t).start();
     for (const method of ['shutdown', 'remove', 'launch', 'attach']) {
       assert.match((await app.main('requestFromWindow', method, {})).refused ?? '', /Not for the window/, method);
     }
@@ -363,7 +400,7 @@ describe('the app', { concurrency: 4 }, () => {
   });
 
   test('a killed backend is reported and replaced, Enter goes on with the session', async (t) => {
-    const setup = guiSetup(t, claudeFile);
+    const setup = setupOf(t);
     const app = await setup.start();
     await app.createSession('Eins', setup.workDir);
     process.kill(setup.backendPids()[0], 'SIGKILL');
@@ -395,7 +432,7 @@ describe('the app', { concurrency: 4 }, () => {
   });
 
   test('if the terminal UI is open, the user decides who goes on', async (t) => {
-    const setup = guiSetup(t, claudeFile);
+    const setup = setupOf(t);
     await setup.startBackend();
     const tui = await connectTui(setup);
     const takenOver = new Promise((resolve) => tui.on('taken-over', resolve));
@@ -414,7 +451,7 @@ describe('the app', { concurrency: 4 }, () => {
   });
 
   test('a window that is taken over goes without a question', async (t) => {
-    const setup = guiSetup(t, claudeFile);
+    const setup = setupOf(t);
     const app = await setup.start();
     await app.createSession('Eins', setup.workDir);
     // A question that is still open does not hold it up.
@@ -428,7 +465,7 @@ describe('the app', { concurrency: 4 }, () => {
   });
 
   test('selected commands become a session', async (t) => {
-    const setup = guiSetup(t, claudeFile);
+    const setup = setupOf(t);
     const app = await setup.start();
     fs.mkdirSync(path.join(setup.workDir, 'unter'));
     await app.createSession('Eins', setup.workDir);
@@ -447,7 +484,7 @@ describe('the app', { concurrency: 4 }, () => {
   });
 
   test('a second start brings the open window to the front', async (t) => {
-    const setup = guiSetup(t, claudeFile);
+    const setup = setupOf(t);
     const app = await setup.start();
     const second = setup.startProcess();
     const [code] = await once(second.child, 'exit');
@@ -456,7 +493,7 @@ describe('the app', { concurrency: 4 }, () => {
   });
 
   test('paths, links, images and a terminal that xterm alone would stop', async (t) => {
-    const setup = guiSetup(t, claudeFile);
+    const setup = setupOf(t);
     const app = await setup.start();
     const id = await app.createSession('Eins', setup.workDir);
     const file = path.join(setup.workDir, 'ein langer Ordnername', 'main.js');
@@ -512,7 +549,7 @@ describe('the app', { concurrency: 4 }, () => {
   });
 
   test('keys that Claude Code would not get from xterm as they are meant', async (t) => {
-    const setup = guiSetup(t, claudeFile);
+    const setup = setupOf(t);
     const app = await setup.start();
     const id = await app.createSession('Eins', setup.workDir);
     const entry = (display, sessionId) => JSON.stringify({ display, sessionId, pastedContents: {} });
@@ -551,7 +588,7 @@ describe('the app', { concurrency: 4 }, () => {
   });
 
   test('settings are kept and apply at once', async (t) => {
-    const setup = guiSetup(t, claudeFile);
+    const setup = setupOf(t);
     const app = await setup.start();
     await app.createSession('Eins', setup.workDir);
     await app.click('#toggle-settings');

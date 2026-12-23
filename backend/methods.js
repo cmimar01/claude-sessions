@@ -38,6 +38,9 @@ const maxCols = 2000;
 const maxRows = 1000;
 const isLengthUpTo = (max) => (value) => Number.isInteger(value) && value >= 1 && value <= max;
 const isImageNumber = (value) => Number.isInteger(value) && value >= 1;
+const maxPids = 10;
+const isPidList = (value) =>
+  Array.isArray(value) && value.length <= maxPids && value.every((pid) => Number.isInteger(pid) && pid > 0);
 const isIdOrNull = (value) => value === null || isText(value);
 
 const session = { id: isText };
@@ -57,8 +60,31 @@ function createMethods({
   toolsUpdate,
   transcripts,
   launches,
+  appUpdate,
   shutdown,
 }) {
+  function refuseDuringToolsUpdate() {
+    if (!toolsUpdate.isRunning()) return;
+    const message = 'Claude Code und Plugins werden gerade aktualisiert. Bitte warte, bis das fertig ist.';
+    throw Object.assign(new Error(message), { code: 'update-running' });
+  }
+
+  async function endEverything() {
+    refuseDuringToolsUpdate();
+    toolsUpdate.stop();
+    await sessions.stopAll();
+    shutdown();
+  }
+
+  function installAppUpdate({ pids, restart, endSessions }) {
+    const check = () => {
+      refuseDuringToolsUpdate();
+      if (endSessions || sessions.runningIds().length === 0) return;
+      throw Object.assign(new Error('Es laufen noch Sessions.'), { code: 'sessions-running' });
+    };
+    return appUpdate.install({ pids, restart, check, end: endEverything });
+  }
+
   // For each method the checks of its params and what it does. An `id` always has to be that of an existing session.
   const definitions = {
     list: [
@@ -69,7 +95,8 @@ function createMethods({
         ...status.snapshot(),
         outdated: startupContext.outdatedIds(),
         updatingTools: toolsUpdate.isRunning(),
-        warning: store.warning,
+        appUpdate: appUpdate.state(),
+        warning: [store.warning, appUpdate.warning()].filter(Boolean).join(' ') || null,
       }),
     ],
     permissions: [{}, () => status.snapshot().permissions],
@@ -107,18 +134,9 @@ function createMethods({
     'launch-plan': [{ ...session, text: isText }, launches.plan],
     launch: [{ ...session, plan: isObject }, launches.launch],
     'list-dir': [{ path: isText }, (params) => folderNames(params.path)],
-    shutdown: [
-      {},
-      async () => {
-        if (toolsUpdate.isRunning()) {
-          const message = 'Claude Code und Plugins werden gerade aktualisiert. Bitte warte, bis das fertig ist.';
-          throw Object.assign(new Error(message), { code: 'update-running' });
-        }
-        toolsUpdate.stop();
-        await sessions.stopAll();
-        shutdown();
-      },
-    ],
+    'check-app-update': [{}, () => appUpdate.check()],
+    'install-app-update': [{ pids: isPidList, restart: isFlag, endSessions: isFlag }, installAppUpdate],
+    shutdown: [{}, endEverything],
   };
 
   const checked = ([name, [checks, run]]) => [
