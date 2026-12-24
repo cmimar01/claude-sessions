@@ -19,13 +19,16 @@ function createOutdatedRestart({ startupContext, sessions, status, log }) {
     }
   }
 
+  // Resolves to the number of sessions that restart now or after their reply.
   async function restartAll() {
     await startupContext.check();
-    for (const id of startupContext.outdatedIds()) {
+    const ids = startupContext.outdatedIds();
+    for (const id of ids) {
       if (isOutdated(id)) restartOrWait(id);
       // Each start blocks for a moment. In between the other sessions get their turn, so the state can change.
       await new Promise(setImmediate);
     }
+    return ids.length;
   }
 
   // Nobody waits for this, so it must not throw.

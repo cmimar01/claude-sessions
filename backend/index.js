@@ -207,13 +207,14 @@ function createServices({
     onRunningChange: startupContext.noteRunning,
   });
   const transcripts = createTranscripts({ store, sessions, homeDir, imageDir, env, log });
+  const outdatedRestart = createOutdatedRestart({ startupContext, sessions, status, log });
   return {
     store,
     status,
     sessions,
     startupContext,
-    outdatedRestart: createOutdatedRestart({ startupContext, sessions, status, log }),
-    toolsUpdate: createToolsUpdate({ claude, env, homeDir, emit, startupContext, log }),
+    outdatedRestart,
+    toolsUpdate: createToolsUpdate({ claude, env, homeDir, emit, restartOutdated: outdatedRestart.restartAll, log }),
     transcripts,
     skillHistory: createSkillHistory({ store, transcripts, emit }),
     launches: createLaunches({ store, homeDir, env, create: sessions.launch }),

@@ -103,7 +103,7 @@ Zuerst mit `npm run tui:demo`: «Doku überarbeiten» gibt Claude die Maus, «Te
 | 58 | Aktualisieren-Knopf oben in der Seitenleiste: Claude Code, Marketplaces und alle Plugins aus konfigurierten Marketplaces werden aktualisiert, `@synced` und `@builtin` nicht. TUI: P. | | |
 | 59 | Nach dem Lauf: Ein Kasten in der Seitenleiste zeigt geänderte Versionen und Fehlgeschlagenes. TUI: Ein Hinweis über der Liste, P zeigt alles. | | |
 | 60 | Bei laufenden Sessions mit altem Stand (auch nach einem Update ausserhalb der App): Hinter dem Namen steht ↻; «Neu starten» übernimmt den neuen Stand. | | |
-| 61 | «Alle neu starten» im Kasten (TUI: im Dialog hinter P) und «Veraltete Sessions neu starten» im Kontextmenü: Alle markierten Sessions starten neu, die Ansicht wechselt nicht; wartende sofort. | | |
+| 61 | Nach dem Update und mit «Veraltete Sessions neu starten» im Kontextmenü: Alle markierten Sessions starten neu, die Ansicht wechselt nicht; wartende sofort. | | |
 | 62 | Dasselbe bei einer arbeitenden Session und einer mit offener Freigabe: Sie starten erst, wenn Claude die Antwort beendet hat; nach Esc erst am Ende der nächsten Antwort. Nicht abgeschickter Text geht verloren. | | |
 
 ## Statussymbole und Liste

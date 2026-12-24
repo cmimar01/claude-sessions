@@ -38,27 +38,21 @@
 
   // For the answer to `update-tools`.
   function updateResult({ error, changes, failures, outdatedCount }) {
-    if (error) return { title: 'Aktualisierung fehlgeschlagen', lines: [error], outdatedCount: 0 };
+    if (error) return { title: 'Aktualisierung fehlgeschlagen', lines: [error] };
     const unchanged = failures.length ? 'Nichts aktualisiert.' : 'Alles war schon aktuell.';
     const lines = [
       ...(changes.length ? ['Aktualisiert:', ...changes] : [unchanged]),
       ...(outdatedCount
         ? [
             '',
-            `${outdatedCount} laufende Sessions haben den alten Stand.`,
-            'Wartende starten sofort neu, arbeitende und solche mit offener Freigabe, sobald Claude die Antwort beendet hat.',
+            `${outdatedCount} laufende Sessions haben den alten Stand und starten neu.`,
+            'Wartende sofort, arbeitende und solche mit offener Freigabe, sobald Claude die Antwort beendet hat.',
           ]
         : []),
       ...(failures.length ? ['', 'Fehlgeschlagen:', ...failures] : []),
     ];
-    return { title: 'Claude Code und Plugins aktualisiert', lines, outdatedCount };
+    return { title: 'Claude Code und Plugins aktualisiert', lines };
   }
-
-  // The restart is only offered if a session needs it.
-  const updateResultButtons = (outdatedCount) => ({
-    confirm: outdatedCount ? 'Alle neu starten' : null,
-    cancel: outdatedCount ? 'Später' : 'Schliessen',
-  });
 
   const settings = {
     defaultCwd: { label: 'Standardpfad' },
@@ -202,7 +196,6 @@
     settings,
     stateLabels,
     updateResult,
-    updateResultButtons,
     updateStarted,
   };
   if (typeof module === 'object') module.exports = messages;

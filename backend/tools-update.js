@@ -23,7 +23,7 @@ function createToolsUpdate({
   env,
   homeDir,
   emit,
-  startupContext,
+  restartOutdated,
   log = () => {},
   commandTimeoutMs = COMMAND_TIMEOUT_MS,
 }) {
@@ -99,8 +99,7 @@ function createToolsUpdate({
     const changes = versionChanges(before, (await installedTools()).versions);
     progress = null;
     areCommandsRunning = false;
-    await startupContext.check();
-    return { changes, failures, outdatedCount: startupContext.outdatedIds().length };
+    return { changes, failures, outdatedCount: await restartOutdated() };
   }
 
   function failureResult(error) {
