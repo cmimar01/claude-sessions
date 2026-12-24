@@ -46,6 +46,14 @@ test('the package has the Node.js of the script with its license, and that can o
   assert.match(fs.readFileSync(path.join(resourcesDir, 'node', 'LICENSE'), 'utf8'), /Node\.js is licensed/);
 });
 
+test('the package has the tray icon with its licenses, which only the backend can start', () => {
+  const trayPath = path.join(resourcesDir, 'tray', isWindows ? 'claude-sessions-tray.exe' : 'claude-sessions-tray');
+  const { status, stderr } = spawnSync(trayPath, [], { encoding: 'utf8', windowsHide: true });
+  assert.deepEqual([status, stderr.trim()], [2, 'Das Backend von Claude Sessions startet dieses Programm.']);
+  const licenses = fs.readdirSync(path.join(resourcesDir, 'tray', 'licenses'));
+  assert.ok(['go.txt', 'fyne.io_systray.txt'].every((name) => licenses.includes(name)), licenses.join());
+});
+
 // The compiler that electron-builder has loaded to build the installer.
 function findCompiler() {
   const cacheDir = process.env.ELECTRON_BUILDER_CACHE ?? path.join(process.env.LOCALAPPDATA, 'electron-builder', 'Cache');

@@ -190,6 +190,22 @@ Endet das Backend unerwartet, enden auch die Sessions. Überlebt ein `claude`-Pr
 
 Schlägt eine Aktion fehl, steht der Grund in einem Kasten in der Seitenleiste.
 
+### Tray-Icon
+
+Solange das Backend läuft, zeigt es ein Icon im Tray, auch wenn kein Fenster und keine Terminal-Oberfläche offen ist. Wartet eine Session auf eine Freigabe, trägt das Icon einen gelben Punkt. Das Icon ist ein eigenes kleines Programm (`claude-sessions-tray`, Go), das das Backend startet und das mit ihm endet. Ohne Display, etwa über SSH, startet es nicht. Unter Linux braucht der Desktop einen Tray nach StatusNotifierItem, bei KDE ist er dabei, GNOME braucht dafür eine Erweiterung.
+
+Das Menü bietet nichts, was an Fenster oder Terminal-Oberfläche gebunden ist:
+
+| Eintrag | Wirkung |
+| --- | --- |
+| Backend läuft · n Sessions, m arbeiten | Nur Anzeige, auch als Tooltip |
+| Freigabe: Session · Werkzeug | Nur Anzeige, höchstens fünf Zeilen. Beantwortet wird die Freigabe in der Session |
+| Claude Code und Plugins aktualisieren | Wie der Knopf in der Seitenleiste. Während des Updates steht dort der aktuelle Schritt, danach eine Zeile mit dem Ergebnis |
+| Veraltete Sessions neu starten (n) | Wie im Kontextmenü |
+| Alles beenden… | Im Untermenü bestätigt, beendet alle Sessions und das Backend. Ist ein Fenster oder eine Terminal-Oberfläche offen, startet sie danach ein neues, leeres Backend |
+
+Aus dem Quellcode baut `npm run tray` das Programm nach `build/tray/`, dafür braucht es Go laut `tray/go.mod`. Ohne diesen Schritt startet das Backend kein Icon. Der Release-Build baut es selbst.
+
 ## Wo die App Daten ablegt
 
 | Datei | Inhalt | Zugriff |

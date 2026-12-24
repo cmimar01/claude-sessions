@@ -128,6 +128,9 @@ function demoEnv(dir) {
     dataDir,
     CLAUDE_SESSIONS_DEMO_DIR: dir,
     NODE_OPTIONS: `--require "${guardPath}"`,
+    // The demo shows the tray icon, if it has been built.
+    DISPLAY: process.env.DISPLAY ?? '',
+    WAYLAND_DISPLAY: process.env.WAYLAND_DISPLAY ?? '',
   });
 }
 

@@ -4,7 +4,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
 const { isAlive } = require('../backend/processes');
-const { leaveHome } = require('./isolated-env');
+const { leaveHome, withoutDisplay } = require('./isolated-env');
 const { readJsonLines } = require('./json-lines');
 const { endOwnProcesses, recordedProcesses, runningOwnProcesses, untilGone } = require('./own-processes');
 
@@ -68,7 +68,7 @@ function claudeSetup(t, env = {}) {
     imageDir: path.join(dir, 'images'),
     projectsDir: path.join(homeDir, '.claude', 'projects'),
     claude: { file: process.execPath, args: [fakeClaudePath] },
-    env: { ...process.env, CLAUDE_CODE_CHILD_SESSION: '1', FAKE_CLAUDE_TITLE: '', FAKE_CLAUDE_LOG: logFile, ...env },
+    env: { ...process.env, ...withoutDisplay, CLAUDE_CODE_CHILD_SESSION: '1', FAKE_CLAUDE_TITLE: '', FAKE_CLAUDE_LOG: logFile, ...env },
     claudeLog,
     alivePids,
     runningClaudes: () => runningOwnProcesses(loggedClaudes()),

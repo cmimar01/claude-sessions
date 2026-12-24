@@ -14,6 +14,17 @@ const HELLO_TIMEOUT_MS = 5000;
 const MAX_WAITING_BYTES = 64 * 1024 * 1024;
 const noncePattern = /^[0-9a-f]{64}$/;
 const uiKinds = ['gui', 'tui'];
+// The tray icon only shows how the backend is doing. It neither takes the place of a UI nor keeps the backend alive.
+const trayEvents = new Set([
+  'list-changed',
+  'running-changed',
+  'busy-changed',
+  'permissions-changed',
+  'outdated-changed',
+  'update-tools-progress',
+  'update-tools-ended',
+]);
+const trayMethods = new Set(['list', 'update-tools', 'restart-outdated', 'shutdown']);
 
 function errorAnswer(error) {
   return { message: error?.message ?? String(error), code: error?.code };
@@ -30,6 +41,7 @@ function createServer({
   maxWaitingBytes = MAX_WAITING_BYTES,
 }) {
   const connections = new Set();
+  const trays = new Set();
   let connected = null;
 
   function knowsToken({ nonce, proof }) {
@@ -99,6 +111,12 @@ function createServer({
       refuse(connection, id, { message, code: 'protocol', version, proof });
       return;
     }
+    if (params.kind === 'tray') {
+      connection.state = 'tray';
+      trays.add(connection);
+      send(connection, { id, result: { version, occupiedBy: connectedKind(), proof } });
+      return;
+    }
     if (!uiKinds.includes(params.kind)) {
       refuse(connection, id, { message: 'Unbekannte Art von Oberfläche.', code: 'kind', proof });
       return;
@@ -117,7 +135,8 @@ function createServer({
   }
 
   async function handleCall(connection, { id, method, params = {} }) {
-    if (typeof method !== 'string' || !Object.hasOwn(methods, method)) {
+    const isAllowed = connection.state !== 'tray' || trayMethods.has(method);
+    if (typeof method !== 'string' || !Object.hasOwn(methods, method) || !isAllowed) {
       const name = typeof method === 'string' ? method : JSON.stringify(method);
       send(connection, { id, error: { message: `Unbekannte Methode: ${name}`, code: 'unknown-method' } });
       return;
@@ -142,7 +161,7 @@ function createServer({
 
   async function handleMessage(connection, message) {
     if (['ending', 'ended'].includes(connection.state)) return;
-    if (connection.state === 'connected') await handleCall(connection, message);
+    if (['connected', 'tray'].includes(connection.state)) await handleCall(connection, message);
     else if (message.method === 'hello') await handleHello(connection, message);
     else if (connection.state === 'waiting') {
       const error = { message: 'Eine andere Oberfläche ist verbunden.', code: 'not-connected' };
@@ -160,6 +179,7 @@ function createServer({
     stream.on('close', () => {
       clearTimeout(connection.helloTimer);
       connections.delete(connection);
+      trays.delete(connection);
       if (connected === connection) setConnected(null);
     });
     connection.reader = readMessages(stream, (message) => handleSafely(connection, message), {
@@ -169,6 +189,7 @@ function createServer({
 
   function emit(event, params = {}) {
     if (connected) send(connected, { event, params });
+    if (trayEvents.has(event)) trays.forEach((tray) => send(tray, { event, params }));
   }
 
   function connectedKind() {

@@ -1,6 +1,6 @@
 {
   "name": "claude-sessions",
-  "version": "0.7.4",
+  "version": "0.8.0",
   "private": true,
   "description": "Claude-Code-Sessions verwalten",
   "main": "main.js",
@@ -8,6 +8,7 @@
     "start": "electron .",
     "tui": "node tui/start.js",
     "tui:demo": "node test/demo/index.js",
+    "tray": "node scripts/build-tray.js",
     "test": "node --test \"test/**/*.test.js\"",
     "test:gui": "node --test \"test/gui/*.gui.js\"",
     "test:package": "node --test test/package/dist.package.js",
@@ -55,11 +56,15 @@
     ],
     "asar": false,
     "npmRebuild": false,
-    "beforePack": "./scripts/fetch-node.js",
+    "beforePack": "./scripts/before-pack.js",
     "extraResources": [
       {
         "from": "build/node/${os}-${arch}",
         "to": "node"
+      },
+      {
+        "from": "build/tray/${os}-${arch}",
+        "to": "tray"
       }
     ],
     "win": {

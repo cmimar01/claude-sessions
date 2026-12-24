@@ -70,10 +70,4 @@ async function fetchNode({ platform, arch, targetDir = nodeDir, baseUrl = downlo
   return unpack(file, wanted, targetDir);
 }
 
-// The hook of electron-builder, which ends the build if this throws.
-async function beforePack({ electronPlatformName, arch }) {
-  const { Arch } = require('electron-builder');
-  await fetchNode({ platform: electronPlatformName, arch: Arch[arch] });
-}
-
-module.exports = { archives, nodeVersion: version, beforePack, fetchNode, tarPath };
+module.exports = { archives, nodeVersion: version, fetchNode, tarPath };
