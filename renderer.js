@@ -485,10 +485,26 @@ let drawnPluginSettings = '';
 function showPluginSettings() {
   const plugins = state.plugins ?? [];
   $('plugin-settings').hidden = !state.plugins;
-  const drawn = JSON.stringify(plugins.map(({ isOpen, ...shown }) => shown));
-  if (drawn === drawnPluginSettings) return;
+  const withoutValue = ({ value, ...setting }) => setting;
+  const drawn = JSON.stringify(
+    plugins.map(({ isOpen, settings, ...shown }) => ({ ...shown, settings: settings.map(withoutValue) })),
+  );
+  if (drawn === drawnPluginSettings) {
+    plugins.forEach(showPluginValues);
+    return;
+  }
   drawnPluginSettings = drawn;
   $('plugin-list').replaceChildren(...plugins.map(pluginEntry));
+}
+
+// Not in the field with the keyboard, where the user can have typed on.
+function showPluginValues({ id, settings }) {
+  const inputs = [...$('plugin-list').querySelectorAll(`[data-plugin="${id}"] [data-setting]`)];
+  inputs.filter((input) => input !== document.activeElement).forEach((input) => {
+    const { type, value } = settings.find(({ name }) => name === input.dataset.setting);
+    if (type === 'checkbox') input.checked = value;
+    else input.value = value;
+  });
 }
 
 // If it did not become what was asked, the old state has to be visible again.

@@ -138,7 +138,8 @@ function createPluginColumn({ column, api, leave }) {
     const { label, key } = button;
     const item = element('button', '', label);
     item.dataset.label = label;
-    item.disabled = view.running !== null;
+    // Not `disabled`, which would take the keyboard from it. `run` ignores it meanwhile.
+    item.setAttribute('aria-disabled', String(view.running !== null));
     if (key) item.append(element('kbd', '', key.toUpperCase()));
     item.addEventListener('click', (e) => {
       e.stopPropagation();
