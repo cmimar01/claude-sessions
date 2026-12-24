@@ -11,6 +11,7 @@
     updatingTools: false,
     toolsProgress: null,
     appUpdate: null,
+    plugins: [],
     warning: null,
   };
 
@@ -25,8 +26,9 @@
     'update-tools-progress': ({ text }) => ({ updatingTools: true, toolsProgress: text }),
     'update-tools-ended': () => ({ updatingTools: false, toolsProgress: null }),
     'app-update-changed': (appUpdate) => ({ appUpdate }),
+    'plugins-changed': ({ plugins }) => ({ plugins }),
     close: () => {
-      const { store, warning, ...nothingRuns } = emptyState;
+      const { store, plugins, warning, ...nothingRuns } = emptyState;
       return nothingRuns;
     },
   };

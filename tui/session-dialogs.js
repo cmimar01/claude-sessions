@@ -4,6 +4,9 @@ const { menuEntries } = require('./actions');
 const { createForm, createMenu } = require('./dialogs');
 const { withoutEnd } = require('./path-completion');
 
+// No plugin and no setting has such a name.
+const PLUGIN_FOLDER = '/folder';
+const ENABLED = '/enabled';
 const folderFrom = (value) => withoutEnd(value.trim());
 // With a space at the end, so that the next tag does not become a part of the last one.
 const tagsText = ({ tags }) => (tags ?? []).map((tag) => `#${tag} `).join('');
@@ -182,6 +185,7 @@ function createSessionDialogs({
           note: bypassPermissions.hint,
           isChecked: Boolean(store.bypassPermissions),
         },
+        ...(client.state.plugins?.length ? [{ label: () => 'Plugins…', isAllowed: () => true, run: showPlugins }] : []),
         ...(entry ? [update] : []),
       ],
       confirm: 'Speichern',
@@ -193,6 +197,67 @@ function createSessionDialogs({
             ? [['set-bypass-permissions', { enabled: values.bypassPermissions }]]
             : []),
         ]),
+    });
+  }
+
+  // Looks into the folder first, as a plugin can have come meanwhile.
+  async function showPlugins() {
+    const found = await request('scan-plugins');
+    if (!found) return;
+    const list = () => client.state.plugins;
+    const menu = createMenu({
+      title: 'Plugins',
+      entries: () => [
+        ...list().map(({ id, name, isEnabled }, index) => ({
+          key: String(index + 1),
+          name: id,
+          label: `${isEnabled ? '[x]' : '[ ]'} ${name}`,
+          isAllowed: true,
+        })),
+        { key: 'o', name: PLUGIN_FOLDER, label: 'Plugin-Ordner öffnen', isAllowed: true },
+      ],
+      onClose: () => close(menu),
+      onChoose(name) {
+        close(menu);
+        const plugin = list().find(({ id }) => id === name);
+        if (name === PLUGIN_FOLDER) void attempt(() => desktop.openFolder(found.folder));
+        else if (plugin) editPlugin(plugin);
+      },
+    });
+    open(menu);
+  }
+
+  function editPlugin(plugin) {
+    const { id, name, description, problem, settings } = plugin;
+    if (problem) {
+      void ask({ title: name, message: problem, detail: '', confirm: null, cancel: 'Schliessen' });
+      return;
+    }
+    openForm({
+      title: name,
+      fields: [
+        { name: ENABLED, label: 'Eingeschaltet', note: description, isChecked: plugin.isEnabled },
+        ...settings.map(({ name: setting, label, hint, type, value }) =>
+          type === 'checkbox'
+            ? { name: setting, label, note: hint, isChecked: value }
+            : { name: setting, label, value },
+        ),
+      ],
+      confirm: 'Speichern',
+      confirmHint: 'speichern',
+      async onSubmit(form, values, changed) {
+        const calls = changed
+          .filter((setting) => setting !== ENABLED)
+          .map((setting) => ['set-plugin-setting', { plugin: id, name: setting, value: values[setting] }]);
+        const wasSwitched = changed.includes(ENABLED);
+        if (wasSwitched) calls.push(['set-plugin-enabled', { plugin: id, enabled: values[ENABLED] }]);
+        const mustAsk = wasSwitched && values[ENABLED] && !plugin.isBuiltIn;
+        if (!mustAsk) return save(form, calls);
+        close(form);
+        if (!(await ask(messages.enablePluginQuestion(plugin)))) return null;
+        for (const [method, params] of calls) if ((await request(method, params)) === undefined) break;
+        return null;
+      },
     });
   }
 

@@ -591,10 +591,10 @@ describe('the app', { concurrency: 4 }, () => {
   test('the skills of a session stand beside its terminal, which gets the room back', async (t) => {
     const setup = setupOf(t);
     const app = await setup.start();
-    assert.equal(await app.isVisible('#skill-history'), false, 'without a session');
+    await until(async () => !(await app.isVisible('#plugins')), () => 'no box without a session');
     const id = await app.createSession('Eins', setup.workDir);
     const cols = () => app.evaluate('terminals.get(selectedId).term.cols');
-    const title = (text) => until(async () => (await app.textOf('#toggle-skills')) === text, () => `the title ${text}`);
+    const title = (text) => until(async () => (await app.textOf('.plugin-toggle')) === text, () => `the title ${text}`);
     const projectDir = path.join(setup.homeDir, '.claude', 'projects', 'work');
     fs.mkdirSync(projectDir);
     const write = (entry) => fs.appendFileSync(path.join(projectDir, `${id}.jsonl`), `${JSON.stringify(entry)}\n`);
@@ -602,10 +602,10 @@ describe('the app', { concurrency: 4 }, () => {
 
     await title('Skill-Verlauf (0)');
     const wideCols = await cols();
-    assert.equal(await app.isVisible('#skill-list'), false, 'closed at first');
-    await app.click('#toggle-skills');
-    await until(() => app.isVisible('#no-skills'));
-    assert.equal(await app.textOf('#no-skills'), 'Noch kein Skill benutzt.');
+    assert.equal(await app.isVisible('.plugin-rows'), false, 'closed at first');
+    await app.click('.plugin-toggle');
+    await until(() => app.isVisible('.plugin-empty'));
+    assert.equal(await app.textOf('.plugin-empty'), 'Noch kein Skill benutzt.');
     await until(async () => (await cols()) < wideCols);
     await until(async () => setup.claudeLog('resize').at(-1)?.cols === (await cols()));
 
@@ -613,9 +613,9 @@ describe('the app', { concurrency: 4 }, () => {
     const pointAt = (selector) => app.evaluate(`document.querySelector('${selector}').focus()`);
     const isTyping = () => app.evaluate(`document.activeElement === terminals.get(selectedId).term.textarea`);
     for (const isOpen of [false, true]) {
-      await pointAt('#toggle-skills');
-      await app.click('#toggle-skills');
-      await until(async () => (await app.isVisible('#no-skills')) === isOpen);
+      await pointAt('.plugin-toggle');
+      await app.click('.plugin-toggle');
+      await until(async () => (await app.isVisible('.plugin-empty')) === isOpen);
       assert.ok(await isTyping());
     }
     await app.type('weiter getippt');
@@ -627,31 +627,31 @@ describe('the app', { concurrency: 4 }, () => {
     write(called(today, 'plan'));
     await app.say(hook({ hook_event_name: 'PostToolUse', tool_name: 'Skill' }));
     await title('Skill-Verlauf (2)');
-    const items = () => app.evaluate(`[...document.querySelectorAll('#skill-list li')].map((li) => li.innerText)`);
+    const items = () => app.evaluate(`[...document.querySelectorAll('.plugin-rows li')].map((li) => li.innerText)`);
     const [latest, first] = await items();
     assert.match(latest, /^plan\n\d\d:\d\d · Claude$/);
     assert.equal(first, 'demo:review\n02.01. · Du\nABC-1 <b>prüfen</b>');
-    await pointAt('#skill-list li:last-child');
-    await app.click('#skill-list li:last-child');
+    await pointAt('.plugin-rows li:last-child');
+    await app.click('.plugin-rows li:last-child');
     assert.match((await items())[1], /ABC-1 <b>prüfen<\/b>\nund genau hinsehen$/);
     assert.ok(await isTyping());
     await app.evaluate('terminals.get(selectedId).term.blur()');
-    await app.click('#skill-list li:first-child');
+    await app.click('.plugin-rows li:first-child');
     assert.ok(await isTyping(), 'also behind an entry without arguments');
-    await app.evaluate(`document.querySelector('#skill-list li').wasThere = true`);
+    await app.evaluate(`document.querySelector('.plugin-rows li').wasThere = true`);
     await app.say(hook({ hook_event_name: 'UserPromptSubmit', prompt: 'weiter' }));
     await until(() => app.evaluate('Boolean(state.store.sessions[0].lastPromptAt)'));
-    assert.ok(await app.evaluate(`document.querySelector('#skill-list li').wasThere`), 'nothing new, nothing drawn');
+    assert.ok(await app.evaluate(`document.querySelector('.plugin-rows li').wasThere`), 'nothing new, nothing drawn');
     write(called(today, 'test'));
     await app.say(stop);
     await title('Skill-Verlauf (3)');
     assert.match((await items())[2], /und genau hinsehen$/, 'it stays open');
     for (const isOpen of [false, true, false]) {
-      await pointAt('#skill-list li:last-child');
+      await pointAt('.plugin-rows li:last-child');
       // Real keys take seconds in a hidden window.
       await app.evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))`);
       await until(async () => /genau/.test((await items())[2]) === isOpen);
-      assert.ok(await app.evaluate(`document.activeElement.matches('#skill-list li:last-child')`), 'the keyboard stays there');
+      assert.ok(await app.evaluate(`document.activeElement.matches('.plugin-rows li:last-child')`), 'the keyboard stays there');
     }
 
     await app.createSession('Zwei', setup.workDir);
@@ -660,12 +660,99 @@ describe('the app', { concurrency: 4 }, () => {
     await until(async () => (await app.evaluate(`typeof select === 'function' && selectedId === null`)) && (await app.list()).length);
     await app.select('Eins');
     await title('Skill-Verlauf (3)');
-    assert.ok(await app.isVisible('#skill-list'), 'it is remembered');
-    const { skillHistoryShown } = JSON.parse(fs.readFileSync(path.join(setup.dataDir, 'sessions.json'), 'utf8'));
-    assert.deepEqual(skillHistoryShown, { gui: true });
-    await app.click('#toggle-skills');
+    assert.ok(await app.isVisible('.plugin-rows'), 'it is remembered');
+    const { plugins } = JSON.parse(fs.readFileSync(path.join(setup.dataDir, 'sessions.json'), 'utf8'));
+    assert.deepEqual(plugins, { 'skill-history': { open: { gui: true, tui: false } } });
+    await app.click('.plugin-toggle');
     await until(async () => (await cols()) === wideCols);
-    assert.equal(await app.isVisible('#skill-list'), false);
+    assert.equal(await app.isVisible('.plugin-rows'), false);
+  });
+
+  test('a plugin of the user gets a box of its own, once it is allowed to', async (t) => {
+    const setup = setupOf(t);
+    const dir = path.join(setup.dataDir, 'plugins', 'probe');
+    fs.mkdirSync(dir, { recursive: true });
+    const manifest = { api: 1, name: 'Probe', settings: [{ name: 'greeting', label: 'Gruss', default: 'Hallo' }] };
+    fs.writeFileSync(path.join(dir, 'plugin.json'), JSON.stringify(manifest));
+    fs.writeFileSync(
+      path.join(dir, 'backend.js'),
+      `const removed = [];
+      module.exports = () => ({
+        load: ({ session, settings }) => ({ name: session?.name, settings, left: ['a', 'b'].filter((id) => !removed.includes(id)) }),
+        actions: {
+          remove: ({ value }) => (removed.push(value), { message: value + ' ist weg' }),
+          crash: () => process.exit(3),
+        },
+      });`,
+    );
+    fs.writeFileSync(
+      path.join(dir, 'view.js'),
+      `module.exports = ({ name, settings, left }, { panel, row, pill, button, action }) =>
+        panel({ title: settings.greeting + ' ' + name, buttons: [button('Absturz', action('crash'), { key: 'x' })] },
+          left.map((id) => row({ id, title: '<i>' + id + '</i>' }, pill('offen', 'ok'),
+            button('Entfernen', action('remove', id), { key: 'd', confirm: id + ' entfernen?' }))));`,
+    );
+    const app = await setup.start();
+    await app.createSession('Eins', setup.workDir);
+    const box = '[data-plugin="probe"].plugin-box';
+    const enabled = '#plugin-list [data-plugin="probe"] input';
+    const isChecked = () => app.evaluate(`document.querySelector('${enabled}').checked`);
+    const title = (text) => until(async () => (await app.isVisible(box)) && (await app.textOf(`${box} .plugin-toggle`)) === text);
+    const rows = () => app.evaluate(`[...document.querySelectorAll('${box} li .name')].map((name) => name.innerText)`);
+    // Real keys take seconds in a hidden window.
+    const press = (key) =>
+      app.evaluate(`['keydown', 'keyup'].forEach((type) =>
+        document.activeElement.dispatchEvent(new KeyboardEvent(type, { key: '${key}', bubbles: true, cancelable: true })))`);
+    const isOn = (selector) => app.evaluate(`document.activeElement.matches('${selector}')`);
+    const isTyping = () => app.evaluate(`document.activeElement === terminals.get(selectedId).term.textarea`);
+
+    await app.click('#toggle-settings');
+    await until(() => app.isVisible(enabled));
+    assert.equal(await isChecked(), false);
+    await app.click(enabled);
+    await app.answer('Abbrechen');
+    await until(async () => !(await isChecked()));
+    assert.equal(await app.isVisible(box), false);
+    await app.click(enabled);
+    await app.answer('Einschalten');
+    await title('Hallo Eins');
+    assert.deepEqual(await rows(), ['<i>a</i>', '<i>b</i>']);
+    await app.evaluate(`(() => {
+      const input = document.querySelector('[data-setting="greeting"]');
+      input.value = 'Salü';
+      input.dispatchEvent(new Event('change'));
+    })()`);
+    await title('Salü Eins');
+
+    await app.evaluate('focusTerminal()');
+    await press('F6');
+    assert.ok(await isOn(`${box} li:first-child`));
+    await press('ArrowDown');
+    await press('d');
+    await app.answer('Abbrechen');
+    assert.equal((await rows()).length, 2);
+    await until(() => app.evaluate(`!document.querySelector('${box} li button').disabled`));
+    await press('d');
+    await app.answer('Entfernen');
+    await until(async () => (await rows()).length === 1);
+    await until(async () => (await app.textOf(`${box} .plugin-message`)) === 'b ist weg');
+    await press('Tab');
+    assert.ok(await isOn('[data-plugin="skill-history"] .plugin-toggle'));
+    await press('Escape');
+    assert.ok(await isTyping());
+
+    await press('F6');
+    await press('x');
+    await title('Probe (Fehler)');
+    assert.match(await app.textOf(`${box} .plugin-empty`), /Exit-Code 3/);
+    await press('Escape');
+    await app.say('die Session lebt');
+    await until(() => setup.claudeLog('input').some(({ line }) => line === 'die Session lebt'));
+    await app.click(`${box} > .plugin-buttons button`);
+    await title('Salü Eins');
+    assert.equal((await rows()).length, 2, 'it has started anew');
+    await app.click(enabled);
+    await until(async () => !(await app.isVisible(box)));
   });
 
   test('settings are kept and apply at once', async (t) => {

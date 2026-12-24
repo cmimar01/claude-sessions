@@ -90,7 +90,7 @@ Zuerst mit `npm run tui:demo`: «Doku überarbeiten» gibt Claude die Maus, «Te
 | Nr. | Prüfung | GUI | TUI |
 |---|---|---|---|
 | 52 | Auf eine Session, ein Tag, das Filterfeld, das Archiv, eine Aktion und eine Taste in der Fusszeile klicken: Alles wirkt wie mit der Tastatur. Beim Loslassen an einer anderen Stelle passiert nichts. | – | |
-| 53 | Mit dem Mausrad über der Liste und über dem Skill-Verlauf blättern: Die Auswahl bleibt, die nächste Pfeiltaste führt zu ihr zurück. | – | |
+| 53 | Mit dem Mausrad über der Liste und über der Box eines Plugins blättern: Die Auswahl bleibt, die nächste Pfeiltaste führt zu ihr zurück. | – | |
 | 54 | In einem Dialog auf Felder, Schalter, Einträge und Knöpfe klicken: Sie reagieren, was dahinter liegt nicht. | – | |
 | 55 | Ohne übernommene Maus im Bereich von Claude ziehen, auch über den oberen Rand hinaus: Nur sein Text ist markiert, darüber läuft der Verlauf weiter, beim Loslassen ist alles kopiert. Mit Einfügen in einem anderen Programm prüfen. | – | |
 | 56 | Mit übernommener Maus im Bereich von Claude ziehen und ausserhalb loslassen: Claude Code beendet seine Markierung und kopiert sie. | – | |
@@ -208,16 +208,20 @@ Vorher den `PATH` des Benutzers notieren («Umgebungsvariablen für dieses Konto
 | 121 | Die App deinstallieren: Der Eintrag ist weg, alle anderen sind unverändert. | | |
 | 122 | Linux: AppImage mit `--tui` starten und den Befehl aus `docs/index.md` anlegen: Beide öffnen die Terminal-Oberfläche mit den Sessions des Fensters. | | |
 
-## Skill-Verlauf
+## Plugins und Skill-Verlauf
 
 | Nr. | Prüfung | GUI | TUI |
 |---|---|---|---|
 | 123 | Einen Skill mit `/name argumente` tippen und Claude einen aufrufen lassen: Beide stehen im Skill-Verlauf, die neusten zuoberst, mit Zeit, «Du» bzw. «Claude» und der ersten Zeile der Argumente. `/model` erscheint nicht. | | |
-| 124 | Verlauf auf- und zuklappen (GUI: Streifen rechts, TUI: `S`): In der GUI bekommt das Terminal den Platz zurück, in der TUI stehen wieder die Aktionen. Nach einem Neustart der App ist es wie zuletzt. | | |
+| 124 | Verlauf auf- und zuklappen (GUI: Titel der Box, TUI: `F6` und Leertaste): Zugeklappt bekommt das Terminal den Platz zurück. Nach einem Neustart der App ist es wie zuletzt. | | |
 | 125 | Einen Eintrag mit mehrzeiligen Argumenten anklicken: Sie stehen ganz da. TUI: Enter oder Doppelklick, ein einfacher Klick wählt nur aus. | | |
 | 126 | Die Session neu starten und `/clear` ausführen: Der Verlauf bleibt vollständig. Einen Fork anlegen: Seiner ist leer. | | |
-| 127 | Eine Session ohne Skills wählen: «Noch kein Skill benutzt.» In der GUI muss die Spalte dafür offen sein. | | |
+| 127 | Eine Session ohne Skills wählen: «Noch kein Skill benutzt.» Die Box muss dafür offen sein. | | |
 | 133 | Den linken Rand der Spalte ziehen: Sie wird breiter und schmaler, höchstens halb so breit wie das Fenster. Nach einem Neustart der App hat sie dieselbe Breite. | | — |
+| 135 | `F6` aus Claude und aus der Liste drücken, dann `Esc`: Der Fokus geht zur Box und dorthin zurück, wo er war. Die Buchstaben gelten in der Box nur dem Plugin. | | |
+| 136 | Das Todo-Plugin aus `docs/plugins.md` in den Plugin-Ordner legen und einschalten: Eine Rückfrage nennt die Rechte. Danach steht seine Box neben dem Skill-Verlauf. | | |
+| 137 | Den Prozess des Plugins im Task-Manager beenden: Nur seine Box zeigt einen Fehler, die Sessions laufen weiter. «Neu starten» bringt sie zurück. | | |
+| 138 | Terminal unter 140 Zeichen Breite: Die Boxen erscheinen nur mit Fokus und liegen über Claude. | — | |
 
 ## Tray-Icon
 

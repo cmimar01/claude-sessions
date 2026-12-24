@@ -1,5 +1,5 @@
 const messages = require('../client/messages');
-const { skillDetails } = require('../client/skill-list');
+const { detailsOf } = require('../client/plugin-boxes');
 const { createDesktop } = require('../client/desktop');
 const { countText, findSession, nextWaiting, waitingCounts } = require('../client/session-list');
 const { actionsFor } = require('./actions');
@@ -12,8 +12,8 @@ const { areasOf, dialogArea, visibleList } = require('./cockpit');
 const { dialogLayout } = require('./dialog-box');
 const { createQuestion } = require('./dialogs');
 const { ARCHIVE_ID, keepSelected, listItems, movedBy } = require('./list');
+const { createPluginPanel } = require('./plugin-panel');
 const { createSessionDialogs } = require('./session-dialogs');
-const { createSkillPanel } = require('./skill-panel');
 const { createToolsUpdate } = require('./tools-update');
 
 const TITLE = 'Claude Sessions';
@@ -51,6 +51,8 @@ function createController({
 }) {
   const view = {
     focus: 'list',
+    // Where Esc leads from the plugins.
+    focusBefore: 'list',
     selectedId: null,
     filter: '',
     isFiltering: false,
@@ -133,23 +135,52 @@ function createController({
     const selectedBefore = view.selectedId;
     view.selectedId = keepSelected(items, selectedBefore ?? lastSelectedId, itemsBefore);
     lastSelectedId = view.selectedId ?? lastSelectedId;
-    const isInClaude = view.focus === 'claude';
+    const isInPlugins = view.focus === 'plugins';
+    const isInClaude = (isInPlugins ? view.focusBefore : view.focus) === 'claude';
     const isGone = view.selectedId !== selectedBefore || !selectedSession() || selectedSession().archived;
-    if (isInClaude && isGone) {
+    if (isInClaude && isGone && isInPlugins) {
+      view.focusBefore = 'list';
+      view.isFullScreen = false;
+    } else if (isInClaude && isGone) {
       toList();
       ignoreStray();
     }
-    const { sessions, actions } = currentAreas();
+    settlePlugins();
+    const { sessions } = currentAreas();
     if (sessions) view.scroll = visibleList({ state: client.state, view }, sessions).first;
     reportView();
     if (isLinked) showInPane();
     claudeMouse.show(claudeArea() ? view.selectedId : null);
+  }
+
+  const enabledPlugins = () => (client.state.plugins ?? []).filter(({ isEnabled }) => isEnabled);
+
+  // Which of them are open decides whether there is a column, and only in one they are loaded.
+  function settlePlugins() {
     if (!isLinked) return;
-    skills.settle({
-      id: selectedSession()?.id ?? null,
-      isListActive: view.focus === 'list' && !view.isFiltering,
-      rows: actions ? actions.height - 2 : 0,
-    });
+    if (view.focus === 'plugins' && !enabledPlugins().length) leavePlugins();
+    const sessionId = selectedSession()?.id ?? null;
+    plugins.settle({ plugins: client.state.plugins ?? [], sessionId, area: currentAreas().plugins ?? null });
+  }
+
+  function toPlugins() {
+    if (view.focus === 'plugins') return true;
+    if (!enabledPlugins().length) {
+      showMessage('Kein Plugin ist eingeschaltet. Das geht mit E in den Einstellungen');
+      return false;
+    }
+    view.focusBefore = view.focus;
+    view.focus = 'plugins';
+    view.isFiltering = false;
+    // Whoever goes there wants to see something.
+    if (!enabledPlugins().some(({ isOpen }) => isOpen.tui)) {
+      void request('set-plugin-open', { plugin: enabledPlugins()[0].id, ui: 'tui', open: true });
+    }
+    return true;
+  }
+
+  function leavePlugins() {
+    view.focus = view.focusBefore;
   }
 
   function showInPane() {
@@ -369,20 +400,24 @@ function createController({
     appUpdate,
   });
 
-  const skills = createSkillPanel({
-    client,
+  const plugins = createPluginPanel({
     request,
     onChange: changed,
-    onEnter(entry) {
-      const detail = entry.args.trim() ? entry.args : 'Ohne Argumente';
-      const question = { title: entry.skill, message: skillDetails(entry), detail, cancel: 'Schliessen', isWide: true };
-      void ask(question, { sessionId: view.selectedId });
+    onRun: (box, button) => void runPluginAction(box, button),
+    onShow(row) {
+      const details = { message: detailsOf(row), detail: row.expandable.trim() ? row.expandable : '' };
+      void ask({ title: row.title, ...details, cancel: 'Schliessen', isWide: true });
     },
   });
 
-  function toggleSkills() {
-    if (currentAreas().actions) skills.toggle();
-    else showMessage('Für den Skill-Verlauf ist das Fenster zu niedrig');
+  async function runPluginAction({ id: plugin, sessionId }, button) {
+    if (button.confirm && !(await ask(messages.pluginActionQuestion(button)))) return;
+    const { name, value } = button.action;
+    showMessage(`${button.label}…`);
+    const result = await request('plugin-action', { plugin, id: sessionId, action: name, value });
+    if (!result) return;
+    await attempt(() => desktop.openResult(result));
+    if (result.message) say(result.message);
   }
 
   async function endEverything() {
@@ -406,7 +441,7 @@ function createController({
     rename: dialogs.rename,
     note: dialogs.editNote,
     more: dialogs.showMenu,
-    skills: toggleSkills,
+    plugins: toPlugins,
     settings: dialogs.editSettings,
     'update-tools': tools.run,
     restart,
@@ -496,6 +531,7 @@ function createController({
       const next = isWhole ? characters.splice(0).join('') : characters.shift();
       if (current) typeInDialog(next, isRepeat);
       else if (view.focus === 'list') typeInList(next, isRepeat);
+      else if (view.focus === 'plugins') typeInPlugins(next, isRepeat);
       settle();
     }
   }
@@ -572,16 +608,33 @@ function createController({
       if (view.isFiltering) view.filter = clustersOf(view.filter).slice(0, -1).map(({ text }) => text).join('');
     },
     space: () => typeInList(' '),
-    tab: () => skills.focus(),
     f2: open,
     f3: openNextWaiting,
+    f6: toPlugins,
   };
 
-  function pressInSkills(name) {
-    if ((name === 'enter' || name === 'escape') && isStray()) return;
-    if (name === 'enter' && reconnect()) return;
-    pressed = { key: name, at: now() };
-    skills.keys[name]();
+  function typeInPlugins(char, isRepeat) {
+    const letter = char.toLowerCase();
+    if (isIgnoredLetter(letter, isRepeat)) return;
+    pressed = { key: letter, at: now() };
+    if (letter === ' ') plugins.keys.space();
+    else plugins.pressLetter(letter);
+  }
+
+  function pressInPlugins(event) {
+    const { name, ctrl, alt } = event;
+    if (ctrl && name === 'q') toList();
+    if (ctrl || alt) return;
+    if (name === 'f2') toList();
+    else if (name === 'f3') openNextWaiting();
+    else if (name === 'f6') leavePlugins();
+    else if (name === 'escape') isStray() || leavePlugins();
+    else if (name === 'space') typeInPlugins(' ', event.isRepeat);
+    else if (Object.hasOwn(plugins.keys, name)) {
+      if (name === 'enter' && (event.isRepeat || isStray() || reconnect())) return;
+      pressed = { key: name, at: now() };
+      plugins.keys[name](event);
+    }
   }
 
   // The only keys that Claude does not get.
@@ -589,6 +642,7 @@ function createController({
     f2: toList,
     f3: openNextWaiting,
     f4: () => (view.isFullScreen = !view.isFullScreen),
+    f6: toPlugins,
   };
 
   function handleClaudeKey(event) {
@@ -642,9 +696,8 @@ function createController({
       return;
     }
     if (isEnding || isTooSmall()) return;
-    if (view.focus !== 'list') return;
-    if (!ctrl && skills.isFocused() && Object.hasOwn(skills.keys, name)) pressInSkills(name);
-    else listKeys[ctrl && name === 'q' ? 'f2' : name]?.();
+    if (view.focus === 'plugins') pressInPlugins(event);
+    else if (view.focus === 'list') listKeys[ctrl && name === 'q' ? 'f2' : name]?.();
   }
 
   function handlePaste({ text }) {
@@ -674,8 +727,8 @@ function createController({
       view.scroll = Math.max(0, view.scroll + step);
       view.scrolledFor = view.selectedId;
     },
-    skillArea: () => (skills.view() ? currentAreas().actions : null),
-    scrollSkills: skills.scrollBy,
+    pluginArea: () => currentAreas().plugins ?? null,
+    scrollPlugins: plugins.scrollAt,
     cockpit: {
       toList,
       select,
@@ -687,10 +740,15 @@ function createController({
       filterBy: (tag) => (view.filter = `#${tag}`),
       startFilter: () => (view.isFiltering = true),
       endFilter: () => (view.isFiltering = false),
-      selectSkill: skills.select,
-      openSkill: skills.keys.enter,
-      focusSkills: skills.focus,
-      leaveSkills: skills.leave,
+      toPlugins,
+      selectPluginRow: plugins.selectRow,
+      openPluginRow: plugins.keys.enter,
+      pressPluginButton: plugins.pressButton,
+      focusPlugin(id) {
+        plugins.focusBox(id);
+        const isClosed = plugins.view().boxes.some((box) => box.id === id && !box.isOpen);
+        if (isClosed) plugins.keys.space();
+      },
       pressLetter: (letter) => (letter === '/' ? typeInList(letter) : handleLetter(letter)),
       pressKey: (name) => handleKey({ type: 'key', name, ...noModifiers, raw: '' }),
     },
@@ -777,7 +835,7 @@ function createController({
       if (client.state.warning) failure = { title: 'Hinweis', detail: client.state.warning };
     }
     tools.handleEvent(event, params);
-    skills.handleEvent(event, params);
+    plugins.handleEvent(event, params);
     appUpdate.handleEvent(event, params, before);
     dropOldDialogs(event, before);
     if (event === 'permissions-changed' || event === 'attention-changed') ringIfWaiting(before);
@@ -821,7 +879,7 @@ function createController({
   }
 
   // What the areas of the screen depend on.
-  const layoutModel = () => ({ state: client.state, view, notice: notice() });
+  const layoutModel = () => ({ state: client.state, view, notice: notice(), plugins: plugins.view() });
 
   function model() {
     const { selectedId } = view;
@@ -837,7 +895,6 @@ function createController({
       selected: claudeMouse.selectedCells(selectedId),
       canLaunch: claudeMouse.canLaunch(selectedId),
       isStarting: pane.isStarting(selectedId),
-      skills: skills.view(),
     };
   }
 

@@ -346,49 +346,24 @@ li.editing .name {
   min-width: 0;
 }
 
-#skill-history {
+#plugins {
   position: relative;
-  width: 220px;
+  width: 260px;
   min-width: 160px;
   max-width: 50vw;
   flex-shrink: 0;
-  padding: 10px;
   display: flex;
-  flex-direction: column;
-  gap: 8px;
   background: #252526;
 }
 
-#skill-history[hidden],
-#skill-history.closed #skill-resizer,
-#skill-history.closed ul,
-#skill-history.closed p,
-#no-skills:empty {
+#plugins[hidden],
+#plugins.closed #plugin-resizer,
+.plugin-box.closed > :not(.plugin-toggle),
+.plugin-box > :empty {
   display: none;
 }
 
-#toggle-skills {
-  padding: 0 8px;
-  border: none;
-  background: none;
-  color: #888;
-  text-align: left;
-}
-
-#toggle-skills::after {
-  content: " ▸";
-}
-
-/* It is turned by the vertical text and points to the left. */
-#skill-history.closed #toggle-skills::after {
-  content: " ▾";
-}
-
-#toggle-skills:hover {
-  color: #ddd;
-}
-
-#skill-resizer {
+#plugin-resizer {
   position: absolute;
   top: 0;
   bottom: 0;
@@ -397,72 +372,210 @@ li.editing .name {
   cursor: col-resize;
 }
 
-#skill-resizer:hover,
-#skill-resizer.dragging {
+#plugin-resizer:hover,
+#plugin-resizer.dragging {
   background: #007acc;
 }
 
-/* The whole strip opens the column. */
-#skill-history.closed {
+#plugin-boxes {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.plugin-box {
+  flex: 1 1 0;
+  min-height: 80px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-bottom: 1px solid #3c3c3c;
+}
+
+.plugin-box.closed {
+  flex: none;
+  min-height: 0;
+}
+
+.plugin-box:focus-within {
+  box-shadow: inset 0 0 0 1px #007acc;
+}
+
+.plugin-toggle {
+  flex-shrink: 0;
+  padding: 0 8px;
+  border: none;
+  background: none;
+  color: #888;
+  text-align: left;
+}
+
+.plugin-toggle:hover {
+  color: #ddd;
+}
+
+.plugin-toggle::after {
+  content: " ▾";
+}
+
+.plugin-box.closed .plugin-toggle::after {
+  content: " ▸";
+}
+
+/* Only a strip while every box is closed. Each part of it opens one. */
+#plugins.closed {
   width: 26px;
   min-width: 0;
+}
+
+#plugins.closed .plugin-box {
+  flex: 1;
   padding: 0;
 }
 
-#skill-history.closed #toggle-skills {
+#plugins.closed .plugin-toggle {
   flex: 1;
   padding: 10px 0;
   writing-mode: vertical-rl;
 }
 
-#no-skills {
-  margin: 0 8px;
-  color: #888;
+/* It is turned by the vertical text and points to the left. */
+#plugins.closed .plugin-toggle::after {
+  content: " ▾";
 }
 
-#skill-list {
+.plugin-empty,
+.plugin-message {
+  margin: 0 8px;
+  color: #888;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.plugin-message {
+  color: #dcdcaa;
+}
+
+.plugin-rows {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
 }
 
-#skill-list li {
+.plugin-rows li {
   padding: 8px;
   border-bottom: 1px solid #3c3c3c;
   border-radius: 0;
   cursor: default;
 }
 
-#skill-list li:last-child {
+.plugin-rows li:last-child {
   border-bottom: none;
 }
 
-#skill-list li.has-args {
+.plugin-rows li.can-press {
   cursor: pointer;
 }
 
-#skill-list li:focus-visible {
+.plugin-rows li:focus-visible {
   outline: 1px solid #007acc;
   outline-offset: -1px;
 }
 
-#skill-list .name {
+.plugin-rows .name {
   color: #e8e8e8;
   font-weight: 600;
   white-space: normal;
   overflow-wrap: anywhere;
 }
 
-#skill-list .args {
+.plugin-rows .expandable {
   overflow: hidden;
   text-overflow: ellipsis;
   color: #b0b0b0;
 }
 
-#skill-list .open .args {
+.plugin-rows .open .expandable {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   user-select: text;
+}
+
+.pill-ok {
+  color: #4ec9b0;
+}
+
+.pill-warn {
+  color: #ff9d4d;
+}
+
+.pill-error {
+  color: #f48771;
+}
+
+.pill-accent {
+  color: #61d6d6;
+}
+
+.plugin-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.plugin-rows .plugin-buttons {
+  margin-top: 6px;
+}
+
+.plugin-buttons button {
+  padding: 1px 6px;
+  font-size: 12px;
+}
+
+.plugin-buttons kbd {
+  margin-left: 6px;
+  color: #888;
+  font: inherit;
+}
+
+#plugin-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+#plugin-settings h3 {
+  margin: 4px 0 0;
+  font-size: 13px;
+}
+
+#plugin-list li {
+  padding: 2px 0;
+  cursor: default;
+  white-space: normal;
+}
+
+#plugin-list li:hover {
+  background: none;
+}
+
+#plugin-list .text-row {
+  display: flex;
+  flex-direction: column;
+  margin: 4px 0 0 20px;
+}
+
+#plugin-list .text-row + .checkbox-row,
+#plugin-list .checkbox-row + .checkbox-row {
+  margin: 4px 0 0 20px;
+}
+
+#plugin-list .problem {
+  display: block;
+  margin-left: 20px;
+  color: #f48771;
 }
 
 .terminal-host {

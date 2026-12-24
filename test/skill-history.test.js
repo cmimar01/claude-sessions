@@ -16,16 +16,10 @@ function openHistory(t, fields = {}, now = Date.now) {
   const setup = claudeSetup(t);
   const { homeDir, projectsDir } = setup;
   const store = createStore({ dataDir: setup.dataDir, homeDir, onChange: () => {} });
-  const events = [];
   const lines = [];
   const log = (line) => lines.push(line);
   const transcripts = createTranscripts({ store, sessions: {}, homeDir, imageDir: setup.imageDir, env: {}, log });
-  const history = createSkillHistory({
-    store,
-    transcripts,
-    now,
-    emit: (event, params) => events.push([event, params]),
-  });
+  const history = createSkillHistory({ store, transcripts, now });
   const { id } = store.create({ name: 'Eins', claudeSessionId: 'c1', createdAt: at(0), ...fields });
   const fileOf = (name, project = 'project') => path.join(projectsDir, project, `${name}.jsonl`);
 
@@ -35,7 +29,7 @@ function openHistory(t, fields = {}, now = Date.now) {
   }
 
   const names = async () => (await history.list({ id })).map(({ skill }) => skill);
-  return { ...setup, store, history, events, lines, id, fileOf, append, names, list: () => history.list({ id }) };
+  return { ...setup, store, history, lines, id, fileOf, append, names, list: () => history.list({ id }) };
 }
 
 test('skills typed by the user and called by claude come oldest first', async (t) => {
@@ -253,17 +247,4 @@ test('questions at the same time give the same answer', async (t) => {
   const [first, second] = await Promise.all([list(), list()]);
   assert.equal(first.length, 2);
   assert.deepEqual(first, second);
-});
-
-test('only a session whose history was asked for is reported', async (t) => {
-  const { history, events, id, list } = openHistory(t);
-  history.noteProgress(id);
-  assert.deepEqual(events, []);
-  await list();
-  history.noteProgress(id);
-  history.noteProgress('other');
-  assert.deepEqual(events, [['skill-history-changed', { id }]]);
-  history.forget();
-  history.noteProgress(id);
-  assert.equal(events.length, 1);
 });

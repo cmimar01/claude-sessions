@@ -15,7 +15,7 @@
 ╰──────────────────────────────────────────────────────────────────────── ↓ 5 ─╯
 ╭─ Aktionen ───────────────────────────────────────────────────────────────────╮
 │  Neue Session                    [N]    Mehr zur Session…               [M]  │
-│  Umbenennen                      [U]    Skill-Verlauf                   [S]  │
+│  Umbenennen                      [U]    Plugins                         [S]  │
 │  Notiz und Tags                  [O]    Tools aktualisieren             [P]  │
 │  Neu starten                     [R]    Einstellungen                   [E]  │
 │  Forken                          [F]    TUI schliessen                  [X]  │

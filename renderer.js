@@ -281,6 +281,9 @@ function createTerminal(id) {
     const isHistoryRecall = e.altKey && !e.ctrlKey && !e.shiftKey && historyStep !== undefined;
     const isNewline = e.ctrlKey !== e.shiftKey && !e.altKey && e.key === 'Enter';
     const isFind = e.ctrlKey && !e.shiftKey && !e.altKey && e.key === 'f';
+    const isPluginFocus = e.key === 'F6' && !e.ctrlKey && !e.shiftKey && !e.altKey;
+    // The window has this key, see below.
+    if (isPluginFocus) return false;
     if (!isPaste && !isHistoryRecall && !isNewline && !isFind) return true;
     e.preventDefault();
     if (e.type !== 'keydown') return false;
@@ -435,7 +438,7 @@ function disposeTerminal(id) {
 function select(id) {
   selectedId = id;
   // First, as the terminal gets the room that is left.
-  showSkills();
+  showPlugins();
   $('placeholder').hidden = true;
   const entry = terminals.get(id) ?? createTerminal(id);
   terminals.forEach((other) => (other.host.hidden = other !== entry));
@@ -449,7 +452,7 @@ function select(id) {
 
 function deselect() {
   selectedId = null;
-  showSkills();
+  showPlugins();
   $('placeholder').hidden = false;
   reportView();
   updateLaunchButton();
@@ -465,7 +468,7 @@ function showStore() {
   [...terminals.keys()].filter((id) => !visibleIds.has(id)).forEach(disposeTerminal);
   if (selectedId && !visibleIds.has(selectedId)) deselect();
   showSettings();
-  showSkills();
+  showPlugins();
   applyTerminalStyle();
 }
 
@@ -473,6 +476,65 @@ function showSettings() {
   $('default-cwd').value = state.store.defaultCwd;
   $('bypass-permissions').checked = Boolean(state.store.bypassPermissions);
   $('soft-terminal').checked = Boolean(state.store.softTerminal);
+  showPluginSettings();
+}
+
+let drawnPluginSettings = '';
+
+// Drawing again would take the input from a field.
+function showPluginSettings() {
+  const plugins = state.plugins ?? [];
+  const drawn = JSON.stringify(plugins.map(({ isOpen, ...shown }) => shown));
+  if (drawn === drawnPluginSettings) return;
+  drawnPluginSettings = drawn;
+  $('plugin-list').replaceChildren(...plugins.map(pluginEntry));
+}
+
+// If it did not become what was asked, the old state has to be visible again.
+async function changePlugin(change) {
+  if ((await change) !== undefined) return;
+  drawnPluginSettings = '';
+  showPluginSettings();
+}
+
+function labelled(text, input, title) {
+  const label = document.createElement('label');
+  label.title = title;
+  const isCheckbox = input.type === 'checkbox';
+  label.className = isCheckbox ? 'checkbox-row' : 'text-row';
+  label.append(...(isCheckbox ? [input, text] : [text, input]));
+  return label;
+}
+
+function pluginEntry(plugin) {
+  const { id, name, description, isEnabled, problem, settings } = plugin;
+  const li = document.createElement('li');
+  li.dataset.plugin = id;
+  const enabled = document.createElement('input');
+  enabled.type = 'checkbox';
+  enabled.checked = isEnabled;
+  enabled.disabled = Boolean(problem);
+  enabled.addEventListener('change', () => changePlugin(window.api.setPluginEnabled(plugin, enabled.checked)));
+  li.append(labelled(name, enabled, description));
+  if (problem) {
+    const reason = document.createElement('small');
+    reason.className = 'problem';
+    reason.textContent = problem;
+    li.append(reason);
+  }
+  if (isEnabled) li.append(...settings.map((setting) => pluginSetting(id, setting)));
+  return li;
+}
+
+function pluginSetting(id, { name, label, hint, type, value }) {
+  const input = document.createElement('input');
+  input.type = type;
+  input.dataset.setting = name;
+  if (type === 'checkbox') input.checked = value;
+  else input.value = value;
+  const valueOf = () => (type === 'checkbox' ? input.checked : input.value.trim());
+  input.addEventListener('change', () => changePlugin(window.api.setPluginSetting(id, name, valueOf())));
+  return labelled(label, input, hint);
 }
 
 // After each connect. A backend that is new to this window sends no output until a session is attached again.
@@ -523,109 +585,17 @@ function showBackendNotice() {
   button.textContent = notice?.button ?? '';
 }
 
-const skills = skillList.createSkillList({ load: window.api.skillHistory, onChange: renderSkills });
-const areSkillsOpen = () => Boolean(state.store.skillHistoryShown?.gui);
-// The skills whose arguments are shown in full. They are counted from the oldest one, so that a new one changes nothing.
-let openSkills = { id: null, indexes: new Set() };
-let drawnSkills = '';
+const pluginColumn = createPluginColumn({
+  column: $('plugins'),
+  api: window.api,
+  leave: () => (selectedId ? focusTerminal() : document.activeElement.blur()),
+});
 
-function showSkills() {
-  if (openSkills.id !== selectedId) openSkills = { id: selectedId, indexes: new Set() };
-  skills.show(selectedId);
-  renderSkills();
-}
-
-// Drawing again takes away the selection of text, and clicks that have begun.
-function renderSkills() {
-  const entries = skills.entries();
-  const isOpen = areSkillsOpen();
-  const today = new Date().toDateString();
-  const drawn = JSON.stringify([selectedId, isOpen, entries, [...openSkills.indexes], today]);
-  if (drawn === drawnSkills) return;
-  drawnSkills = drawn;
-  $('skill-history').hidden = !selectedId;
-  $('skill-history').classList.toggle('closed', !isOpen);
-  const width = state.store.skillHistoryWidth;
-  $('skill-history').style.width = isOpen && width ? `${width}px` : '';
-  $('toggle-skills').textContent = skillList.skillHistoryTitle(entries);
-  $('toggle-skills').setAttribute('aria-expanded', String(isOpen));
-  $('no-skills').textContent = entries?.length === 0 ? skillList.noSkills : '';
-  const focusedIndex = document.activeElement.closest('#skill-list li')?.dataset.index;
-  $('skill-list').replaceChildren(...(entries ?? []).map(skillItem).reverse());
-  if (focusedIndex) $('skill-list').querySelector(`[data-index="${focusedIndex}"]`)?.focus();
-}
-
-function skillItem(entry, index) {
-  const { at, skill, args, by } = entry;
-  const hasArgs = args.trim() !== '';
-  const li = document.createElement('li');
-  li.title = skillList.skillDetails(entry);
-  li.dataset.index = index;
-  const name = document.createElement('span');
-  name.className = 'name';
-  name.textContent = skill;
-  const origin = document.createElement('small');
-  origin.textContent = `${skillList.skillTime(at)} · ${skillList.origins[by]}`;
-  li.append(name, origin);
-  li.addEventListener('click', () => {
-    // Whoever selects some of the text does not want to close it.
-    if (!getSelection().isCollapsed) return;
-    if (hasArgs) toggleSkill(index);
-    focusTerminal();
-  });
-  if (!hasArgs) return li;
-  const isOpen = openSkills.indexes.has(index);
-  const detail = document.createElement('small');
-  detail.className = 'args';
-  detail.textContent = isOpen ? args : skillList.firstLine(args);
-  li.classList.add('has-args');
-  li.classList.toggle('open', isOpen);
-  li.append(detail);
-  li.tabIndex = 0;
-  li.setAttribute('role', 'button');
-  li.setAttribute('aria-expanded', String(isOpen));
-  li.addEventListener('keydown', (e) => {
-    if (e.key !== 'Enter' && e.key !== ' ') return;
-    e.preventDefault();
-    toggleSkill(index);
-  });
-  return li;
-}
-
-function toggleSkill(index) {
-  const { indexes } = openSkills;
-  if (!indexes.delete(index)) indexes.add(index);
-  renderSkills();
+function showPlugins() {
+  pluginColumn.show({ plugins: state.plugins ?? [], sessionId: selectedId, width: state.store.pluginWidth });
 }
 
 const focusTerminal = () => terminals.get(selectedId)?.term.focus();
-
-// The width follows the pointer and is kept once it is let go.
-$('skill-resizer').addEventListener('pointerdown', (e) => {
-  const resizer = e.currentTarget;
-  const history = $('skill-history');
-  resizer.setPointerCapture(e.pointerId);
-  resizer.classList.add('dragging');
-  const right = history.getBoundingClientRect().right;
-  const widthAt = (x) => Math.round(Math.min(Math.max(right - x, 160), 1200, window.innerWidth / 2));
-  const onMove = (move) => (history.style.width = `${widthAt(move.clientX)}px`);
-  resizer.addEventListener('pointermove', onMove);
-  resizer.addEventListener(
-    'pointerup',
-    (up) => {
-      resizer.removeEventListener('pointermove', onMove);
-      resizer.classList.remove('dragging');
-      window.api.setSkillHistoryWidth(widthAt(up.clientX));
-    },
-    { once: true },
-  );
-});
-
-$('toggle-skills').addEventListener('click', (e) => {
-  window.api.setSkillHistoryShown(!areSkillsOpen());
-  // Whoever has pressed a key instead of the mouse goes on to the entries.
-  if (e.detail > 0) focusTerminal();
-});
 
 async function pickInto(input) {
   const folder = await window.api.pickFolder(input.value);
@@ -641,6 +611,10 @@ const eventHandlers = {
   'pty-data': ({ id, data }) => terminals.get(id)?.term.write(data),
   'pty-exit': ({ id }) => showEnd(id),
   'list-changed': showStore,
+  'plugins-changed': () => {
+    showPlugins();
+    showPluginSettings();
+  },
   'update-tools-progress': ({ text }) => showToolsProgress(text),
   'update-tools-ended': ({ result }) => {
     showUpdateResult(messages.updateResult(result));
@@ -657,7 +631,7 @@ function handleEvent(event, params) {
   const before = state;
   state = applyEvent(state, event, params);
   eventHandlers[event]?.(params, before);
-  skills.handleEvent(event, params);
+  pluginColumn.handleEvent(event, params);
   if (state !== before) renderList();
   if (state.appUpdate !== before.appUpdate) showAppUpdate();
 }
@@ -756,10 +730,20 @@ $('backend-notice')
     if (connection.status === 'failed') window.api.retryConnection();
     $('backend-notice').hidden = true;
   });
+$('open-plugin-folder').addEventListener('click', () => window.api.openPluginFolder());
+// To the plugins and back.
+window.addEventListener('keydown', (e) => {
+  if (e.key !== 'F6' || e.ctrlKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  if (pluginColumn.hasFocus()) pluginColumn.leave();
+  else pluginColumn.focus();
+});
 $('end-everything').addEventListener('click', () => window.api.endEverything());
 $('toggle-settings').addEventListener('click', (e) => {
   const settings = $('settings');
   settings.hidden = !settings.hidden;
+  // One that was put into the folder meanwhile.
+  if (!settings.hidden) window.api.scanPlugins();
   e.currentTarget.setAttribute('aria-expanded', String(!settings.hidden));
 });
 

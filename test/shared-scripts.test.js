@@ -11,7 +11,7 @@ const shared = {
   'client/desktop.js': 'desktop',
   'client/messages.js': 'messages',
   'client/session-input.js': 'sessionInput',
-  'client/skill-list.js': 'skillList',
+  'client/plugin-boxes.js': 'pluginBoxes',
   'backend/erase-fix.js': 'eraseFix',
 };
 

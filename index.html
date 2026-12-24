@@ -71,6 +71,11 @@
             <input type="checkbox" id="soft-terminal" />
             Augenschonendes Terminal
           </label>
+          <section id="plugin-settings">
+            <h3>Plugins</h3>
+            <ul id="plugin-list"></ul>
+            <button id="open-plugin-folder" title="In diesen Ordner kommen eigene Plugins, jedes in einen Unterordner.">Plugin-Ordner öffnen</button>
+          </section>
           <button id="end-everything" title="Beendet alle Sessions, das Backend und die App. Wird nur das Fenster geschlossen, laufen die Sessions weiter.">
             Alles beenden
           </button>
@@ -87,11 +92,9 @@
         Als Session starten
       </button>
     </main>
-    <aside id="skill-history" hidden>
-      <div id="skill-resizer" title="Ziehen ändert die Breite"></div>
-      <button id="toggle-skills" aria-controls="skill-list" title="Zeigt, welche Skills in dieser Session gelaufen sind, die neusten zuoberst"></button>
-      <p id="no-skills"></p>
-      <ul id="skill-list"></ul>
+    <aside id="plugins" hidden>
+      <div id="plugin-resizer" title="Ziehen ändert die Breite"></div>
+      <div id="plugin-boxes"></div>
     </aside>
     <script src="node_modules/@xterm/xterm/lib/xterm.js"></script>
     <script src="node_modules/@xterm/addon-fit/lib/addon-fit.js"></script>
@@ -102,7 +105,8 @@
     <script src="client/terminal-text.js"></script>
     <script src="client/messages.js"></script>
     <script src="client/session-input.js"></script>
-    <script src="client/skill-list.js"></script>
+    <script src="client/plugin-boxes.js"></script>
+    <script src="plugin-column.js"></script>
     <script src="renderer.js"></script>
   </body>
 </html>

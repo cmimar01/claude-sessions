@@ -179,6 +179,7 @@ test('events replace the part of the state they belong to', () => {
     ['outdated-changed', { ids: ['e'] }],
     ['update-tools-progress', { text: '1/4 Claude Code' }],
     ['app-update-changed', { state: 'current', installed: '0.7.0' }],
+    ['plugins-changed', { plugins: ['eins'] }],
   ].reduce((current, [event, params]) => applyEvent(current, event, params), emptyState);
   assert.deepEqual(state, {
     store,
@@ -190,6 +191,7 @@ test('events replace the part of the state they belong to', () => {
     updatingTools: true,
     toolsProgress: '1/4 Claude Code',
     appUpdate: { state: 'current', installed: '0.7.0' },
+    plugins: ['eins'],
     warning: null,
   });
 });

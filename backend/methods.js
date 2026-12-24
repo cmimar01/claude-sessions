@@ -41,9 +41,12 @@ const isImageNumber = (value) => Number.isInteger(value) && value >= 1;
 const maxPids = 10;
 const isPidList = (value) =>
   Array.isArray(value) && value.length <= maxPids && value.every((pid) => Number.isInteger(pid) && pid > 0);
+// Null is a value too, but none may be missing.
+const isGiven = (value) => value !== undefined;
+const isSettingValue = (value) => isText(value) || isFlag(value);
 const isUi = (value) => value === 'gui' || value === 'tui';
 const isIdOrNull = (value) => value === null || isText(value);
-const isSkillHistoryWidth = (value) => Number.isInteger(value) && value >= 160 && value <= 1200;
+const isPluginWidth = (value) => Number.isInteger(value) && value >= 160 && value <= 1200;
 
 const session = { id: isText };
 const size = { cols: isLengthUpTo(maxCols), rows: isLengthUpTo(maxRows) };
@@ -61,7 +64,7 @@ function createMethods({
   outdatedRestart,
   toolsUpdate,
   transcripts,
-  skillHistory,
+  plugins,
   launches,
   appUpdate,
   shutdown,
@@ -99,6 +102,7 @@ function createMethods({
         outdated: startupContext.outdatedIds(),
         updatingTools: toolsUpdate.isRunning(),
         appUpdate: appUpdate.state(),
+        plugins: plugins.list(),
         warning: [store.warning, appUpdate.warning()].filter(Boolean).join(' ') || null,
       }),
     ],
@@ -134,15 +138,14 @@ function createMethods({
     'prompt-history': [session, transcripts.promptHistory],
     'pasted-image': [{ ...session, number: isImageNumber }, transcripts.pastedImage],
     'find-file': [{ ...session, candidates: isTextList }, transcripts.findFile],
-    'skill-history': [session, skillHistory.list],
-    'set-skill-history-shown': [
-      { ui: isUi, shown: isFlag },
-      ({ ui, shown }) => store.setOptions({ skillHistoryShown: { ...store.state.skillHistoryShown, [ui]: shown } }),
-    ],
-    'set-skill-history-width': [
-      { width: isSkillHistoryWidth },
-      ({ width }) => store.setOptions({ skillHistoryWidth: width }),
-    ],
+    // Here `id` is the session that the UI shows, null for none.
+    'plugin-view': [{ plugin: isText, id: isIdOrNull }, plugins.view],
+    'plugin-action': [{ plugin: isText, id: isIdOrNull, action: isText, value: isGiven }, plugins.run],
+    'set-plugin-enabled': [{ plugin: isText, enabled: isFlag }, plugins.setEnabled],
+    'set-plugin-open': [{ plugin: isText, ui: isUi, open: isFlag }, plugins.setOpen],
+    'set-plugin-setting': [{ plugin: isText, name: isText, value: isSettingValue }, plugins.setSetting],
+    'set-plugin-width': [{ width: isPluginWidth }, ({ width }) => store.setOptions({ pluginWidth: width })],
+    'scan-plugins': [{}, plugins.scan],
     'launch-plan': [{ ...session, text: isText }, launches.plan],
     launch: [{ ...session, plan: isObject }, launches.launch],
     'list-dir': [{ path: isText }, (params) => folderNames(params.path)],

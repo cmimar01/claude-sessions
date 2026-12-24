@@ -22,6 +22,7 @@ const styles = {
   title: { fg: colors.name, bold: true },
   permission: { fg: colors.permission },
   waiting: { fg: colors.waiting },
+  running: { fg: colors.running },
   // Text that is selected, whatever its own colours are.
   selection: { fg: colors.name, bg: colors.selection },
   // What is typed into a dialog.
