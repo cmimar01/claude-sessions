@@ -229,4 +229,4 @@ Vorher den `PATH` des Benutzers notieren («Umgebungsvariablen für dieses Konto
 | 131 | «Alles beenden…», dann den Eintrag im Untermenü: Sessions, Backend und Icon enden. | | |
 | 132 | Terminal-Oberfläche über SSH ohne Display: Kein Icon, kein Eintrag in `backend.log`. | — | |
 | 134 | Fenster und Taskleiste zeigen das Icon der App (Kreis mit `>_`), unter Linux nach dem Eintragen des AppImage ins Menü. | | — |
-| 135 | In einer Session `/background` eingeben, dann «Alles beenden» und die App neu öffnen: Die Session öffnet sich wieder, eine offene Frage steht noch da. Nach `claude stop <id>` und Enter läuft sie wieder normal. | | |
+| 135 | In einer Session `/background` eingeben, dann «Alles beenden» und die App neu öffnen: Die Session öffnet sich wieder, eine offene Frage steht noch da, und die Session ist rot. Nach `claude stop <id>` und Enter läuft sie wieder normal. | | |

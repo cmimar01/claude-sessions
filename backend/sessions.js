@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const { setTimeout: delay } = require('timers/promises');
+const { createRepeater } = require('./background');
 const { createDisplays } = require('./displays');
 const { isDirectory } = require('./files');
 const { setupShell } = require('./launch-plan');
@@ -89,6 +90,7 @@ function createSessions({
   env,
   projectsDir,
   findBackgroundJob = () => null,
+  jobCheckMs = 1000,
   log,
   runningFile = { add: () => () => {}, blockingPid: () => undefined },
   onClaudeStart = () => {},
@@ -192,10 +194,9 @@ function createSessions({
       reportFailure(id, `Pfad nicht gefunden: ${cwd}`);
       return;
     }
-    const jobId = findBackgroundJob(claudeSessionId);
-    if (jobId) {
-      // Only shows the session, which goes on when this process ends. So it is not noted as the claude of the session.
-      spawnTracked(id, claude.file, [...claude.args, 'attach', jobId], { cwd }, () => reportExit(id));
+    const job = findBackgroundJob(claudeSessionId);
+    if (job) {
+      attachJob(session, job);
       return;
     }
     const args = claudeArgs(session, {
@@ -209,6 +210,29 @@ function createSessions({
     const claudeId = args[1];
     spawnTracked(id, claude.file, [...claude.args, ...args], { cwd, claudeId }, () => reportExit(id));
     onClaudeStart({ id, cwd });
+  }
+
+  // Only shows the session, which goes on when this process ends. So it is not noted as the claude of the session.
+  function attachJob({ id, cwd, claudeSessionId }, job) {
+    spawnTracked(id, claude.file, [...claude.args, 'attach', job.id], { cwd }, () => reportExit(id));
+    const proc = ptys.get(id);
+    let shown = null;
+    // Its hooks can belong to a backend that has gone, so the status comes from what claude notes. Only a change counts:
+    // where the hooks do arrive, they are earlier and know more.
+    function showStatus(current) {
+      if (!current || current.status === shown || ptys.get(id) !== proc) return;
+      shown = current.status;
+      status.setBusy(id, shown === 'busy');
+      if (shown !== 'waiting') status.clearPermission(id);
+      else if (!status.hasPermission(id)) status.setPermission(id, 'Rückfrage', '');
+    }
+    showStatus(job);
+    const watch = createRepeater({
+      run: () => showStatus(findBackgroundJob(claudeSessionId)),
+      intervalMs: jobCheckMs,
+      onError: (error) => log(`Status der Session ${id} im Hintergrund nicht lesbar: ${describeError(error)}`),
+    });
+    proc.onExit(watch.stop);
   }
 
   // Setup commands such as "git worktree add" fail when repeated, so they run once and are dropped before the result is known.
