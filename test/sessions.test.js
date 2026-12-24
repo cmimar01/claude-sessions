@@ -393,6 +393,22 @@ test('a session with a first prompt sends it once', async (t) => {
   assert.deepEqual([bare.name, bare.autoNamed], [path.basename(workDir), true]);
 });
 
+// Elsewhere such a program starts and ends at once.
+test('a first prompt is kept until claude could be started', { skip: !isWindows }, async (t) => {
+  const { sessions, store, claude, claudeLog, workDir } = openSessions(t);
+  const { file } = claude;
+  claude.file = path.join(workDir, 'fehlt.exe');
+  const id = sessions.createWithPrompt({ cwd: workDir, prompt: '/review 12' });
+  await sessions.attach({ id, cols: 80, rows: 24 });
+  assert.equal(sessions.isRunning(id), false);
+  assert.equal(store.find(id).firstPrompt, '/review 12');
+  claude.file = file;
+  sessions.attach({ id, cols: 80, rows: 24 });
+  await until(() => claudeLog('start').length === 1);
+  assert.equal(claudeLog('start')[0].args.at(-1), '/review 12');
+  assert.equal('firstPrompt' in store.find(id), false);
+});
+
 test('setup runs once in its own folder, then claude starts in the same size', async (t) => {
   const { sessions, store, claudeLog, homeDir, workDir, eventsOf } = openSessions(t);
   const setup = { cwd: homeDir, commands: ['mkdir vorbereitet'] };

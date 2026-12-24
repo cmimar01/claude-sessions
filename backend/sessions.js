@@ -209,10 +209,10 @@ function createSessions({
     // A new fork starts with the id of its source. What it had before without a transcript was never used, so it is
     // again as it was created, until claude reports the new id.
     if (args.includes('--fork-session') && claudeSessionId !== id) store.update(id, { claudeSessionId: id });
-    // Only once, also if /clear leaves the session without a transcript again.
-    if (session.firstPrompt) store.update(id, { firstPrompt: undefined });
     const claudeId = args[1];
     spawnTracked(id, claude.file, [...claude.args, ...args], { cwd, claudeId }, () => reportExit(id));
+    // Only once, also if /clear leaves the session without a transcript again. Not before, as the start can fail.
+    if (session.firstPrompt) store.update(id, { firstPrompt: undefined });
     onClaudeStart({ id, cwd });
   }
 
