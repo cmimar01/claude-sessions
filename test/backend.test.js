@@ -401,6 +401,23 @@ test('a corrupt list is reported to the UI', async (t) => {
   assert.match(warning, /sessions\.json\.corrupt-/);
 });
 
+test('it starts with a list that has the options of a version without plugins', async (t) => {
+  const setup = claudeSetup(t);
+  fs.mkdirSync(setup.dataDir, { recursive: true });
+  const old = { sessions: [], skillHistoryShown: { gui: true, tui: false }, skillHistoryWidth: 400 };
+  fs.writeFileSync(path.join(setup.dataDir, 'sessions.json'), JSON.stringify(old));
+  const backend = await startSessionBackend({ ...setup, notify: () => {}, standby: {} });
+  setup.cleanUp(async () => {
+    backend.stop();
+    await backend.ended;
+  });
+  const ui = await connect({ kind: 'gui', dataDir: setup.dataDir });
+  const { store, plugins } = await ui.call('list');
+  ui.close();
+  assert.equal(store.pluginWidth, 400);
+  assert.deepEqual(plugins[0].isOpen, { gui: true, tui: false });
+});
+
 test('a second backend for the same folder does not touch the list', async (t) => {
   const { dataDir, homeDir } = await openBackend(t);
   fs.writeFileSync(path.join(dataDir, 'sessions.json'), '{');

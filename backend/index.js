@@ -130,7 +130,8 @@ async function startBackend({
 
   const token = crypto.randomBytes(32).toString('hex');
   const methods = createMethods({
-    emit: (event, params) => server.emit(event, params),
+    // Creating the methods can already change the list. Nobody is connected then, and whoever comes asks for all of it.
+    emit: (event, params) => server?.emit(event, params),
     // Deferred, so that the method that calls this last is still answered.
     shutdown: () => void setImmediate(stop),
     connectedKind: () => server.connectedKind(),
