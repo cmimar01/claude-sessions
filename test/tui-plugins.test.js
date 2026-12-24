@@ -192,6 +192,14 @@ describe('the column of the plugins', { concurrency: true }, () => {
     assert.deepEqual(opened, ['https://example.com/1', 'C:\\src']);
   });
 
+  test('the session that an action has started is opened', async () => {
+    const answers = { 'plugin-action': { message: null, openLink: null, openFolder: null, openSession: 'b' } };
+    const { press, view, calls } = await open({ plugins: [reviews()], answers });
+    await press('f6', 'enter');
+    assert.deepEqual([view().focus, view().selectedId], ['claude', 'b']);
+    assert.ok(calls.some(([method, { id }]) => method === 'attach' && id === 'b'));
+  });
+
   test('Enter shows a text in full, and the place is kept', async () => {
     const { press, model, selected } = await open();
     await press('f6', 'end', 'enter');

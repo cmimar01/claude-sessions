@@ -219,6 +219,7 @@ function createServices({
     homeDir,
     env,
     emit,
+    createSession: sessions.createWithPrompt,
     log,
     logOutput: createLog(dataDir, { fileName: 'plugins.log' }),
     builtIns: [createSkillHistoryPlugin(createSkillHistory({ store, transcripts }))],

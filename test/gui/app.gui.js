@@ -681,6 +681,7 @@ describe('the app', { concurrency: 4 }, () => {
         load: ({ session, settings }) => ({ name: session?.name, settings, left: ['a', 'b'].filter((id) => !removed.includes(id)) }),
         actions: {
           remove: ({ value }) => (removed.push(value), { message: value + ' ist weg' }),
+          start: ({ session }) => ({ newSession: { cwd: session.cwd, name: 'Review', prompt: '/review 7' } }),
           crash: () => process.exit(3),
         },
       });`,
@@ -690,6 +691,7 @@ describe('the app', { concurrency: 4 }, () => {
       `module.exports = ({ name, settings, left }, { panel, row, pill, button, action }) =>
         panel({ title: settings.greeting + ' ' + name, buttons: [button('Absturz', action('crash'), { key: 'x' })] },
           left.map((id) => row({ id, title: '<i>' + id + '</i>' }, pill('offen', 'ok'),
+            button('Starten', action('start'), { key: 's' }),
             button('Entfernen', action('remove', id), { key: 'd', confirm: id + ' entfernen?' }))));`,
     );
     const app = await setup.start();
@@ -751,6 +753,12 @@ describe('the app', { concurrency: 4 }, () => {
     await app.click(`${box} > .plugin-buttons button`);
     await title('Salü Eins');
     assert.equal((await rows()).length, 2, 'it has started anew');
+
+    await press('F6');
+    await press('s');
+    await until(() => setup.claudeLog('start').length === 2);
+    assert.equal(setup.claudeLog('start')[1].args.at(-1), '/review 7');
+    await title('Salü Review');
     await app.click(enabled);
     await until(async () => !(await app.isVisible(box)));
   });

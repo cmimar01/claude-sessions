@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const { isWebUrl } = require('../link');
 const { createCaller } = require('./caller');
 const { checkPanel, components } = require('./components');
 const { pluginError } = require('./error');
@@ -21,9 +22,11 @@ function problemPanel({ name }, problem) {
   return checkPanel(panel({ title: `${name} (Fehler)`, empty: problem, buttons: [restart] }));
 }
 
-function resultOf(result) {
-  const text = (value) => (typeof value === 'string' && value ? value : null);
-  return { message: text(result?.message), openLink: text(result?.openLink), openFolder: text(result?.openFolder) };
+const textOrNull = (value) => (typeof value === 'string' && value ? value : null);
+
+function resultOf(result, openSession = null) {
+  const { message, openLink, openFolder } = result ?? {};
+  return { message: textOrNull(message), openLink: textOrNull(openLink), openFolder: textOrNull(openFolder), openSession };
 }
 
 // The plugins with their settings, and what their boxes show. Those in `builtIns` as { manifest, create } come with the
@@ -35,6 +38,7 @@ function createPlugins({
   homeDir,
   env,
   emit,
+  createSession,
   log,
   logOutput = () => {},
   builtIns = [],
@@ -180,6 +184,17 @@ function createPlugins({
     }
   }
 
+  // What an action wants to be started, as { cwd, name, link, prompt }. Gives the id of the session, which the UI opens.
+  function startSession(wanted) {
+    if (!wanted) return null;
+    const [cwd, name, link, prompt] = ['cwd', 'name', 'link', 'prompt'].map((field) => textOrNull(wanted[field]));
+    if (!cwd) throw new Error('newSession braucht cwd.');
+    if (link && !isWebUrl(link)) throw new Error(`newSession bekam mit «${link}» keinen Link.`);
+    const created = createSession({ cwd, name, link, prompt });
+    if (!created) throw new Error(`Ordner nicht gefunden: ${cwd}`);
+    return created;
+  }
+
   async function run({ plugin, id, action, value }) {
     const definition = find(plugin);
     const entry = runningEntry(definition);
@@ -191,7 +206,8 @@ function createPlugins({
     }
     try {
       const params = { ...contextOf(definition, id), action, value };
-      return resultOf(await entry.runner.call('run', params, actionTimeoutMs));
+      const result = await entry.runner.call('run', params, actionTimeoutMs);
+      return resultOf(result, startSession(result?.newSession));
     } catch (error) {
       throw pluginError(`${definition.name}: ${error.message}`);
     } finally {

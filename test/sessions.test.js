@@ -83,6 +83,12 @@ const argCases = {
     ['--resume', 'c1', '--dangerously-skip-permissions', '--plugin-dir', '/p'],
   ],
 };
+test('the first prompt comes last, and not if the session is resumed', () => {
+  const fields = { ...session, extraArgs: ['--x'], firstPrompt: '/review 12' };
+  assert.deepEqual(claudeArgs(fields, { settings: '{}' }).slice(-4), ['--x', '--settings', '{}', '/review 12']);
+  assert.equal(claudeArgs(fields, { settings: '{}', hasTranscript: true }).at(-1), '{}');
+});
+
 for (const [name, [fields, options, expected]] of Object.entries(argCases)) {
   test(name, () => {
     assert.deepEqual(claudeArgs(fields, { ...options, settings: '{}' }), [...expected, '--settings', '{}']);
@@ -364,6 +370,26 @@ test('launch creates a session from a plan', (t) => {
   const bare = launched({ cwd: '/tree', name: null, claudeArgs: [], setup: [] });
   assert.deepEqual([bare.name, bare.autoNamed], ['tree', true]);
   assert.equal('extraArgs' in bare || 'setup' in bare, false);
+});
+
+test('a session with a first prompt sends it once', async (t) => {
+  const { sessions, store, claudeLog, claudesGone, workDir } = openSessions(t);
+  const link = 'https://github.com/Demo/shop/pull/12';
+  const id = sessions.createWithPrompt({ cwd: workDir, name: 'Review', link, prompt: '/review 12' });
+  const { name, tags, link: kept } = store.find(id);
+  assert.deepEqual([name, tags, kept], ['Review', ['shop'], link]);
+  sessions.attach({ id, cols: 80, rows: 24 });
+  await until(() => claudeLog('start').length === 1);
+  assert.equal(claudeLog('start')[0].args.at(-1), '/review 12');
+  assert.equal('firstPrompt' in store.find(id), false);
+  sessions.stop({ id });
+  await claudesGone();
+  sessions.attach({ id, cols: 80, rows: 24 });
+  await until(() => claudeLog('start').length === 2);
+  assert.notEqual(claudeLog('start')[1].args.at(-1), '/review 12');
+  assert.equal(sessions.createWithPrompt({ cwd: path.join(workDir, 'fehlt'), prompt: 'x' }), null);
+  const bare = store.find(sessions.createWithPrompt({ cwd: workDir, name: null, link: null, prompt: null }));
+  assert.deepEqual([bare.name, bare.autoNamed], [path.basename(workDir), true]);
 });
 
 test('setup runs once in its own folder, then claude starts in the same size', async (t) => {

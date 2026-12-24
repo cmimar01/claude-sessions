@@ -97,10 +97,30 @@ test('an action gets its value, its result is checked, and the box is loaded aga
   const { enable, run, events } = openPlugins(t, { found: { eins: { backend } } });
   enable('eins');
   events.length = 0;
-  assert.deepEqual(await run('eins', 'open', { number: 7 }), { message: 'Offen: 7', openLink: null, openFolder: null });
+  assert.deepEqual(await run('eins', 'open', { number: 7 }), {
+    message: 'Offen: 7',
+    openLink: null,
+    openFolder: null,
+    openSession: null,
+  });
   assert.deepEqual(events, [['plugin-changed', { plugin: 'eins', id: null }]]);
   await assert.rejects(run('eins', 'fail'), { code: 'plugin', message: 'Probe: ging nicht' });
   await assert.rejects(run('eins', 'toString'), { message: /kennt die Aktion «toString» nicht/ });
+});
+
+test('an action can start a session', async (t) => {
+  const backend = backendWith("load: () => 'da', actions: { start: ({ value }) => ({ newSession: value }) }");
+  const created = [];
+  const createSession = (wanted) => (wanted.cwd === '/fehlt' ? null : `id-${created.push(wanted)}`);
+  const { enable, run } = openPlugins(t, { found: { eins: { backend } }, createSession });
+  enable('eins');
+  const wanted = { cwd: '/work', name: 'Review', link: 'https://example.com/1', prompt: '/review 1' };
+  assert.equal((await run('eins', 'start', { ...wanted, claudeArgs: ['--x'] })).openSession, 'id-1');
+  assert.deepEqual(created, [wanted]);
+  await assert.rejects(run('eins', 'start', { name: 'x' }), { code: 'plugin', message: /braucht cwd/ });
+  await assert.rejects(run('eins', 'start', { cwd: '/fehlt' }), { message: /Ordner nicht gefunden: \/fehlt/ });
+  await assert.rejects(run('eins', 'start', { ...wanted, link: 'file:///etc' }), { message: /keinen Link/ });
+  assert.equal(created.length, 1);
 });
 
 test('a plugin that ends only shows that in its box, which starts it again', async (t) => {

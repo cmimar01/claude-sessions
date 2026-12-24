@@ -177,6 +177,7 @@ async function runPluginAction({ plugin, id, button }) {
   const { name, value } = button.action;
   const result = await request('plugin-action', { plugin, id, action: name, value });
   if (result) await attempt('plugin-action', () => desktop.openResult(result));
+  if (result?.openSession) select(result.openSession);
   return result?.message ?? null;
 }
 

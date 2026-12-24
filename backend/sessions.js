@@ -33,7 +33,8 @@ function claudeArgs(session, { hasTranscript, bypassPermissions, settings }) {
       ? ['--resume', session.forkOf, '--fork-session']
       : ['--session-id', claudeSessionId, ...(session.autoNamed ? [] : ['-n', session.name])];
   const permissionArgs = bypassPermissions ? ['--dangerously-skip-permissions'] : [];
-  return [...sessionArgs, ...permissionArgs, ...(session.extraArgs ?? []), '--settings', settings];
+  const prompt = !hasTranscript && session.firstPrompt ? [session.firstPrompt] : [];
+  return [...sessionArgs, ...permissionArgs, ...(session.extraArgs ?? []), '--settings', settings, ...prompt];
 }
 
 function resumeCommand(session) {
@@ -207,6 +208,8 @@ function createSessions({
     // A new fork starts with the id of its source. What it had before without a transcript was never used, so it is
     // again as it was created, until claude reports the new id.
     if (args.includes('--fork-session') && claudeSessionId !== id) store.update(id, { claudeSessionId: id });
+    // Only once, also if /clear leaves the session without a transcript again.
+    if (session.firstPrompt) store.update(id, { firstPrompt: undefined });
     const claudeId = args[1];
     spawnTracked(id, claude.file, [...claude.args, ...args], { cwd, claudeId }, () => reportExit(id));
     onClaudeStart({ id, cwd });
@@ -394,6 +397,21 @@ function createSessions({
     }).id;
   }
 
+  // Creates a session that begins with a prompt. Null if the folder does not exist, otherwise the id.
+  function createWithPrompt({ cwd, name, link, prompt }) {
+    if (!isDirectory(cwd)) return null;
+    const labels = link ? linkLabels(link) : {};
+    const ownName = name || labels.name;
+    return store.create({
+      name: ownName ?? (path.basename(cwd) || cwd),
+      cwd,
+      ...(!ownName && { autoNamed: true }),
+      ...(link && { link }),
+      ...(labels.tag && { tags: [labels.tag] }),
+      ...(prompt && { firstPrompt: prompt }),
+    }).id;
+  }
+
   // Creates a session from a plan of `launches`.
   function launch(plan) {
     return store.create({
@@ -443,6 +461,7 @@ function createSessions({
     setCwd,
     fork,
     launch,
+    createWithPrompt,
     runningIds,
     isRunning: (id) => ptys.has(id),
     hasProcesses,

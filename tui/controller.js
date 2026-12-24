@@ -380,6 +380,12 @@ function createController({
     onChange,
     now,
   });
+  function openSession(id) {
+    select(id);
+    open();
+    changed();
+  }
+
   const dialogs = createSessionDialogs({
     client,
     open: openDialog,
@@ -389,11 +395,7 @@ function createController({
     request,
     attempt,
     say: showMessage,
-    openSession(id) {
-      select(id);
-      open();
-      changed();
-    },
+    openSession,
     onChange,
     desktop,
     copy,
@@ -417,6 +419,7 @@ function createController({
     const result = await request('plugin-action', { plugin, id: sessionId, action: name, value });
     if (!result) return;
     await attempt(() => desktop.openResult(result));
+    if (result.openSession) openSession(result.openSession);
     if (result.message) say(result.message);
   }
 
