@@ -85,7 +85,7 @@ Node.js-Version laut `.nvmrc`: 24. Das Backend läuft dabei mit dem Node.js, das
 | Skill-Verlauf | Der Streifen rechts vom Terminal zählt die Skills der Session. Ein Klick klappt ihn zur Spalte auf und wieder zu, die App merkt sich das. Die Spalte zeigt je Skill die Zeit (an älteren Tagen das Datum), wer ihn gestartet hat (du oder Claude) und die erste Zeile der Argumente, die neusten zuoberst. Ein Klick auf einen Eintrag zeigt die Argumente ganz. Neustart, Resume und `/clear` behalten den Verlauf, ein Fork beginnt mit einem eigenen. Eingebaute Befehle wie `/model` und Skills, deren Aufruf fehlgeschlagen ist, erscheinen nicht. In der Terminal-Oberfläche öffnet ihn die Taste S |
 | Frühere Prompts der Session | Alt+Pfeil hoch / Alt+Pfeil runter |
 | Status «arbeitet» zurücksetzen | Esc oder Strg+C |
-| Claude Code und Plugins aktualisieren | Knopf oben in der Seitenleiste. Führt nacheinander `claude update`, `claude plugin marketplace update` und `claude plugin update` für jedes Plugin aus einem konfigurierten Marketplace aus. Plugins aus dem claude.ai-Konto (`@synced`) und von Claude Code mitgelieferte (`@builtin`) lassen sich so nicht aktualisieren und bleiben aussen vor. Plugins, die ihr Marketplace nach dem Aktualisieren der Marketplaces nicht mehr führt, deinstalliert es mit `claude plugin uninstall`. Ein Kasten in der Seitenleiste zeigt danach die geänderten Versionen und, was fehlgeschlagen ist. Das Update läuft auch bei geschlossenem Fenster zu Ende. Laufende Sessions mit altem Stand bekommen ein ↻ hinter dem Namen, auch wenn schon vorher ausserhalb der App aktualisiert wurde, und übernehmen den neuen Stand mit «Neu starten». «Alle neu starten» im Kasten oder «Veraltete Sessions neu starten» im Kontextmenü startet alle markierten Sessions neu, ohne die Ansicht zu wechseln. Wartende starten sofort neu. Arbeitende und solche mit offener Freigabe starten neu, sobald Claude die Antwort beendet hat. Bricht man eine Antwort mit Esc ab, wartet die Session bis zum Ende der nächsten Antwort. Text, der im Eingabefeld steht, aber nicht abgeschickt ist, geht beim Neustart verloren |
+| Claude Code und Plugins aktualisieren | Knopf oben in der Seitenleiste. Führt nacheinander `claude update`, `claude plugin marketplace update` und `claude plugin update` für jedes Plugin aus einem konfigurierten Marketplace aus. Plugins aus dem claude.ai-Konto (`@synced`) und von Claude Code mitgelieferte (`@builtin`) lassen sich so nicht aktualisieren und bleiben aussen vor. Plugins, die ihr Marketplace nach dem Aktualisieren der Marketplaces nicht mehr führt, deinstalliert es mit `claude plugin uninstall`. Ein Kasten in der Seitenleiste zeigt danach die geänderten Versionen und, was fehlgeschlagen ist. Das Update läuft auch bei geschlossenem Fenster zu Ende. Laufende Sessions mit altem Stand bekommen ein ↻ hinter dem Namen, auch wenn schon vorher ausserhalb der App aktualisiert wurde. Nach dem Update startet das Backend alle markierten Sessions selbst neu, ohne die Ansicht zu wechseln. Dasselbe tut «Veraltete Sessions neu starten» im Kontextmenü, etwa nach einem Update ausserhalb der App. Wartende starten sofort neu. Arbeitende und solche mit offener Freigabe starten neu, sobald Claude die Antwort beendet hat. Bricht man eine Antwort mit Esc ab, wartet die Session bis zum Ende der nächsten Antwort. Text, der im Eingabefeld steht, aber nicht abgeschickt ist, geht beim Neustart verloren |
 
 ## Status in der Liste
 
@@ -189,6 +189,22 @@ Das Backend ist ein eigener Prozess ohne Fenster. Fenster und Terminal-Oberfläc
 Endet das Backend unerwartet, enden auch die Sessions. Überlebt ein `claude`-Prozess, beendet ihn das neue Backend, bevor es Sessions startet. Es beendet nur Prozesse, die sicher vom alten Backend stammen. Programme, die Claude geöffnet hat, etwa ein Editor oder ein Server, laufen weiter. Ist bei einem Prozess nicht klar, ob er dazugehört, startet seine Session nicht, und das Terminal nennt den Prozess. Lässt sich auch beim nächsten Start des Backends nichts über ihn herausfinden, gilt er als fremd, und die Session startet wieder. Die Seitenleiste meldet das Ende des Backends, die App startet ein neues, und Enter im Terminal setzt eine Session fort. Endet auch das neue innert einer Minute, versucht es die App nicht weiter und bietet stattdessen den Knopf «Erneut versuchen» an.
 
 Schlägt eine Aktion fehl, steht der Grund in einem Kasten in der Seitenleiste.
+
+### Tray-Icon
+
+Solange das Backend läuft, zeigt es ein Icon im Tray, auch wenn kein Fenster und keine Terminal-Oberfläche offen ist. Wartet eine Session auf eine Freigabe, trägt das Icon einen gelben Punkt. Das Icon ist ein eigenes kleines Programm (`claude-sessions-tray`, Go), das das Backend startet und das mit ihm endet. Ohne Display, etwa über SSH, startet es nicht. Unter Linux braucht der Desktop einen Tray nach StatusNotifierItem, bei KDE ist er dabei, GNOME braucht dafür eine Erweiterung.
+
+Das Menü bietet nichts, was an Fenster oder Terminal-Oberfläche gebunden ist:
+
+| Eintrag | Wirkung |
+| --- | --- |
+| Backend läuft · n Sessions, m arbeiten | Nur Anzeige, auch als Tooltip |
+| Freigabe: Session · Werkzeug | Nur Anzeige, höchstens fünf Zeilen. Beantwortet wird die Freigabe in der Session |
+| Claude Code und Plugins aktualisieren | Wie der Knopf in der Seitenleiste. Während des Updates steht dort der aktuelle Schritt, danach eine Zeile mit dem Ergebnis |
+| Veraltete Sessions neu starten (n) | Wie im Kontextmenü |
+| Alles beenden… | Im Untermenü bestätigt, beendet alle Sessions und das Backend. Ist ein Fenster oder eine Terminal-Oberfläche offen, startet sie danach ein neues, leeres Backend |
+
+Aus dem Quellcode baut `npm run tray` das Programm nach `build/tray/`, dafür braucht es Go laut `tray/go.mod`. Ohne diesen Schritt startet das Backend kein Icon. Der Release-Build baut es selbst.
 
 ## Wo die App Daten ablegt
 

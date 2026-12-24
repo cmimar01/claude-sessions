@@ -13,14 +13,14 @@
 │     #doku Kapitel 3 fehlt        ││         │  Claude Code: 2.1.0 → 2.2.0                                  │         │
 │ ▸ ● Terraform Staging ↻          ││         │  review@beispiel: 1.4 → 1.5                                  │         │
 │     #infra C:\src\infra          ││         │                                                              │         │
-│                                  ││         │  3 laufende Sessions haben den alten Stand.                  │         │
-╰──────────────────────────── ↓ 4 ─╯│         │  Wartende starten sofort neu, arbeitende und solche mit      │         │
-╭─ Aktionen ───────────────────────╮│         │  offener Freigabe, sobald Claude die Antwort beendet hat.    │         │
+│                                  ││         │  3 laufende Sessions haben den alten Stand und starten neu.  │         │
+╰──────────────────────────── ↓ 4 ─╯│         │  Wartende sofort, arbeitende und solche mit offener          │         │
+╭─ Aktionen ───────────────────────╮│         │  Freigabe, sobald Claude die Antwort beendet hat.            │         │
 │  Neue Session               [N]  ││         │                                                              │         │
 │  Umbenennen                 [U]  ││         │  Fehlgeschlagen:                                             │         │
 │  Notiz und Tags             [O]  ││         │  doku@beispiel: Netzwerk nicht erreichbar                    │         │
 │  Neu starten                [R]  ││         │                                                              │         │
-│  Forken                     [F]  ││         │   J Alle neu starten  ▸ N Später                             │         │
+│  Forken                     [F]  ││         │ ▸ Schliessen                                                 │         │
 │  Archivieren                [A]  ││         ╰──────────────────────────────────────────────────────────────╯         │
 │  Mehr zur Session…          [M]  ││                                                                                  │
 │  Skill-Verlauf              [S]  ││                                                                                  │
@@ -29,4 +29,4 @@
 │  TUI schliessen             [X]  ││                                                                                  │
 │  Alles beenden              [Q]  ││                                                                                  │
 ╰──────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────────╯
- ←→ wählen   Enter bestätigen   Esc abbrechen
+ Enter schliessen

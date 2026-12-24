@@ -7,7 +7,7 @@ function summaryOf({ error, changes, failures, outdatedCount }) {
   const parts = [
     ...count(changes.length, 'neue Version', 'neue Versionen'),
     ...count(failures.length, 'Fehler', 'Fehler'),
-    ...count(outdatedCount, 'veraltete Session', 'veraltete Sessions'),
+    ...count(outdatedCount, 'Session startet neu', 'Sessions starten neu'),
   ];
   if (changes.length) return parts.join(', ');
   return [failures.length ? 'Nichts aktualisiert' : 'Alles war schon aktuell', ...parts].join(', ');
@@ -33,12 +33,9 @@ function createToolsUpdate({ client, ask, request, onChange }) {
   }
 
   async function showResult() {
-    const { title, lines, outdatedCount } = messages.updateResult(result);
-    const buttons = messages.updateResultButtons(outdatedCount);
-    const isYes = await ask({ message: title, detail: lines.join('\n'), ...buttons });
-    const hasSeen = isYes !== null;
-    if (hasSeen) result = null;
-    if (isYes) await request('restart-outdated');
+    const { title, lines } = messages.updateResult(result);
+    const answer = await ask({ message: title, detail: lines.join('\n'), confirm: null, cancel: 'Schliessen' });
+    if (answer !== null) result = null;
     onChange();
   }
 

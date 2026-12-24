@@ -664,14 +664,10 @@ $('pick-default').addEventListener('click', async () => {
 
 $('launch-selection').addEventListener('click', launchSelection);
 
-function showUpdateResult({ title, lines, outdatedCount }) {
+function showUpdateResult({ title, lines }) {
   $('update-result-title').textContent = title;
   $('update-result-detail').textContent = lines.join('\n');
   $('update-result-buttons').hidden = false;
-  const { confirm, cancel } = messages.updateResultButtons(outdatedCount);
-  $('restart-outdated').hidden = !confirm;
-  $('restart-outdated').textContent = confirm ?? '';
-  $('close-update-result').textContent = cancel;
   $('update-result').hidden = false;
 }
 
@@ -684,7 +680,7 @@ function showToolsButton() {
 
 // Also in a window that was opened during the update.
 function showToolsProgress(text) {
-  showUpdateResult({ ...messages.updateStarted, outdatedCount: 0 });
+  showUpdateResult(messages.updateStarted);
   if (text) $('update-result-detail').textContent = text;
   $('update-result-buttons').hidden = true;
   showToolsButton();
@@ -707,10 +703,6 @@ async function updateTools() {
 }
 
 $('update-tools').addEventListener('click', updateTools);
-$('restart-outdated').addEventListener('click', () => {
-  window.api.restartOutdated();
-  $('update-result').hidden = true;
-});
 $('close-update-result').addEventListener('click', () => {
   $('update-result').hidden = true;
 });

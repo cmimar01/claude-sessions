@@ -30,6 +30,7 @@ const { createStatus } = require('./status');
 const { createStore } = require('./store');
 const { createToolsUpdate } = require('./tools-update');
 const { createTranscripts } = require('./transcripts');
+const { startTray } = require('./tray');
 const { version } = require('../package.json');
 
 const CHECK_INTERVAL_MS = 1000;
@@ -144,7 +145,7 @@ async function startBackend({
   });
   writeInfo();
   checkTimer = setInterval(check, Math.min(CHECK_INTERVAL_MS, idleMs / 4));
-  return { stop, ended };
+  return { stop, ended, address: pipeAddress(dataDir), token };
 }
 
 function installedClaude(homeDir) {
@@ -207,13 +208,14 @@ function createServices({
     onRunningChange: startupContext.noteRunning,
   });
   const transcripts = createTranscripts({ store, sessions, homeDir, imageDir, env, log });
+  const outdatedRestart = createOutdatedRestart({ startupContext, sessions, status, log });
   return {
     store,
     status,
     sessions,
     startupContext,
-    outdatedRestart: createOutdatedRestart({ startupContext, sessions, status, log }),
-    toolsUpdate: createToolsUpdate({ claude, env, homeDir, emit, startupContext, log }),
+    outdatedRestart,
+    toolsUpdate: createToolsUpdate({ claude, env, homeDir, emit, restartOutdated: outdatedRestart.restartAll, log }),
     transcripts,
     skillHistory: createSkillHistory({ store, transcripts, emit }),
     launches: createLaunches({ store, homeDir, env, create: sessions.launch }),
@@ -312,6 +314,7 @@ async function startSessionBackend({
     return null;
   }
   services.appUpdate.start();
+  startTray({ address: backend.address, token: backend.token, env, log });
   stopCleanups = startCleanups(services.transcripts, cleanupMs, log);
   void backend.ended.then(hooks.stop);
   return { ...backend, store: services.store, sessions: services.sessions };

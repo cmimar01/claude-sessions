@@ -27,14 +27,14 @@
 │                                          ││                                             │  Claude Code: 2.1.0 → 2.2.0                                  │                                             │
 │                                          ││                                             │  review@beispiel: 1.4 → 1.5                                  │                                             │
 │                                          ││                                             │                                                              │                                             │
-│                                          ││                                             │  3 laufende Sessions haben den alten Stand.                  │                                             │
-│                                          ││                                             │  Wartende starten sofort neu, arbeitende und solche mit      │                                             │
-│                                          ││                                             │  offener Freigabe, sobald Claude die Antwort beendet hat.    │                                             │
+│                                          ││                                             │  3 laufende Sessions haben den alten Stand und starten neu.  │                                             │
+│                                          ││                                             │  Wartende sofort, arbeitende und solche mit offener          │                                             │
+│                                          ││                                             │  Freigabe, sobald Claude die Antwort beendet hat.            │                                             │
 │                                          ││                                             │                                                              │                                             │
 │                                          ││                                             │  Fehlgeschlagen:                                             │                                             │
 │                                          ││                                             │  doku@beispiel: Netzwerk nicht erreichbar                    │                                             │
 │                                          ││                                             │                                                              │                                             │
-│                                          ││                                             │   J Alle neu starten  ▸ N Später                             │                                             │
+│                                          ││                                             │ ▸ Schliessen                                                 │                                             │
 │                                          ││                                             ╰──────────────────────────────────────────────────────────────╯                                             │
 │                                          ││                                                                                                                                                          │
 │                                          ││                                                                                                                                                          │
@@ -57,4 +57,4 @@
 │  TUI schliessen                     [X]  ││                                                                                                                                                          │
 │  Alles beenden                      [Q]  ││                                                                                                                                                          │
 ╰──────────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
- ←→ wählen   Enter bestätigen   Esc abbrechen
+ Enter schliessen

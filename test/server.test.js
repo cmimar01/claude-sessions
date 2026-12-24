@@ -453,3 +453,24 @@ test('hello with end and a wrong proof ends nothing and gets no answer', async (
   await peer.closed;
   assert.deepEqual([peer.received, shutdowns()], [[], 0]);
 });
+
+test('a tray sits beside the UI, gets only the events about the state and calls only its methods', async () => {
+  const { server, kinds } = serve({ methods: { list: () => 'liste', write: () => 'geschrieben' } });
+  const ui = await openConnected(server, { kind: 'gui' });
+  const tray = openPeer(server);
+  tray.send(hello({ kind: 'tray' }));
+  assert.deepEqual(await tray.next(), { id: 0, result: { version: '1.2.3', occupiedBy: 'gui', proof } });
+  assert.deepEqual([server.connectedKind(), kinds], ['gui', ['gui']]);
+
+  server.emit('output', { data: 'x' });
+  server.emit('busy-changed', { ids: ['a'] });
+  assert.deepEqual(await tray.next(), { event: 'busy-changed', params: { ids: ['a'] } });
+  tray.send({ id: 1, method: 'write' });
+  assert.equal((await tray.next()).error.code, 'unknown-method');
+  tray.send({ id: 2, method: 'list' });
+  assert.deepEqual(await tray.next(), { id: 2, result: 'liste' });
+
+  ui.stream.destroy();
+  await ui.closed;
+  assert.deepEqual([server.connectedKind(), kinds], [null, ['gui', null]]);
+});

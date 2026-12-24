@@ -103,7 +103,7 @@ Zuerst mit `npm run tui:demo`: «Doku überarbeiten» gibt Claude die Maus, «Te
 | 58 | Aktualisieren-Knopf oben in der Seitenleiste: Claude Code, Marketplaces und alle Plugins aus konfigurierten Marketplaces werden aktualisiert, `@synced` und `@builtin` nicht. TUI: P. | | |
 | 59 | Nach dem Lauf: Ein Kasten in der Seitenleiste zeigt geänderte Versionen und Fehlgeschlagenes. TUI: Ein Hinweis über der Liste, P zeigt alles. | | |
 | 60 | Bei laufenden Sessions mit altem Stand (auch nach einem Update ausserhalb der App): Hinter dem Namen steht ↻; «Neu starten» übernimmt den neuen Stand. | | |
-| 61 | «Alle neu starten» im Kasten (TUI: im Dialog hinter P) und «Veraltete Sessions neu starten» im Kontextmenü: Alle markierten Sessions starten neu, die Ansicht wechselt nicht; wartende sofort. | | |
+| 61 | Nach dem Update und mit «Veraltete Sessions neu starten» im Kontextmenü: Alle markierten Sessions starten neu, die Ansicht wechselt nicht; wartende sofort. | | |
 | 62 | Dasselbe bei einer arbeitenden Session und einer mit offener Freigabe: Sie starten erst, wenn Claude die Antwort beendet hat; nach Esc erst am Ende der nächsten Antwort. Nicht abgeschickter Text geht verloren. | | |
 
 ## Statussymbole und Liste
@@ -217,3 +217,13 @@ Vorher den `PATH` des Benutzers notieren («Umgebungsvariablen für dieses Konto
 | 125 | Einen Eintrag mit mehrzeiligen Argumenten anklicken: Sie stehen ganz da. TUI: Enter oder Doppelklick, ein einfacher Klick wählt nur aus. | | |
 | 126 | Die Session neu starten und `/clear` ausführen: Der Verlauf bleibt vollständig. Einen Fork anlegen: Seiner ist leer. | | |
 | 127 | Eine Session ohne Skills wählen: «Noch kein Skill benutzt.» In der GUI muss die Spalte dafür offen sein. | | |
+
+## Tray-Icon
+
+| Nr. | Prüfung | GUI | TUI |
+|---|---|---|---|
+| 128 | App öffnen: Das Icon erscheint im Tray, der Tooltip nennt Sessions und wie viele arbeiten. Fenster bzw. Terminal-Oberfläche schliessen, ohne dass eine Session läuft: Das Icon verschwindet nach etwa einer Minute mit dem Backend. | | |
+| 129 | Eine Freigabe auslösen: Das Icon bekommt einen gelben Punkt, das Menü nennt Session und Werkzeug. Nach der Antwort ist beides weg. | | |
+| 130 | «Claude Code und Plugins aktualisieren» im Menü: Der Eintrag zeigt die Schritte, danach steht das Ergebnis darunter, und veraltete Sessions starten neu wie nach dem Knopf in der Seitenleiste. | | |
+| 131 | «Alles beenden…», dann den Eintrag im Untermenü: Sessions, Backend und Icon enden. | | |
+| 132 | Terminal-Oberfläche über SSH ohne Display: Kein Icon, kein Eintrag in `backend.log`. | — | |

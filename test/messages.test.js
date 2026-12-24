@@ -3,20 +3,19 @@ const assert = require('node:assert/strict');
 const messages = require('../client/messages');
 const { allowedActions, emptyState } = require('../client/session-list');
 
-test('the result of an update names changes, outdated sessions and failures', () => {
-  const { title, lines, outdatedCount } = messages.updateResult({
+test('the result of an update names changes, restarting sessions and failures', () => {
+  const { title, lines } = messages.updateResult({
     changes: ['Claude Code: 1 → 2'],
     failures: ['a@m: geht nicht'],
     outdatedCount: 2,
   });
   assert.equal(title, 'Claude Code und Plugins aktualisiert');
-  assert.equal(outdatedCount, 2);
   assert.deepEqual(lines, [
     'Aktualisiert:',
     'Claude Code: 1 → 2',
     '',
-    '2 laufende Sessions haben den alten Stand.',
-    'Wartende starten sofort neu, arbeitende und solche mit offener Freigabe, sobald Claude die Antwort beendet hat.',
+    '2 laufende Sessions haben den alten Stand und starten neu.',
+    'Wartende sofort, arbeitende und solche mit offener Freigabe, sobald Claude die Antwort beendet hat.',
     '',
     'Fehlgeschlagen:',
     'a@m: geht nicht',
@@ -31,13 +30,7 @@ test('an update without changes and one that failed say so', () => {
   assert.deepEqual(messages.updateResult({ error: 'Versionen nicht lesbar' }), {
     title: 'Aktualisierung fehlgeschlagen',
     lines: ['Versionen nicht lesbar'],
-    outdatedCount: 0,
   });
-});
-
-test('a restart is only offered after an update if a session needs it', () => {
-  assert.deepEqual(messages.updateResultButtons(2), { confirm: 'Alle neu starten', cancel: 'Später' });
-  assert.deepEqual(messages.updateResultButtons(0), { confirm: null, cancel: 'Schliessen' });
 });
 
 test('the question before removing names the session and the way back', () => {

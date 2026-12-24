@@ -8,6 +8,7 @@ const { readBackendInfo } = require('../backend/address');
 const { claudeSetup, until } = require('./claude-setup');
 const { foldersIn } = require('./demo/folders');
 const { openPty } = require('./open-pty');
+const { withoutDisplay } = require('./isolated-env');
 const { runningOwnProcesses, untilGone } = require('./own-processes');
 
 const demoPath = path.join(__dirname, 'demo', 'index.js');
@@ -19,7 +20,7 @@ async function openDemo(t) {
   const setup = claudeSetup(t);
   const tempDir = path.join(setup.dir, 'temp');
   fs.mkdirSync(tempDir);
-  const env = { ...process.env, TEMP: tempDir, TMP: tempDir, TMPDIR: tempDir, WT_SESSION: 'test', TERM_PROGRAM: '' };
+  const env = { ...process.env, ...withoutDisplay, TEMP: tempDir, TMP: tempDir, TMPDIR: tempDir, WT_SESSION: 'test', TERM_PROGRAM: '' };
   const terminal = await openPty(setup, [demoPath], { env });
   const sees = async (text) => {
     try {

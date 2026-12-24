@@ -21,7 +21,6 @@ function openUpdate(t, changes, options) {
   fs.writeFileSync(file, JSON.stringify({ ...state, ...changes }));
   const progress = [];
   const ended = [];
-  let checks = 0;
   const toolsUpdate = createToolsUpdate({
     claude: setup.claude,
     env: { ...setup.env, FAKE_CLAUDE_TOOLS: file },
@@ -30,7 +29,7 @@ function openUpdate(t, changes, options) {
       if (event === 'update-tools-ended') ended.push(result);
       else progress.push([event, text]);
     },
-    startupContext: { check: async () => void checks++, outdatedIds: () => (checks ? ['x', 'y'] : []) },
+    restartOutdated: async () => 2,
     ...options,
   });
   const commands = () => setup.claudeLog('command').map(({ command }) => command);
@@ -62,9 +61,9 @@ test('every end is reported with the result, also after a failure and for a seco
   assert.match(second.error, /^Versionen nicht lesbar/);
   assert.deepEqual(ended, [first, second]);
 
-  const startupContext = { check: () => Promise.reject(new Error('kaputt')) };
+  const restartOutdated = () => Promise.reject(new Error('kaputt'));
   const logged = [];
-  const failing = openUpdate(t, { plugins: {} }, { startupContext, log: (text) => logged.push(text) });
+  const failing = openUpdate(t, { plugins: {} }, { restartOutdated, log: (text) => logged.push(text) });
   assert.deepEqual(await failing.toolsUpdate.update(), { error: 'kaputt' }, 'as an answer, so that it shows only once');
   assert.deepEqual(failing.ended, [{ error: 'kaputt' }]);
   assert.match(logged.join(), /^Aktualisierung fehlgeschlagen/);
@@ -134,17 +133,15 @@ test('the step that is running can be sent again, before and after there is none
   assert.equal(progress.length, length);
 });
 
-test('the update no longer counts as running after its commands, even if the check hangs', async (t) => {
-  let isChecking = false;
-  const startupContext = {
-    check: () => {
-      isChecking = true;
-      return new Promise(() => {});
-    },
+test('the update no longer counts as running after its commands, even if the restart hangs', async (t) => {
+  let isRestarting = false;
+  const restartOutdated = () => {
+    isRestarting = true;
+    return new Promise(() => {});
   };
-  const { toolsUpdate } = openUpdate(t, { plugins: {} }, { startupContext });
+  const { toolsUpdate } = openUpdate(t, { plugins: {} }, { restartOutdated });
   void toolsUpdate.update();
-  await until(() => isChecking);
+  await until(() => isRestarting);
   assert.equal(toolsUpdate.isRunning(), false);
 });
 

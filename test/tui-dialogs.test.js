@@ -454,18 +454,16 @@ test('the tools are updated while everything else goes on, and P shows the resul
   await ui.settled();
   assert.equal(ui.model().dialog, null, 'nothing opens by itself');
   assert.equal(ui.model().notice.title, 'Tools aktualisiert');
-  assert.match(ui.model().notice.detail, /^1 neue Version, 2 veraltete Sessions$/);
+  assert.match(ui.model().notice.detail, /^1 neue Version, 2 Sessions starten neu$/);
   ui.later(BEHIND_MS);
   ui.press("'p");
   assert.match(asked(ui.model()), /Claude Code: 1 → 2/);
-  assert.equal(ui.focused(), 'Später');
-  ui.press("'j");
+  ui.press('enter');
   await ui.settled();
-  assert.deepEqual(ui.changes().at(-1), ['restart-outdated', undefined]);
   assert.equal(ui.model().notice, null);
 });
 
-test('a result without outdated sessions has nothing to answer, and Esc in the list drops one', async () => {
+test('a result has nothing to answer, and Esc in the list drops one', async () => {
   const ui = setupDialogs();
   const result = { changes: [], failures: [], outdatedCount: 0 };
   ui.event('update-tools-ended', { result });

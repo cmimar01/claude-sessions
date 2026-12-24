@@ -11,6 +11,9 @@ function pathWithoutClaude() {
   return dirs.filter((dir) => !hasClaude(dir)).join(path.delimiter);
 }
 
+// The backends of the tests show no icon in the tray.
+const withoutDisplay = { DISPLAY: '', WAYLAND_DISPLAY: '' };
+
 // The environment for processes that must not find the folders of the user or the installed claude.
 function isolatedEnv({ homeDir, tempDir, dataDir, ...others }) {
   const changed = {
@@ -24,6 +27,7 @@ function isolatedEnv({ homeDir, tempDir, dataDir, ...others }) {
     TMP: tempDir,
     TMPDIR: tempDir,
     CLAUDE_SESSIONS_DATA_DIR: dataDir,
+    ...withoutDisplay,
     ...others,
   };
   // Windows does not tell `Path` from `PATH`, but a copy of the environment would then have both.
@@ -39,4 +43,4 @@ function leaveHome() {
   ['HOME', 'USERPROFILE'].forEach((name) => (process.env[name] = path.join(__filename, 'home')));
 }
 
-module.exports = { isolatedEnv, leaveHome, pathWithoutClaude };
+module.exports = { isolatedEnv, leaveHome, pathWithoutClaude, withoutDisplay };
