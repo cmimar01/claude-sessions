@@ -546,6 +546,10 @@ li.editing .name {
   gap: 4px;
 }
 
+#plugin-settings[hidden] {
+  display: none;
+}
+
 #plugin-settings h3 {
   margin: 4px 0 0;
   font-size: 13px;

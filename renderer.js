@@ -484,6 +484,7 @@ let drawnPluginSettings = '';
 // Drawing again would take the input from a field.
 function showPluginSettings() {
   const plugins = state.plugins ?? [];
+  $('plugin-settings').hidden = !state.plugins;
   const drawn = JSON.stringify(plugins.map(({ isOpen, ...shown }) => shown));
   if (drawn === drawnPluginSettings) return;
   drawnPluginSettings = drawn;
@@ -742,8 +743,8 @@ $('end-everything').addEventListener('click', () => window.api.endEverything());
 $('toggle-settings').addEventListener('click', (e) => {
   const settings = $('settings');
   settings.hidden = !settings.hidden;
-  // One that was put into the folder meanwhile.
-  if (!settings.hidden) window.api.scanPlugins();
+  // One that was put into the folder meanwhile. A backend from before the plugins does not know them.
+  if (!settings.hidden && state.plugins) window.api.scanPlugins();
   e.currentTarget.setAttribute('aria-expanded', String(!settings.hidden));
 });
 
