@@ -93,7 +93,7 @@ module.exports = ({ app }) => ({
 - `session` ist die gewählte Session mit `id`, `name`, `cwd`, `link`, `tags`, `note` und `archived`, oder `null`. `sessions` sind alle.
 - Nach jeder Aktion lädt die App die Box neu. Ändert sich sonst etwas, ruft das Plugin `app.refresh()` auf.
 - Eine Aktion kann `{ message, openLink, openFolder, newSession }` zurückgeben: eine kurze Meldung, einen `http`/`https`-Link und einen Ordner zum Öffnen, und eine Session, die die App anlegt und öffnet.
-- `newSession` ist `{ cwd, name, link, prompt }`. Nötig ist nur `cwd`. `prompt` schickt Claude beim ersten Start gleich ab, das kann auch ein Skill sein, zum Beispiel `/review 12`. `link` ist danach der Link der Session.
+- `newSession` ist `{ cwd, name, link, prompt }`. Nötig ist nur `cwd`. `prompt` schickt Claude beim ersten Start gleich ab, das kann auch ein Skill sein, zum Beispiel `/review 12`. `link` ist danach der Link der Session. Hat der Benutzer inzwischen anderswo weitergemacht, legt die App die Session nur an, und sie startet, sobald er sie öffnet.
 - Ein geworfener Fehler erscheint beim Laden in der Box, bei einer Aktion als Meldung.
 - Laden darf 30 Sekunden dauern, eine Aktion 2 Minuten.
 

@@ -200,6 +200,21 @@ describe('the column of the plugins', { concurrency: true }, () => {
     assert.ok(calls.some(([method, { id }]) => method === 'attach' && id === 'b'));
   });
 
+  test('whoever has gone on meanwhile stays there, and is told of the new session', async () => {
+    let finish;
+    const answers = { 'plugin-action': () => new Promise((resolve) => (finish = resolve)) };
+    const { press, type, view, model, calls, event } = await open({ plugins: [reviews()], answers });
+    event('running-changed', { ids: ['a', 'b'] });
+    await press('f6', 'enter', 'escape', 'down', 'enter');
+    assert.deepEqual([view().focus, view().selectedId], ['claude', 'b']);
+    finish({ message: 'Erledigt', openLink: null, openFolder: null, openSession: 'c' });
+    await until(() => /Name c.* ist angelegt.* Erledigt/.test(model().message));
+    assert.deepEqual([view().focus, view().selectedId], ['claude', 'b']);
+    type('x');
+    await until(() => calls.some(([method]) => method === 'write'));
+    assert.deepEqual(calls.filter(([method]) => method === 'write'), [['write', { id: 'b', data: 'x' }]]);
+  });
+
   test('Enter shows a text in full, and the place is kept', async () => {
     const { press, model, selected } = await open();
     await press('f6', 'end', 'enter');

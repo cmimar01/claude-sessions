@@ -25,7 +25,8 @@ contextBridge.exposeInMainWorld('api', {
   setPluginWidth: (width) => request('set-plugin-width', { width }),
   scanPlugins: () => request('scan-plugins'),
   // Both may ask the user before.
-  runPluginAction: (plugin, id, button) => ipcRenderer.invoke('plugin-action', { plugin, id, button }),
+  runPluginAction: (plugin, id, button, inputCount) =>
+    ipcRenderer.invoke('plugin-action', { plugin, id, button, inputCount }),
   setPluginEnabled: (plugin, enabled) => ipcRenderer.invoke('set-plugin-enabled', plugin, enabled),
   openPluginFolder: () => ipcRenderer.send('open-plugin-folder'),
   updateTools: () => request('update-tools'),

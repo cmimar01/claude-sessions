@@ -263,9 +263,11 @@ function createController({
     await request('restart', { id });
   }
 
+  // Tells whether the user has gone on in the meantime.
+  const place = () => [view.focus, view.selectedId, view.filter, view.isFiltering, Boolean(current)].join('\n');
+
   // Only selects the new session if the user has not gone on in the meantime.
   async function fork({ id, name }) {
-    const place = () => [view.focus, view.selectedId, view.filter, view.isFiltering].join('\n');
     const placeBefore = place();
     const forkId = await request('fork', { id });
     if (!forkId) return;
@@ -416,11 +418,16 @@ function createController({
     if (button.confirm && !(await ask(messages.pluginActionQuestion(button)))) return;
     const { name, value } = button.action;
     showMessage(`${button.label}…`);
+    const placeBefore = place();
     const result = await request('plugin-action', { plugin, id: sessionId, action: name, value });
     if (!result) return;
     await attempt(() => desktop.openResult(result));
-    if (result.openSession) openSession(result.openSession);
-    if (result.message) say(result.message);
+    const created = findSession(client.state, result.openSession);
+    // It can have taken minutes. Whoever has gone on must not end up typing into the new session.
+    const isUnchanged = place() === placeBefore;
+    if (created && isUnchanged) openSession(created.id);
+    const news = [created && !isUnchanged && messages.sessionCreated(created), result.message].filter(Boolean);
+    if (news.length) say(news.join(' '));
   }
 
   async function endEverything() {

@@ -481,7 +481,7 @@ function showSettings() {
 
 let drawnPluginSettings = '';
 
-// Drawing again would take the input from a field.
+// Drawing again would take the input from a field, so a new value alone only goes into the fields that are there.
 function showPluginSettings() {
   const plugins = state.plugins ?? [];
   $('plugin-settings').hidden = !state.plugins;
@@ -602,14 +602,33 @@ function showBackendNotice() {
   button.textContent = notice?.button ?? '';
 }
 
+// How often the user has pressed something in the window.
+let inputCount = 0;
+const countInput = (e) => {
+  if (!e.repeat) inputCount++;
+};
+window.addEventListener('keydown', countInput, { capture: true });
+window.addEventListener('mousedown', countInput, { capture: true });
+
 const pluginColumn = createPluginColumn({
   column: $('plugins'),
-  api: window.api,
+  api: {
+    ...window.api,
+    runPluginAction: (plugin, id, button) => window.api.runPluginAction(plugin, id, button, inputCount),
+  },
   leave: () => (selectedId ? focusTerminal() : document.activeElement.blur()),
 });
 
 function showPlugins() {
   pluginColumn.show({ plugins: state.plugins ?? [], sessionId: selectedId, width: state.store.pluginWidth });
+}
+
+// An action can take minutes. Whoever has gone on meanwhile must not end up typing into the new session.
+function openFromPlugin({ id, inputCount: countBefore }) {
+  const session = findSession(state, id);
+  if (!session) return;
+  if (inputCount === countBefore) select(id);
+  else showNotice($('failure'), { title: 'Neue Session', detail: messages.sessionCreated(session) });
 }
 
 const focusTerminal = () => terminals.get(selectedId)?.term.focus();
@@ -639,6 +658,7 @@ const eventHandlers = {
   },
   failure: (notice) => showNotice($('failure'), notice),
   'select-requested': ({ id }) => findSession(state, id) && select(id),
+  'open-from-plugin-requested': openFromPlugin,
   'rename-requested': ({ id }) => startRename(id),
   'edit-note-requested': ({ id }) => startEditNote(id),
   'edit-tags-requested': ({ id }) => startEditTags(id),

@@ -672,7 +672,7 @@ describe('the app', { concurrency: 4 }, () => {
     const setup = setupOf(t);
     const dir = path.join(setup.dataDir, 'plugins', 'probe');
     fs.mkdirSync(dir, { recursive: true });
-    const manifest = { api: 1, name: 'Probe', settings: [{ name: 'greeting', label: 'Gruss', default: 'Hallo' }] };
+    const manifest = { api: 1, name: 'Probe', settings: [{ name: 'greeting', label: 'Gruss', default: 'Hallo' }, { name: 'other', label: 'Anderes' }] };
     fs.writeFileSync(path.join(dir, 'plugin.json'), JSON.stringify(manifest));
     fs.writeFileSync(
       path.join(dir, 'backend.js'),
@@ -681,6 +681,8 @@ describe('the app', { concurrency: 4 }, () => {
         load: ({ session, settings }) => ({ name: session?.name, settings, left: ['a', 'b'].filter((id) => !removed.includes(id)) }),
         actions: {
           remove: ({ value }) => (removed.push(value), { message: value + ' ist weg' }),
+          wait: () => new Promise((resolve) => setTimeout(resolve, 300, { message: 'gewartet' })),
+          late: ({ session }) => new Promise((resolve) => setTimeout(resolve, 1000, { newSession: { cwd: session.cwd, name: 'Spät' } })),
           start: ({ session }) => ({ newSession: { cwd: session.cwd, name: 'Review', prompt: '/review 7' } }),
           crash: () => process.exit(3),
         },
@@ -689,7 +691,7 @@ describe('the app', { concurrency: 4 }, () => {
     fs.writeFileSync(
       path.join(dir, 'view.js'),
       `module.exports = ({ name, settings, left }, { panel, row, pill, button, action }) =>
-        panel({ title: settings.greeting + ' ' + name, buttons: [button('Absturz', action('crash'), { key: 'x' })] },
+        panel({ title: settings.greeting + ' ' + name, buttons: [button('Absturz', action('crash'), { key: 'x' }), button('Warten', action('wait')), button('Später', action('late'), { key: 'l' })] },
           left.map((id) => row({ id, title: '<i>' + id + '</i>' }, pill('offen', 'ok'),
             button('Starten', action('start'), { key: 's' }),
             button('Entfernen', action('remove', id), { key: 'd', confirm: id + ' entfernen?' }))));`,
@@ -723,8 +725,20 @@ describe('the app', { concurrency: 4 }, () => {
       const input = document.querySelector('[data-setting="greeting"]');
       input.value = 'Salü';
       input.dispatchEvent(new Event('change'));
+      const other = document.querySelector('[data-setting="other"]');
+      other.focus();
+      other.value = 'halb getippt';
     })()`);
     await title('Salü Eins');
+    assert.ok(await isOn('[data-setting="other"]'), 'the field where the user types on stays');
+    assert.equal(await app.evaluate(`document.activeElement.value`), 'halb getippt');
+
+    const wait = `${box} > .plugin-buttons button[data-label="Warten"]`;
+    await app.evaluate(`document.querySelector('${wait}').focus()`);
+    await app.click(wait);
+    await until(() => isOn('[data-label="Warten"][aria-disabled="true"]'));
+    await until(async () => (await app.textOf(`${box} .plugin-message`)) === 'gewartet');
+    assert.ok(await isOn('[data-label="Warten"][aria-disabled="false"]'), 'the keyboard stays on the button');
 
     await app.evaluate('focusTerminal()');
     await press('F6');
@@ -733,7 +747,7 @@ describe('the app', { concurrency: 4 }, () => {
     await press('d');
     await app.answer('Abbrechen');
     assert.equal((await rows()).length, 2);
-    await until(() => app.evaluate(`!document.querySelector('${box} li button').disabled`));
+    await until(() => app.evaluate(`document.querySelector('${box} li button').ariaDisabled === 'false'`));
     await press('d');
     await app.answer('Entfernen');
     await until(async () => (await rows()).length === 1);
@@ -759,6 +773,15 @@ describe('the app', { concurrency: 4 }, () => {
     await until(() => setup.claudeLog('start').length === 2);
     assert.equal(setup.claudeLog('start')[1].args.at(-1), '/review 7');
     await title('Salü Review');
+
+    await press('F6');
+    await press('l');
+    await press('Escape');
+    await app.say('weiter getippt');
+    await until(async () => (await app.textOf('#failure')).includes('«Spät» ist angelegt'));
+    assert.ok(await isTyping());
+    assert.equal(await app.textOf(`${box} .plugin-toggle`), 'Salü Review', 'nobody is taken away while typing');
+    assert.equal(setup.claudeLog('start').length, 2);
     await app.click(enabled);
     await until(async () => !(await app.isVisible(box)));
   });

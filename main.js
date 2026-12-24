@@ -171,13 +171,14 @@ async function remove(session) {
   if (await isConfirmed('warning', messages.removeQuestion(session))) await request('remove', { id: session.id });
 }
 
-// Resolves to what the plugin says about it, null if the user does not want it.
-async function runPluginAction({ plugin, id, button }) {
+// Resolves to what the plugin says about it, null if the user does not want it. The window gets its `inputCount` back
+// with a new session, to see whether the user has gone on meanwhile.
+async function runPluginAction({ plugin, id, button, inputCount }) {
   if (button.confirm && !(await isConfirmed('warning', messages.pluginActionQuestion(button)))) return null;
   const { name, value } = button.action;
   const result = await request('plugin-action', { plugin, id, action: name, value });
   if (result) await attempt('plugin-action', () => desktop.openResult(result));
-  if (result?.openSession) select(result.openSession);
+  if (result?.openSession) send('open-from-plugin-requested', { id: result.openSession, inputCount });
   return result?.message ?? null;
 }
 
