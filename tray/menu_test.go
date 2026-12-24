@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"reflect"
+	"strconv"
 	"testing"
 )
 
@@ -50,5 +51,17 @@ func TestDuringAnUpdateItShowsTheStepAndAfterwardsTheResult(t *testing.T) {
 	m = menuOf(applied(t, [2]string{"update-tools-ended", `{"result":{"changes":[],"failures":["b@m: kaputt"],"outdatedCount":0}}`}))
 	if m.Result != "Zuletzt: Nichts aktualisiert, 1 Fehler" {
 		t.Fatalf("result %q", m.Result)
+	}
+}
+
+func TestALongSessionNameIsShortenedSoThatTheToolStaysVisible(t *testing.T) {
+	name := "ABC-905 Migration der Adressverwaltung auf die neue\nSchnittstelle samt Umstellung aller Mandanten"
+	s := applied(t,
+		[2]string{"list-changed", `{"store":{"sessions":[{"id":"a","name":` + strconv.Quote(name) + `}]}}`},
+		[2]string{"permissions-changed", `{"entries":[{"id":"a","tool":"Bash"}]}`},
+	)
+	want := "Freigabe: ABC-905 Migration der Adressverwaltung… · Bash"
+	if got := menuOf(s).Permissions[0]; got != want {
+		t.Fatalf("permission %q", got)
 	}
 }

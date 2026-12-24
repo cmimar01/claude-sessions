@@ -40,7 +40,7 @@ func shortenedTo(text string, maxLength int) string {
 	if len(runes) <= maxLength {
 		return line
 	}
-	return string(runes[:maxLength-1]) + "…"
+	return strings.TrimRight(string(runes[:maxLength-1]), " ") + "…"
 }
 
 func shortened(text string) string {
