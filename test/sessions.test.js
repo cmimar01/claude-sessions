@@ -84,8 +84,9 @@ const argCases = {
   ],
 };
 test('the first prompt comes last, and not if the session is resumed', () => {
-  const fields = { ...session, extraArgs: ['--x'], firstPrompt: '/review 12' };
-  assert.deepEqual(claudeArgs(fields, { settings: '{}' }).slice(-4), ['--x', '--settings', '{}', '/review 12']);
+  // Behind `--`, as claude would take one that begins with a dash for an option.
+  const fields = { ...session, extraArgs: ['--x'], firstPrompt: '- [ ] Punkt' };
+  assert.deepEqual(claudeArgs(fields, { settings: '{}' }).slice(-5), ['--x', '--settings', '{}', '--', '- [ ] Punkt']);
   assert.equal(claudeArgs(fields, { settings: '{}', hasTranscript: true }).at(-1), '{}');
 });
 

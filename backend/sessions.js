@@ -33,7 +33,8 @@ function claudeArgs(session, { hasTranscript, bypassPermissions, settings }) {
       ? ['--resume', session.forkOf, '--fork-session']
       : ['--session-id', claudeSessionId, ...(session.autoNamed ? [] : ['-n', session.name])];
   const permissionArgs = bypassPermissions ? ['--dangerously-skip-permissions'] : [];
-  const prompt = !hasTranscript && session.firstPrompt ? [session.firstPrompt] : [];
+  // Without `--` claude takes a prompt that begins with a dash for an option.
+  const prompt = !hasTranscript && session.firstPrompt ? ['--', session.firstPrompt] : [];
   return [...sessionArgs, ...permissionArgs, ...(session.extraArgs ?? []), '--settings', settings, ...prompt];
 }
 
