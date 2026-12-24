@@ -13,6 +13,7 @@ const {
 } = require('./address');
 const { createAppUpdate } = require('./app-update');
 const { createRepeater } = require('./background');
+const { findBackgroundJob } = require('./background-job');
 const { createHooks, handleHookEvent } = require('./hooks');
 const { findInstalledApp } = require('./installed');
 const { createLaunches } = require('./launches');
@@ -202,6 +203,7 @@ function createServices({
     claude,
     env,
     projectsDir,
+    findBackgroundJob: (claudeSessionId) => findBackgroundJob({ homeDir, claudeSessionId }),
     log,
     runningFile,
     onClaudeStart: (session) => void startupContext.noteStart(session),
