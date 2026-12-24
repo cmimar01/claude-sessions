@@ -23,10 +23,10 @@
 │  Forken                     [F]  ││                                                                                  │
 │  Archivieren                [A]  ││                                                                                  │
 │  Mehr zur Session…          [M]  ││                                                                                  │
-│  Skill-Verlauf              [S]  ││                                                                                  │
+│  Plugins                    [S]  ││                                                                                  │
 │  Tools aktualisieren        [P]  ││                                                                                  │
 │  Einstellungen              [E]  ││                                                                                  │
 │  TUI schliessen             [X]  ││                                                                                  │
 │  Alles beenden              [Q]  ││                                                                                  │
 ╰──────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────────╯
- F2 zur Liste   F3 nächste wartende Session   F4 Vollbild   alle anderen Tasten gehen an Claude
+ F2 zur Liste   F3 nächste wartende Session   F4 Vollbild   F6 Plugins   alle anderen Tasten gehen an Claude

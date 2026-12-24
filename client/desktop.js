@@ -28,7 +28,13 @@
       if (isWebUrl(url)) await shell.openExternal(url);
     }
 
-    return { openFile, openImage, openFolder: open, openLink };
+    // What an action of a plugin wants to be opened.
+    async function openResult({ openLink: url, openFolder: folder }) {
+      if (url) await openLink(url);
+      if (folder) await open(folder);
+    }
+
+    return { openFile, openImage, openFolder: open, openLink, openResult };
   }
 
   const desktop = { createDesktop, isWebUrl };

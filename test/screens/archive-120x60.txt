@@ -51,7 +51,7 @@
 │  Forken                     [F]  ││                                                                                  │
 │  Wiederherstellen           [A]  ││                                                                                  │
 │  Mehr zur Session…          [M]  ││                                                                                  │
-│  Skill-Verlauf              [S]  ││                                                                                  │
+│  Plugins                    [S]  ││                                                                                  │
 │  Tools aktualisieren        [P]  ││                                                                                  │
 │  Einstellungen              [E]  ││                                                                                  │
 │  TUI schliessen             [X]  ││                                                                                  │

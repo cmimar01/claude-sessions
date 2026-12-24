@@ -121,6 +121,25 @@
     };
   }
 
+  function enablePluginQuestion({ name }) {
+    return {
+      message: `Plugin «${name}» einschalten?`,
+      detail:
+        'Es läuft in einem eigenen Prozess mit deinen Rechten und kann alles lesen und ändern, was du auch kannst. ' +
+        'Schalte nur Plugins ein, denen du vertraust.',
+      confirm: 'Einschalten',
+      cancel: 'Abbrechen',
+    };
+  }
+
+  // For one that a plugin has created while the user was doing something else.
+  const sessionCreated = ({ name }) => `«${name}» ist angelegt und startet, sobald du sie öffnest.`;
+
+  // For a button of a plugin that wants to be confirmed.
+  function pluginActionQuestion({ label, confirm }) {
+    return { message: confirm, detail: '', confirm: label, cancel: 'Abbrechen' };
+  }
+
   const uiNames = { gui: 'Das Fenster von Claude Sessions', tui: 'Die Terminal-Oberfläche' };
 
   function otherUiQuestion(kind) {
@@ -181,6 +200,7 @@
     appUpdateLabel,
     appUpdateQuestion,
     backendNotice,
+    enablePluginQuestion,
     endEverythingQuestion,
     failureNotice,
     folderMissing,
@@ -190,7 +210,9 @@
     otherVersionQuestion,
     outdatedHint,
     permissionNotice,
+    pluginActionQuestion,
     removeQuestion,
+    sessionCreated,
     sessionEnded,
     sessionsGoOnNotice,
     settings,

@@ -53,6 +53,7 @@
       "tui/**/*",
       "preload.js",
       "index.html",
+      "plugin-column.js",
       "renderer.js",
       "style.css"
     ],

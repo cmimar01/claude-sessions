@@ -4,7 +4,7 @@ const { createGrid } = require('./grid');
 const LEFT = 0;
 const DOUBLE_CLICK_MS = 500;
 const DIALOG_WHEEL_ROWS = 3;
-const skillTargets = ['skill', 'skills'];
+const pluginTargets = ['plugin-row', 'plugin-button', 'plugin-box'];
 // By their names in the footer. Of two keys in one name each character stands for one.
 const hintKeys = {
   Enter: ['enter'],
@@ -14,6 +14,8 @@ const hintKeys = {
   F3: ['f3'],
   F4: ['f4'],
   F5: ['f5'],
+  F6: ['f6'],
+  Leertaste: ['space'],
   '↑↓': ['up', 'down'],
   '←→': ['left', 'right'],
 };
@@ -30,8 +32,8 @@ const isNear = (one, other) => Math.abs(one.x - other.x) <= 1 && Math.abs(one.y 
 
 // Whether the click with this number in a row of quick ones on the same target has nothing left to do.
 function isSpent({ kind, value }, count) {
-  if (kind === 'session' || kind === 'skill') return count > 2;
-  return count > 1 && (kind === 'action' || (kind === 'hint' && !repeatedHints.includes(value)));
+  if (kind === 'session' || kind === 'plugin-row') return count > 2;
+  return count > 1 && (kind === 'action' || kind === 'plugin-button' || (kind === 'hint' && !repeatedHints.includes(value)));
 }
 
 const relativeTo = (area, event) => ({ ...event, x: event.x - area.x, y: event.y - area.y });
@@ -42,10 +44,10 @@ const relativeTo = (area, event) => ({ ...event, x: event.x - area.x, y: event.y
 // - `dialog()` the open one or null, `scrollRoom()` how far it can be scrolled
 // - `claudeArea()` the cells of claude, null if they are not visible. `selectedId()`, `focusClaude()`
 // - `listArea()` that of the sessions, `scrollList(step)`
-// - `skillArea()` that of the history of the skills, null if it is not shown, `scrollSkills(step)`
+// - `pluginArea()` that of the plugins, null if they are not shown, `scrollPlugins(y, step)` for the box at this line
 // - `cockpit` what a click does: `toList`, `select(id)`, `open`, `toggleArchive`, `filterBy(tag)`, `startFilter`,
-//   `endFilter`, `pressLetter(letter)`, `pressKey(name)`, and in the history of the skills `selectSkill(id)`,
-//   `openSkill`, `focusSkills` and `leaveSkills`
+//   `endFilter`, `pressLetter(letter)`, `pressKey(name)`, and for the plugins `toPlugins`, `selectPluginRow(id, row)`,
+//   `openPluginRow`, `pressPluginButton(id, index)` and `focusPlugin(id)`
 function createClicks({
   size,
   model,
@@ -57,8 +59,8 @@ function createClicks({
   focusClaude,
   listArea,
   scrollList,
-  skillArea,
-  scrollSkills,
+  pluginArea,
+  scrollPlugins,
   cockpit,
   claudeMouse,
   now,
@@ -94,11 +96,16 @@ function createClicks({
     tag: (tag) => cockpit.filterBy(tag),
     filter: () => cockpit.startFilter(),
     action: (key) => cockpit.pressLetter(key),
-    skills: () => cockpit.focusSkills(),
-    skill(id, { isDouble }) {
-      cockpit.selectSkill(id);
-      if (isDouble) cockpit.openSkill();
+    'plugin-row'(value, { isDouble }) {
+      const [id, ...row] = value.split('\n');
+      cockpit.selectPluginRow(id, row.join('\n'));
+      if (isDouble) cockpit.openPluginRow();
     },
+    'plugin-button'(value) {
+      const lines = value.split('\n');
+      cockpit.pressPluginButton(lines[0], Number(lines.at(-1)));
+    },
+    'plugin-box': (id) => cockpit.focusPlugin(id),
   };
 
   function pressHint(hint, column) {
@@ -112,9 +119,9 @@ function createClicks({
     if (kind === 'hint') pressHint(value, column);
     else if (kind === 'control') dialog().click(value, target);
     else if (Object.hasOwn(actions, kind)) {
-      cockpit.toList();
+      if (pluginTargets.includes(kind)) cockpit.toPlugins();
+      else cockpit.toList();
       cockpit.endFilter();
-      if (!skillTargets.includes(kind)) cockpit.leaveSkills();
       actions[kind](value, { isDouble });
     }
   }
@@ -179,9 +186,9 @@ function createClicks({
       const name = step < 0 ? 'up' : 'down';
       if (!dialog().view().scrollHint || scrollRoom().mostScroll <= 0) return;
       for (let i = 0; i < DIALOG_WHEEL_ROWS; i++) dialog().pressKey({ name }, scrollRoom());
-    } else if (isWithin(area, event)) claudeMouse.turnWheel(selectedId(), relativeTo(area, event));
+    } else if (isWithin(pluginArea(), event)) scrollPlugins(event.y, step);
+    else if (isWithin(area, event)) claudeMouse.turnWheel(selectedId(), relativeTo(area, event));
     else if (isWithin(listArea(), event)) scrollList(step);
-    else if (isWithin(skillArea(), event)) scrollSkills(step);
   }
 
   // Tells whether something can have changed.
@@ -190,7 +197,8 @@ function createClicks({
     if (action === 'up' && isIgnored) return false;
     if (action === 'move') {
       const area = claudeArea();
-      if (isWithin(area, event) && !isBlocked()) claudeMouse.move(selectedId(), relativeTo(area, event));
+      const isOnClaude = isWithin(area, event) && !isWithin(pluginArea(), event);
+      if (isOnClaude && !isBlocked()) claudeMouse.move(selectedId(), relativeTo(area, event));
       return false;
     }
     if (action === 'down') press(event);

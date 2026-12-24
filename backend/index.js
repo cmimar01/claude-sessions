@@ -22,6 +22,8 @@ const { createLog, describeError } = require('./log');
 const { createMethods } = require('./methods');
 const { createNotify } = require('./notify');
 const { createOutdatedRestart } = require('./outdated-restart');
+const { createPlugins } = require('./plugins');
+const { createSkillHistoryPlugin } = require('./plugins/skill-history');
 const { createServer } = require('./server');
 const { createSessions } = require('./sessions');
 const { createSkillHistory } = require('./skill-history');
@@ -128,7 +130,8 @@ async function startBackend({
 
   const token = crypto.randomBytes(32).toString('hex');
   const methods = createMethods({
-    emit: (event, params) => server.emit(event, params),
+    // Creating the methods can already change the list. Nobody is connected then, and whoever comes asks for all of it.
+    emit: (event, params) => server?.emit(event, params),
     // Deferred, so that the method that calls this last is still answered.
     shutdown: () => void setImmediate(stop),
     connectedKind: () => server.connectedKind(),
@@ -210,6 +213,17 @@ function createServices({
     onRunningChange: startupContext.noteRunning,
   });
   const transcripts = createTranscripts({ store, sessions, homeDir, imageDir, env, log });
+  const plugins = createPlugins({
+    store,
+    dataDir,
+    homeDir,
+    env,
+    emit,
+    createSession: sessions.createWithPrompt,
+    log,
+    logOutput: createLog(dataDir, { fileName: 'plugins.log' }),
+    builtIns: [createSkillHistoryPlugin(createSkillHistory({ store, transcripts }))],
+  });
   const outdatedRestart = createOutdatedRestart({ startupContext, sessions, status, log });
   return {
     store,
@@ -219,7 +233,7 @@ function createServices({
     outdatedRestart,
     toolsUpdate: createToolsUpdate({ claude, env, homeDir, emit, restartOutdated: outdatedRestart.restartAll, log }),
     transcripts,
-    skillHistory: createSkillHistory({ store, transcripts, emit }),
+    plugins,
     launches: createLaunches({ store, homeDir, env, create: sessions.launch }),
     appUpdate: createAppUpdate({ version, dataDir, emit, log, ...appUpdate }),
     shutdown,
@@ -256,10 +270,10 @@ async function startSessionBackend({
   let stopCleanups = () => {};
   const hooks = createHooks({
     onEvent: (id, event) => {
-      const { store, status, outdatedRestart, skillHistory } = services;
+      const { store, status, outdatedRestart, plugins } = services;
       const session = store.find(id);
       const onStop = (sessionId) => void outdatedRestart.onReplyEnd(sessionId);
-      return session && handleHookEvent({ session, event, status, store, onStop, onProgress: skillHistory.noteProgress });
+      return session && handleHookEvent({ session, event, status, store, onStop, onProgress: plugins.noteProgress });
     },
     log,
   });
@@ -298,13 +312,13 @@ async function startSessionBackend({
       services.status.setView({ id: null, focused: false });
       services.sessions.detachAll();
       services.launches.forget();
-      services.skillHistory.forget();
       services.toolsUpdate.sendProgress();
       // Whoever wanted the update has gone. Sessions that run on for the next UI must not end for it.
       services.appUpdate.cancel();
     },
     onStop: () => {
       stopCleanups();
+      services.plugins.stop();
       services.startupContext.stop();
       services.toolsUpdate.stop();
       services.appUpdate.stop();

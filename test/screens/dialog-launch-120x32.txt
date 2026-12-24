@@ -23,7 +23,7 @@
 │  Forken                     [F]  ││ │  doppelte Leerzeichen. ende"                                                 │ │
 │  Archivieren                [A]  ││ │                                                                              │ │
 │  Mehr zur Session…          [M]  ││ │   J Starten  ▸ N Abbrechen                                                   │ │
-│  Skill-Verlauf              [S]  ││ ╰──────────────────────────────────────────────────────────────────────────────╯ │
+│  Plugins                    [S]  ││ ╰──────────────────────────────────────────────────────────────────────────────╯ │
 │  Tools aktualisieren        [P]  ││                                                                                  │
 │  Einstellungen              [E]  ││                                                                                  │
 │  TUI schliessen             [X]  ││                                                                                  │

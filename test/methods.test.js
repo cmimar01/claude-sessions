@@ -31,30 +31,34 @@ const validParams = {
   'resume-command': { id: '' },
   'prompt-history': { id: '' },
   'pasted-image': { id: '', number: 1 },
-  'skill-history': { id: '' },
-  'set-skill-history-shown': { ui: 'tui', shown: true },
-  'set-skill-history-width': { width: 300 },
+  'plugin-view': { plugin: 'eins', id: '' },
+  'plugin-action': { plugin: 'eins', id: '', action: 'open', value: null },
+  'set-plugin-enabled': { plugin: 'eins', enabled: true },
+  'set-plugin-open': { plugin: 'eins', ui: 'tui', open: true },
+  'set-plugin-setting': { plugin: 'eins', name: 'command', value: '' },
+  'set-plugin-width': { width: 300 },
   'find-file': { id: '', candidates: ['main.js'] },
   'launch-plan': { id: '', text: 'claude' },
   launch: { id: '', plan: {} },
   'list-dir': { path: '/work' },
   'install-app-update': { pids: [1], restart: true, endSessions: false },
 };
-const withoutParams = ['list', 'permissions', 'restart-outdated', 'update-tools', 'check-app-update', 'shutdown'];
+const withoutParams = ['scan-plugins', 'list', 'permissions', 'restart-outdated', 'update-tools', 'check-app-update', 'shutdown'];
 const wrongValues = {
   candidates: [undefined, 5.5, {}, 'x', ['x', 5]],
   plan: [undefined, 5.5, null, 'x', ['x']],
   number: [undefined, 5.5, {}, '1', 0],
   pids: [undefined, 5.5, {}, 'x', ['1'], [0], [-1], Array(11).fill(1)],
   width: [undefined, 300.5, '300', 159, 1201],
+  value: [undefined],
 };
 
 const methodNames = [
   'list', 'permissions', 'set-default-cwd', 'set-bypass-permissions', 'set-soft-terminal', 'create', 'rename',
   'set-note', 'set-tags', 'attach', 'mark-waiting', 'write', 'paste-image', 'resize', 'view', 'stop', 'restart',
   'remove', 'set-archived', 'set-cwd', 'fork', 'resume-command', 'restart-outdated', 'update-tools',
-  'prompt-history', 'pasted-image', 'find-file', 'skill-history', 'set-skill-history-shown',
-  'set-skill-history-width', 'launch-plan', 'launch',
+  'prompt-history', 'pasted-image', 'find-file', 'plugin-view', 'plugin-action', 'set-plugin-enabled',
+  'set-plugin-open', 'set-plugin-setting', 'set-plugin-width', 'scan-plugins', 'launch-plan', 'launch',
   'list-dir', 'check-app-update', 'install-app-update', 'shutdown',
 ];
 
@@ -76,7 +80,7 @@ function openMethods(t, { isUpdating = false, running = ['running'], appUpdate }
     outdatedRestart: recorder(),
     toolsUpdate: recorder({ isRunning: () => isUpdating }),
     transcripts: recorder(),
-    skillHistory: recorder(),
+    plugins: recorder({ list: () => 'the plugins' }),
     launches: recorder(),
     appUpdate: appUpdate ?? recorder({ state: () => 'the update', warning: () => null }),
     shutdown: () => calls.push(['shutdown']),
@@ -105,6 +109,7 @@ test('list returns the whole state', (t) => {
     outdated: ['outdated'],
     updatingTools: false,
     appUpdate: 'the update',
+    plugins: 'the plugins',
     warning: null,
   });
   assert.deepEqual(methods.permissions(), permissions);
@@ -124,14 +129,13 @@ test('settings are saved', (t) => {
   assert.deepEqual([defaultCwd, bypassPermissions, softTerminal], ['/work', true, false]);
 });
 
-test('each UI has its own answer whether the skills are shown', (t) => {
-  const { methods, store } = openMethods(t);
-  methods['set-skill-history-shown']({ ui: 'tui', shown: true });
-  assert.deepEqual(store.state.skillHistoryShown, { tui: true });
-  methods['set-skill-history-shown']({ ui: 'gui', shown: true });
-  methods['set-skill-history-shown']({ ui: 'tui', shown: false });
-  assert.deepEqual(store.state.skillHistoryShown, { tui: false, gui: true });
-  assert.throws(() => methods['set-skill-history-shown']({ ui: 'web', shown: true }), { code: 'bad-params' });
+test('the plugins are only opened for a UI that there is, and may be asked without a session', (t) => {
+  const { methods, calls, store } = openMethods(t);
+  assert.throws(() => methods['set-plugin-open']({ plugin: 'eins', ui: 'web', open: true }), { code: 'bad-params' });
+  methods['plugin-view']({ plugin: 'eins', id: null });
+  assert.deepEqual(calls, [['view', { plugin: 'eins', id: null }]]);
+  methods['set-plugin-width']({ width: 300 });
+  assert.equal(store.state.pluginWidth, 300);
 });
 
 test('a renamed session is no longer named automatically', (t) => {
@@ -180,7 +184,12 @@ test('session methods pass their params on and return the result', (t) => {
     'prompt-history': 'promptHistory',
     'pasted-image': 'pastedImage',
     'find-file': 'findFile',
-    'skill-history': 'list',
+    'plugin-view': 'view',
+    'plugin-action': 'run',
+    'set-plugin-enabled': 'setEnabled',
+    'set-plugin-open': 'setOpen',
+    'set-plugin-setting': 'setSetting',
+    'scan-plugins': 'scan',
     'launch-plan': 'plan',
   };
   const sameName = ['create', 'attach', 'write', 'resize', 'stop', 'restart', 'remove', 'fork', 'launch'];

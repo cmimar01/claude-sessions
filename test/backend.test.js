@@ -14,7 +14,7 @@ const { openTerminal, terminalState, writeTo } = require('./terminal-state');
 
 const eventNames = [
   'pty-data', 'pty-exit', 'running-changed', 'list-changed', 'busy-changed', 'permissions-changed', 'attention-changed',
-  'outdated-changed', 'update-tools-progress', 'update-tools-ended', 'skill-history-changed',
+  'outdated-changed', 'update-tools-progress', 'update-tools-ended', 'plugins-changed', 'plugin-changed',
 ];
 
 // The environment in which the fake claude answers the commands of an update. That waits for the file UPDATE_GATE.
@@ -137,6 +137,12 @@ test('claude gets the link of the session as the answer to its hook', async (t) 
   assert.equal(backend.store.find(id).claudeSessionId, 'neu');
 });
 
+// What the history shows, the oldest first.
+async function skillRows(ui, id) {
+  const { rows } = await ui.call('plugin-view', { plugin: 'skill-history', id });
+  return rows.map(({ title, parts }) => ({ skill: title, by: parts[1].text === 'Du' ? 'user' : 'claude' })).reverse();
+}
+
 test('a UI learns which skills run in a session, also over /clear and a restart', async (t) => {
   const { backend, openUi, openSession, projectsDir } = await openBackend(t);
   const ui = await openUi();
@@ -145,17 +151,15 @@ test('a UI learns which skills run in a session, also over /clear and a restart'
   fs.mkdirSync(path.join(projectsDir, 'work'), { recursive: true });
   const write = (name, entry) =>
     fs.appendFileSync(path.join(projectsDir, 'work', `${name}.jsonl`), `${JSON.stringify(entry)}\n`);
-  const skills = async () => (await ui.call('skill-history', { id })).map(({ skill, by }) => `${by} ${skill}`);
-  const reports = () => ui.events.filter(({ event }) => event === 'skill-history-changed').length;
+  const skills = async () => (await skillRows(ui, id)).map(({ by, skill }) => `${by} ${skill}`);
+  const reports = () => ui.events.filter(({ event }) => event === 'plugin-changed').length;
 
   write(claudeSessionId, typed('2026-12-22T09:00:00.000Z', 'review'));
-  await hook({ hook_event_name: 'PostToolUse', tool_name: 'Read' });
-  assert.equal(reports(), 0, 'nobody has asked yet');
   assert.deepEqual(await skills(), ['user review']);
   write(claudeSessionId, called('2026-12-22T09:01:00.000Z', 'plan'));
   await hook({ hook_event_name: 'PostToolUse', tool_name: 'Skill' });
   await until(() => reports() === 1);
-  assert.deepEqual(ui.last('skill-history-changed'), { event: 'skill-history-changed', id });
+  assert.deepEqual(ui.last('plugin-changed'), { event: 'plugin-changed', plugin: 'skill-history', id });
   assert.deepEqual(await skills(), ['user review', 'claude plan']);
 
   await hook({ hook_event_name: 'SessionStart', session_id: 'neu', source: 'clear' });
@@ -180,7 +184,7 @@ test('a fork that is started again before its first prompt shows nothing of its 
   write(sourceId, ...copied);
 
   const id = await ui.call('fork', { id: source.id });
-  const skills = async () => (await ui.call('skill-history', { id })).map(({ skill }) => skill);
+  const skills = async () => (await skillRows(ui, id)).map(({ skill }) => skill);
   const forks = () => claudeLog('start').filter(({ args }) => args.includes('--fork-session'));
   const startAs = async (count, claudeSessionId) => {
     await until(() => forks().length === count);
@@ -395,6 +399,23 @@ test('a corrupt list is reported to the UI', async (t) => {
   ui.close();
   assert.deepEqual(store.sessions, []);
   assert.match(warning, /sessions\.json\.corrupt-/);
+});
+
+test('it starts with a list that has the options of a version without plugins', async (t) => {
+  const setup = claudeSetup(t);
+  fs.mkdirSync(setup.dataDir, { recursive: true });
+  const old = { sessions: [], skillHistoryShown: { gui: true, tui: false }, skillHistoryWidth: 400 };
+  fs.writeFileSync(path.join(setup.dataDir, 'sessions.json'), JSON.stringify(old));
+  const backend = await startSessionBackend({ ...setup, notify: () => {}, standby: {} });
+  setup.cleanUp(async () => {
+    backend.stop();
+    await backend.ended;
+  });
+  const ui = await connect({ kind: 'gui', dataDir: setup.dataDir });
+  const { store, plugins } = await ui.call('list');
+  ui.close();
+  assert.equal(store.pluginWidth, 400);
+  assert.deepEqual(plugins[0].isOpen, { gui: true, tui: false });
 });
 
 test('a second backend for the same folder does not touch the list', async (t) => {

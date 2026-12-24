@@ -33,7 +33,9 @@ function claudeArgs(session, { hasTranscript, bypassPermissions, settings }) {
       ? ['--resume', session.forkOf, '--fork-session']
       : ['--session-id', claudeSessionId, ...(session.autoNamed ? [] : ['-n', session.name])];
   const permissionArgs = bypassPermissions ? ['--dangerously-skip-permissions'] : [];
-  return [...sessionArgs, ...permissionArgs, ...(session.extraArgs ?? []), '--settings', settings];
+  // Without `--` claude takes a prompt that begins with a dash for an option.
+  const prompt = !hasTranscript && session.firstPrompt ? ['--', session.firstPrompt] : [];
+  return [...sessionArgs, ...permissionArgs, ...(session.extraArgs ?? []), '--settings', settings, ...prompt];
 }
 
 function resumeCommand(session) {
@@ -209,6 +211,8 @@ function createSessions({
     if (args.includes('--fork-session') && claudeSessionId !== id) store.update(id, { claudeSessionId: id });
     const claudeId = args[1];
     spawnTracked(id, claude.file, [...claude.args, ...args], { cwd, claudeId }, () => reportExit(id));
+    // Only once, also if /clear leaves the session without a transcript again. Not before, as the start can fail.
+    if (session.firstPrompt) store.update(id, { firstPrompt: undefined });
     onClaudeStart({ id, cwd });
   }
 
@@ -394,6 +398,21 @@ function createSessions({
     }).id;
   }
 
+  // Creates a session that begins with a prompt. Null if the folder does not exist, otherwise the id.
+  function createWithPrompt({ cwd, name, link, prompt }) {
+    if (!isDirectory(cwd)) return null;
+    const labels = link ? linkLabels(link) : {};
+    const ownName = name || labels.name;
+    return store.create({
+      name: ownName ?? (path.basename(cwd) || cwd),
+      cwd,
+      ...(!ownName && { autoNamed: true }),
+      ...(link && { link }),
+      ...(labels.tag && { tags: [labels.tag] }),
+      ...(prompt && { firstPrompt: prompt }),
+    }).id;
+  }
+
   // Creates a session from a plan of `launches`.
   function launch(plan) {
     return store.create({
@@ -443,6 +462,7 @@ function createSessions({
     setCwd,
     fork,
     launch,
+    createWithPrompt,
     runningIds,
     isRunning: (id) => ptys.has(id),
     hasProcesses,

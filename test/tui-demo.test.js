@@ -112,12 +112,18 @@ describe('the demo', { concurrency: true }, () => {
     await until(() => !demo.screen().includes('von Claude aufgerufen'));
     // Back to the list, once keys count again.
     await delay(650);
-    demo.proc.write('\t\x1b[B');
+    demo.proc.write('\x1b');
+    await until(() => !demo.screen().includes('Skill-Verlauf (6)'));
+    demo.proc.write('\x1b[B\x1b[17~');
     // On a slow machine that session has already used another one.
-    await demo.sees('Claude · Artikelnummern');
+    await demo.sees('Claude · Artikelnu');
+    await delay(650);
+    demo.proc.write('\x1b');
+    await until(() => !demo.screen().includes('Claude · Artikelnu'));
     demo.proc.write('\r');
     await demo.sees('F4 Vollbild');
     demo.proc.write('/review ABC-1\r');
+    demo.proc.write('\x1b[17~');
     await demo.sees('Du · ABC-1');
     demo.proc.write('\x1bOQ');
     await demo.sees('F2 zurück zu Claude');

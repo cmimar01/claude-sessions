@@ -133,10 +133,9 @@ async function sizeOf(file) {
 }
 
 // Which skills ran in a session, from its transcripts.
-function createSkillHistory({ store, transcripts, emit, now = Date.now }) {
+function createSkillHistory({ store, transcripts, now = Date.now }) {
   // By the id that claude has given.
   const readers = new Map();
-  let askedIds = new Set();
 
   function readerOf(claudeSessionId) {
     if (!readers.has(claudeSessionId)) {
@@ -172,7 +171,6 @@ function createSkillHistory({ store, transcripts, emit, now = Date.now }) {
 
   async function list({ id }) {
     const session = store.get(id);
-    askedIds.add(id);
     dropReadersOfRemoved();
     const found = await Promise.all(transcriptsOf(session).map(skillsIn));
     const byKey = new Map(found.flat().map((start) => [start.key, start]));
@@ -181,12 +179,7 @@ function createSkillHistory({ store, transcripts, emit, now = Date.now }) {
       .map(({ at, skill, args, by }) => ({ at, skill, args, by }));
   }
 
-  // After everything that can have started a skill. Whoever wants to know asks again.
-  function noteProgress(id) {
-    if (askedIds.has(id)) emit('skill-history-changed', { id });
-  }
-
-  return { list, noteProgress, forget: () => (askedIds = new Set()) };
+  return { list };
 }
 
 module.exports = { createSkillHistory };

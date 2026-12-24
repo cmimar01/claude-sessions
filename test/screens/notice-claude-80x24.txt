@@ -21,4 +21,4 @@
 │                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
- F2 zur Liste   F3 nächste wartende Session   F4 Vollbild
+ F2 zur Liste   F3 nächste wartende Session   F4 Vollbild   F6 Plugins

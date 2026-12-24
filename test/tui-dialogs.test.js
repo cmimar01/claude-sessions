@@ -2,6 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { setImmediate: tick } = require('node:timers/promises');
 const { asked, running, sessions, setup } = require('./controller-setup');
+const { pluginOf } = require('./plugin-setup');
 
 const BEHIND_MS = 1000;
 const connected = { ...running, store: { defaultCwd: 'C:\\src', sessions } };
@@ -676,6 +677,49 @@ test('without a word about updates from the backend nothing of them appears', ()
   assert.deepEqual([ui.model().dialog, ui.model().notice], [null, null]);
   ui.press("'e");
   assert.equal(ui.model().dialog.rows.some(({ kind }) => kind === 'entry'), false);
+});
+
+// Opens the plugin from the settings.
+async function setupPlugin(fields) {
+  const plugin = pluginOf('probe', { name: 'Probe', isEnabled: false, ...fields });
+  const ui = setupDialogs({ state: { plugins: [plugin] }, answers: { 'scan-plugins': { folder: 'C:\\plugins' } } });
+  ui.press("'e");
+  const steps = ui.model().dialog.rows.filter(({ kind }) => kind !== 'gap' && kind !== 'text').length;
+  for (let i = 0; i < steps && ui.focused() !== 'Plugins…'; i++) ui.press('down');
+  assert.equal(ui.focused(), 'Plugins…');
+  ui.press('enter');
+  await ui.settled();
+  return ui;
+}
+
+test('the settings lead to the plugins, whose folder can be opened there', async () => {
+  const ui = await setupPlugin();
+  assert.equal(ui.model().dialog.title, 'Plugins');
+  ui.press("'o");
+  await ui.settled();
+  assert.deepEqual(ui.opened, ['C:\\plugins']);
+});
+
+test('switching on a plugin asks first, its other settings are saved with it', async () => {
+  const settings = [{ name: 'command', label: 'Befehl', type: 'text', hint: '', default: '', value: 'nvim' }];
+  for (const [answer, enabled] of [["'n", false], ["'j", true]]) {
+    const ui = await setupPlugin({ settings });
+    ui.press("'1");
+    assert.deepEqual(ui.fields(), { Befehl: 'nvim' });
+    ui.calls.length = 0;
+    ui.press('space', 'enter');
+    await ui.settled();
+    assert.match(asked(ui.model()), /«Probe» einschalten\?[^]*mit deinen Rechten/);
+    ui.press(answer);
+    await ui.settled();
+    assert.deepEqual(ui.changes(), enabled ? [['set-plugin-enabled', { plugin: 'probe', enabled: true }]] : []);
+  }
+});
+
+test('a plugin that cannot run says why instead', async () => {
+  const ui = await setupPlugin({ problem: 'plugin.json ist kein gültiges JSON' });
+  ui.press("'1");
+  assert.match(asked(ui.model()), /kein gültiges JSON/);
 });
 
 test('news take no rows from claude if only he is shown', () => {

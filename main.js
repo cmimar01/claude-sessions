@@ -38,7 +38,7 @@ const windowMethods = new Set([
   ...incidentalMethods,
   'set-default-cwd', 'set-bypass-permissions', 'set-soft-terminal', 'create', 'rename', 'set-note', 'set-tags',
   'paste-image', 'prompt-history', 'find-file', 'restart-outdated', 'update-tools', 'check-app-update',
-  'skill-history', 'set-skill-history-shown', 'set-skill-history-width',
+  'plugin-view', 'set-plugin-open', 'set-plugin-setting', 'set-plugin-width', 'scan-plugins',
 ]);
 let win;
 let isWindowReady = false;
@@ -171,6 +171,28 @@ async function remove(session) {
   if (await isConfirmed('warning', messages.removeQuestion(session))) await request('remove', { id: session.id });
 }
 
+// Resolves to what the plugin says about it, null if the user does not want it. The window gets its `inputCount` back
+// with a new session, to see whether the user has gone on meanwhile.
+async function runPluginAction({ plugin, id, button, inputCount }) {
+  if (button.confirm && !(await isConfirmed('warning', messages.pluginActionQuestion(button)))) return null;
+  const { name, value } = button.action;
+  const result = await request('plugin-action', { plugin, id, action: name, value });
+  if (result) await attempt('plugin-action', () => desktop.openResult(result));
+  if (result?.openSession) send('open-from-plugin-requested', { id: result.openSession, inputCount });
+  return result?.message ?? null;
+}
+
+async function setPluginEnabled(plugin, enabled) {
+  const mustAsk = enabled && !plugin.isBuiltIn;
+  if (mustAsk && !(await isConfirmed('warning', messages.enablePluginQuestion(plugin)))) return undefined;
+  return request('set-plugin-enabled', { plugin: plugin.id, enabled });
+}
+
+async function openPluginFolder() {
+  const found = await request('scan-plugins');
+  if (found) await attempt('open-folder', () => desktop.openFolder(found.folder));
+}
+
 function showContextMenu(id) {
   const { state } = client;
   const session = findSession(state, id);
@@ -224,6 +246,9 @@ ipcMain.handle('read-clipboard', async () => ({
   hasImage: await clipboard.has('image/png'),
 }));
 ipcMain.handle('pick-folder', (_e, startPath) => pickFolder(startPath));
+ipcMain.handle('plugin-action', (_e, params) => runPluginAction(params));
+ipcMain.handle('set-plugin-enabled', (_e, plugin, enabled) => setPluginEnabled(plugin, enabled));
+ipcMain.on('open-plugin-folder', openPluginFolder);
 ipcMain.on('retry-connection', () => void client.start());
 ipcMain.on('end-everything', endEverything);
 ipcMain.on('install-app-update', installAppUpdate);

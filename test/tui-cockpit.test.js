@@ -12,6 +12,7 @@ const { createQuestion } = require('../tui/dialogs');
 const { ARCHIVE_ID } = require('../tui/list');
 const { samples } = require('./demo/samples');
 const { setup } = require('./controller-setup');
+const { panelOf, pluginOf, skillPanel } = require('./plugin-setup');
 
 // The screens show times of the day.
 process.env.TZ = 'Europe/Zurich';
@@ -168,8 +169,31 @@ const usedSkills = [
   [12, 'user', 'review', 'ABC-821 --streng'],
   [2, 'claude', 'demo:übersetzen', '日本語 und Deutsch'],
 ].map(([age, by, skill, args]) => ({ at: isoBefore(age), by, skill, args }));
-const withSkills = (view, skills) =>
-  modelOf(samples, view, { skills: { entries: usedSkills, selected: usedSkills.length - 1, scroll: 0, isFocused: false, ...skills } });
+const names = { 'skill-history': 'Skill-Verlauf', reviews: 'PR-Reviews' };
+const boxOf = (id, panel, fields) => {
+  const { title, rows } = panel;
+  return { id, name: names[id], title, isOpen: true, panel, selected: rows[0]?.id ?? null, scroll: 0, isScrolled: false, ...fields };
+};
+const skillBox = (fields, skills = usedSkills) => boxOf('skill-history', skillPanel(skills), fields);
+const reviewPanel = panelOf((c) =>
+  c.panel(
+    { title: 'PR-Reviews (2)', buttons: [c.button('Neu suchen', c.action('refresh'), { key: 'n' })] },
+    ['Artikelsuche findet Bindestriche', 'Export als CSV'].map((title, index) =>
+      c.row(
+        { title: `#${index + 7} ${title}`, onSelect: c.action('open') },
+        c.pill(index ? 'liegt noch da' : 'in nvim offen', index ? 'muted' : 'ok'),
+        c.button('Browser', c.action('browser'), { key: 'b' }),
+        c.button('Entfernen', c.action('remove'), { key: 'd' }),
+      ),
+    ),
+  ),
+);
+function withPlugins(view, boxes, focusedId = boxes[0].id) {
+  const model = modelOf(samples, { focusBefore: 'list', ...view }, { plugins: { boxes, focusedId } });
+  const plugins = boxes.map(({ id, isOpen }) => pluginOf(id, { isOpen }));
+  return { ...model, state: { ...model.state, plugins } };
+}
+const bothBoxes = [skillBox(), boxOf('reviews', reviewPanel)];
 
 // To store them anew after a wanted change: UPDATE_SCREENS=1 node --test test/tui-cockpit.test.js
 const screens = {
@@ -215,11 +239,12 @@ const screens = {
     32,
     modelOf(allEnded, { focus: 'claude', isFullScreen: true }, { notice: claudeNotice }),
   ],
-  'skills-120x32': [120, 32, withSkills()],
-  'skills-focus-120x32': [120, 32, withSkills({}, { selected: 1, scroll: 1, isFocused: true })],
-  'skills-200x60': [200, 60, withSkills({ focus: 'claude' })],
-  'skills-focus-80x24': [80, 24, withSkills({}, { isFocused: true })],
-  'skills-none-120x32': [120, 32, withSkills({}, { entries: [], selected: -1 })],
+  'plugins-200x60': [200, 60, withPlugins({ focus: 'claude' }, bothBoxes)],
+  'plugins-focus-160x32': [160, 32, withPlugins({ focus: 'plugins' }, bothBoxes, 'reviews')],
+  'plugins-closed-160x32': [160, 32, withPlugins({ focus: 'plugins' }, [skillBox({ isOpen: false }), bothBoxes[1]])],
+  'plugins-focus-120x32': [120, 32, withPlugins({ focus: 'plugins' }, [skillBox({ selected: '1' })])],
+  'plugins-focus-80x24': [80, 24, withPlugins({ focus: 'plugins', focusBefore: 'claude' }, bothBoxes)],
+  'plugins-none-160x32': [160, 32, withPlugins({}, [skillBox({}, [])])],
   'message-120x32': [120, 32, modelOf(samples, {}, { message: 'Resume-Befehl kopiert' })],
 };
 

@@ -7,12 +7,11 @@ const {
   waitingTime,
 } = require('../client/session-list');
 const messages = require('../client/messages');
-const { firstLine, noSkills, origins, skillHistoryTitle, skillTime } = require('../client/skill-list');
 const { actionCount, actionsFor } = require('./actions');
 const { cut, cutPath, cutStart, widthOf, wrap } = require('./cells');
 const { dialogHints, drawDialog } = require('./dialog-box');
 const { ARCHIVE_ID, listItems, visibleRange } = require('./list');
-const { visibleSkills } = require('./skill-panel');
+const { drawPlugins } = require('./plugin-column');
 const { marks, onBar, outdatedMark, styles } = require('./theme');
 
 const MIN_COLS = 60;
@@ -31,8 +30,11 @@ const MIN_SESSIONS_ROWS = BORDER_ROWS + 3;
 const NARROW_ACTION_COLUMNS = 2;
 const LABEL_COLS = 9;
 const ACTION_GAP = 2;
-const ACTIONS_BY_NEED = 'nmxqraoufep';
-const SKILL_TIME_COLS = 7;
+const ACTIONS_BY_NEED = 'nmxqraoufeps';
+// Below, Claude keeps his width, and the plugins stand above him as long as they have the focus.
+const PLUGIN_SPLIT_COLS = 140;
+const PLUGIN_COLS = 36;
+const MAX_PLUGIN_COLS = 48;
 // More than any window has room for.
 const MAX_NOTICE_LINES = 100;
 
@@ -43,19 +45,30 @@ const launchHint = ['F5', 'Als Session starten'];
 const listCols = (cols) =>
   cols < SPLIT_COLS ? cols : clamp(LIST_COLS + Math.floor((cols - 120) / 10), LIST_COLS, MAX_LIST_COLS);
 
-const isOnlyClaude = ({ cols, view }) => view.focus === 'claude' && (view.isFullScreen || cols < SPLIT_COLS);
+// The plugins leave everything else as it was before they got the focus.
+const mainFocus = ({ focus, focusBefore }) => (focus === 'plugins' ? focusBefore : focus);
+const isOnlyClaude = ({ cols, view }) => mainFocus(view) === 'claude' && (view.isFullScreen || cols < SPLIT_COLS);
+
+// The column of the plugins as { width, isBeside }, null if it is not shown.
+function pluginColumn({ cols, view, hasOpenPlugin }) {
+  const isBeside = cols >= PLUGIN_SPLIT_COLS && !isOnlyClaude({ cols, view });
+  const width = clamp(PLUGIN_COLS + Math.floor((cols - PLUGIN_SPLIT_COLS) / 10), PLUGIN_COLS, MAX_PLUGIN_COLS);
+  return view.focus === 'plugins' || (isBeside && hasOpenPlugin) ? { width, isBeside } : null;
+}
 
 // The areas of the screen, null for what is not shown. `isTooSmall` if nothing has room. The list and Claude have their
 // borders within their areas. `noticeRows` is how many the notice needs, with its border.
-function layout({ cols, rows, view, permissionCount = 0, noticeRows = 0 }) {
+function layout({ cols, rows, view, permissionCount = 0, noticeRows = 0, hasOpenPlugin = false }) {
   if (cols < MIN_COLS || rows < MIN_ROWS) return { isTooSmall: true };
   const footer = rect(0, rows - 1, cols, 1);
   const none = { notice: null, permissions: null, sessions: null, actions: null, actionLine: null, claude: null };
+  const column = pluginColumn({ cols, view, hasOpenPlugin });
+  const pluginArea = (height) => (column ? rect(cols - column.width, 0, column.width, height) : null);
   const isSplit = cols >= SPLIT_COLS;
   if (isOnlyClaude({ cols, view })) {
     const height = Math.min(noticeRows, Math.floor(rows / 2));
     const claude = rect(0, height, cols, rows - 1 - height);
-    return { ...none, footer, claude, notice: height ? rect(0, 0, cols, height) : null };
+    return { ...none, footer, claude, notice: height ? rect(0, 0, cols, height) : null, plugins: pluginArea(rows - 1) };
   }
 
   const width = listCols(cols);
@@ -76,7 +89,8 @@ function layout({ cols, rows, view, permissionCount = 0, noticeRows = 0 }) {
     sessions: rect(0, sessionsTop, width, upperRows - sessionsTop),
     actions: hasPanel ? rect(0, upperRows, width, actionRows + BORDER_ROWS) : null,
     actionLine: hasPanel ? null : rect(0, rows - 2, cols, 1),
-    claude: isSplit ? rect(width, 0, cols - width, contentRows) : null,
+    claude: isSplit ? rect(width, 0, cols - width - (column?.isBeside ? column.width : 0), contentRows) : null,
+    plugins: pluginArea(contentRows),
   };
 }
 
@@ -96,6 +110,9 @@ function noticeRowsOf(notice, view, cols) {
   return text.length + hint.length + BORDER_ROWS;
 }
 
+// What the state says, as the boxes are only loaded once they have an area.
+const enabledPlugins = ({ plugins }) => (plugins ?? []).filter(({ isEnabled }) => isEnabled);
+
 function areasOf({ state, view, notice }, { cols, rows }) {
   return layout({
     cols,
@@ -103,6 +120,7 @@ function areasOf({ state, view, notice }, { cols, rows }) {
     view,
     permissionCount: openPermissions(state).length,
     noticeRows: noticeRowsOf(notice, view, cols),
+    hasOpenPlugin: enabledPlugins(state).some(({ isOpen }) => isOpen.tui),
   });
 }
 
@@ -226,7 +244,7 @@ function drawSessions(grid, area, model) {
   const { state, view } = model;
   const { items, first, count } = visibleList(model, area);
   // An open dialog has the focus.
-  const isFocused = view.focus === 'list' && !model.dialog && !model.skills?.isFocused;
+  const isFocused = view.focus === 'list' && !model.dialog;
   drawBox(grid, area, 'Sessions', { isFocused });
   drawFilter(grid, area, view);
   const x = area.x + 2;
@@ -259,33 +277,6 @@ function drawActions(grid, area, { state, view, toolsPhase }) {
     grid.put(x + 2, y, label, isAllowed ? styles.text : styles.secondary);
     grid.put(x + width - 5, y, `[${key.toUpperCase()}]`, isAllowed ? styles.hint : styles.secondary);
   });
-}
-
-// Instead of the actions.
-function drawSkills(grid, area, { skills, dialog, now }) {
-  const { entries, selected } = skills;
-  const isFocused = skills.isFocused && !dialog;
-  drawBox(grid, area, skillHistoryTitle(entries), { isFocused });
-  grid.target(area, 'skills');
-  if (!entries) return;
-  const { items, first, count } = visibleSkills(skills, area.height - BORDER_ROWS);
-  const x = area.x + 4;
-  const width = area.width - 6;
-  if (items.length === 0) grid.put(x, area.y + 1, cut(noSkills, width), styles.secondary);
-  items.slice(first, first + count).forEach(({ id, rows, entry }, index) => {
-    const y = area.y + 1 + index * rows;
-    const isSelected = isFocused && id === selected;
-    grid.target(rect(area.x + 1, y, area.width - 2, rows), 'skill', id);
-    if (isSelected) grid.put(x - 2, y, '▸', styles.focus);
-    grid.put(x, y, skillTime(entry.at, now), styles.secondary);
-    // The end says more, before it stands the plugin.
-    const name = cutStart(entry.skill, width - SKILL_TIME_COLS);
-    grid.put(x + SKILL_TIME_COLS, y, name, isSelected ? styles.title : styles.name);
-    const detail = [origins[entry.by], firstLine(entry.args)].filter(Boolean).join(' · ');
-    grid.put(x, y + 1, cut(detail, width), styles.secondary);
-  });
-  drawHiddenCount(grid, area, area.y, '↑', first);
-  drawHiddenCount(grid, area, area.y + area.height - 1, '↓', items.length - first - count);
 }
 
 const hintWidth = (hint) => (Array.isArray(hint) ? widthOf(hint.join(' ')) : widthOf(hint));
@@ -326,8 +317,7 @@ function shownInLine(actions, width) {
 
 function drawActionLine(grid, { x, y, width }, { state, view, toolsPhase }) {
   let column = x + 1;
-  // The history of the skills stands in the panel, which this line replaces.
-  const actions = actionsFor(state, view.selectedId, toolsPhase).filter(({ name }) => name !== 'skills');
+  const actions = actionsFor(state, view.selectedId, toolsPhase);
   shownInLine(actions, width).forEach(({ key, short, isAllowed }) => {
     grid.target(rect(column, y, widthOf(short) + 2, 1), 'action', key);
     column = grid.put(column, y, `${key.toUpperCase()} `, isAllowed ? styles.hint : styles.secondary);
@@ -408,10 +398,20 @@ function drawClaude(grid, area, model) {
     });
 }
 
-const skillHints = [['↑↓', 'wählen'], ['Enter', 'ganz lesen'], ['S', 'Aktionen'], ['Esc', 'zur Liste']];
+function pluginHints({ plugins, view }) {
+  const box = plugins.boxes.find(({ id }) => id === plugins.focusedId);
+  const row = box?.panel?.rows.find(({ id }) => id === box.selected);
+  const enterHint = !box?.isOpen ? 'aufklappen' : row?.onSelect ? 'ausführen' : 'ganz lesen';
+  return [
+    ...(box?.isOpen && row ? [['↑↓', 'wählen']] : []),
+    ...(box && (row || !box.isOpen) ? [['Enter', enterHint]] : []),
+    ...(plugins.boxes.length > 1 ? [['Tab', 'nächste Box']] : []),
+    ['Esc', view.focusBefore === 'claude' ? 'zurück zu Claude' : 'zur Liste'],
+    ...(box?.isOpen ? [['Leertaste', 'zuklappen']] : []),
+  ];
+}
 
-function listHints({ state, view, notice, canLaunch, skills }) {
-  if (skills?.isFocused) return skillHints;
+function listHints({ state, view, notice, canLaunch }) {
   if (view.isFiltering) return [['Enter', 'übernehmen'], ['Esc', 'löschen'], ['↑↓', 'wählen'], 'Text oder #tag'];
   const session = findSession(state, view.selectedId);
   const isActive = Boolean(session) && !session.archived;
@@ -424,9 +424,8 @@ function listHints({ state, view, notice, canLaunch, skills }) {
     ...(session?.archived ? [['A', 'wiederherstellen']] : []),
     ['/', 'filtern'],
     ...(view.filter && !notice ? [['Esc', 'Filter löschen']] : []),
-    ...(skills ? [['S', 'Aktionen']] : []),
-    ...(skills?.entries?.length ? [['Tab', 'Skills']] : []),
     ...(isActive ? [['F2', 'zurück zu Claude']] : []),
+    ...(enabledPlugins(state).length ? [['F6', 'Plugins']] : []),
   ];
 }
 
@@ -434,6 +433,7 @@ const claudeHints = [
   ['F2', 'zur Liste'],
   ['F3', 'nächste wartende Session'],
   ['F4', 'Vollbild'],
+  ['F6', 'Plugins'],
   'alle anderen Tasten gehen an Claude',
 ];
 
@@ -483,14 +483,15 @@ function drawFooter(grid, areas, model) {
     if (canLaunch) drawHints(grid, { ...area, x: end + 2, width: area.width - end - 2 }, [launchHint]);
   }
   else if (dialog) drawHints(grid, area, dialogHints(dialog, dialogArea(areas, grid)));
+  else if (view.focus === 'plugins') drawHints(grid, area, pluginHints(model));
   else if (view.focus === 'claude' && view.isFullScreen) drawBar(grid, area, model);
   else if (view.focus === 'claude') drawHints(grid, area, canLaunch ? [launchHint, ...claudeHints] : claudeHints);
   else drawHints(grid, area, listHints(model));
 }
 
-// `model` is { state, view, isLoaded, notice, dialog, message, toolsPhase, now, picture, isStarting, skills }:
+// `model` is { state, view, isLoaded, notice, dialog, message, toolsPhase, now, picture, isStarting, plugins }:
 // - `state` as in session-list.js, `isLoaded` says that it comes from the backend
-// - `view` { focus: 'list' or 'claude', selectedId, filter, isFiltering, scroll, isArchiveOpen, isFullScreen }
+// - `view` { focus: 'list', 'claude' or 'plugins', focusBefore: what had it before the plugins, selectedId, filter, isFiltering, scroll, isArchiveOpen, isFullScreen }
 // - `notice` { title, detail, hint } at the top, null if there is none. With `isNews` it is not worth taking rows from
 //   Claude if only he is shown
 // - `message` a line in the footer, null if there is none
@@ -498,13 +499,12 @@ function drawFooter(grid, areas, model) {
 //   `isStarting` says that it will come soon
 // - `dialog` what a dialog of dialogs.js gives as its `view()`, null if none is open
 // - `toolsPhase` as in tools-update.js
-// - `skills` what skill-panel.js gives as its `view()`, null if the actions are shown
+// - `plugins` what plugin-panel.js gives as its `view()`
 // - `selected` the selected cells of the picture as { y, from, to }, `canLaunch` whether they or a copy of claude can be
 //   started as a session
 // What can be clicked becomes a target of the grid: `session`, `permission` and `tag` with their id or text, `action` with
-// its letter, `hint` with the key as the footer names it, `control` for a part of a dialog, `skill` with its place
-// in the history, `skills` for the rest of that panel, `archive`, `filter`, and `list` and `claude` for the rest of the
-// two sides.
+// its letter, `hint` with the key as the footer names it, `control` for a part of a dialog, what plugin-column.js names,
+// `archive`, `filter`, and `list` and `claude` for the rest of the two sides.
 function drawCockpit(grid, model) {
   const areas = areasOf(model, grid);
   if (areas.isTooSmall) {
@@ -525,9 +525,13 @@ function drawCockpit(grid, model) {
   if (areas.notice) drawNotice(grid, areas.notice, model.notice);
   if (areas.permissions) drawPermissions(grid, areas.permissions, model);
   if (areas.sessions) drawSessions(grid, areas.sessions, model);
-  if (areas.actions) (model.skills ? drawSkills : drawActions)(grid, areas.actions, model);
+  if (areas.actions) drawActions(grid, areas.actions, model);
   if (areas.actionLine) drawActionLine(grid, areas.actionLine, model);
   if (areas.claude) drawClaude(grid, areas.claude, model);
+  if (areas.plugins && model.plugins) {
+    const hasFocus = model.view.focus === 'plugins' && !model.dialog;
+    drawPlugins(grid, areas.plugins, model.plugins, { hasFocus, now: model.now });
+  }
   if (model.dialog) drawDialog(grid, dialogArea(areas, grid), model.dialog);
   drawFooter(grid, areas, model);
 }
