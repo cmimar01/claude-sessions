@@ -28,6 +28,8 @@ Vor dem Einschalten läuft nichts vom Plugin, die App liest nur seine `plugin.js
 | Esc | Zurück |
 | Buchstaben und Ziffern | Knöpfe des Plugins, nur solange seine Box den Fokus hat |
 
+In der Terminal-Oberfläche stehen die Knöpfe des gewählten Plugins mit ihren Tasten in einer eigenen Box «Aktionen» unten rechts. Hat die Spalte den Fokus nicht, holt ihn ein Klick darauf, erst der nächste führt etwas aus.
+
 Ist das Terminal schmaler als 140 Zeichen oder Claude im Vollbild, erscheinen die Boxen nur, solange sie den Fokus haben. Sie liegen dann über Claude.
 
 ## Ein Plugin schreiben

@@ -9,24 +9,24 @@
 │     #abc Review bis Freitag          ││                                                                                ││   15:16 · Claude · ABC-821         │
 │   ● shop#38 Suche                    ││                                                                                ││   systematic-debugging             │
 │     #shop C:\src\shop                ││                                                                                ││   15:13 · Claude                   │
-│   ◆ Doku überarbeiten                ││                                                                                ││   demo:brainstorming               │
-│     #doku Kapitel 3 fehlt            ││                                                                                ││   14:25 · Claude · Wie soll die S… │
-│   ● Terraform Staging ↻              ││                                                                                ││                                    │
-│     #infra C:\src\infra              ││                                                                                │╰────────────────────────────── ↓ 1 ─╯
-│                                      ││                                                                                │╭─ PR-Reviews (2) ───────────────────╮
-╰──────────────────────────────── ↓ 4 ─╯│                                                                                ││ ▸ #7 Artikelsuche findet Bindestr… │
-╭─ Aktionen ───────────────────────────╮│                                                                                ││   in nvim offen                    │
-│  Neue Session                   [N]  ││                                                                                ││   #8 Export als CSV                │
-│  Umbenennen                     [U]  ││                                                                                ││   liegt noch da                    │
+│   ◆ Doku überarbeiten                ││                                                                                ││                                    │
+│     #doku Kapitel 3 fehlt            ││                                                                                │╰────────────────────────────── ↓ 2 ─╯
+│   ● Terraform Staging ↻              ││                                                                                │╭─ PR-Reviews (2) ───────────────────╮
+│     #infra C:\src\infra              ││                                                                                ││ ▸ #7 Artikelsuche findet Bindestr… │
+│                                      ││                                                                                ││   in nvim offen                    │
+╰──────────────────────────────── ↓ 4 ─╯│                                                                                ││   #8 Export als CSV                │
+╭─ Aktionen ───────────────────────────╮│                                                                                ││   liegt noch da                    │
+│  Neue Session                   [N]  ││                                                                                ││                                    │
+│  Umbenennen                     [U]  ││                                                                                ││                                    │
 │  Notiz und Tags                 [O]  ││                                                                                ││                                    │
 │  Neu starten                    [R]  ││                                                                                ││                                    │
 │  Forken                         [F]  ││                                                                                ││                                    │
 │  Archivieren                    [A]  ││                                                                                ││                                    │
 │  Mehr zur Session…              [M]  ││                                                                                ││                                    │
-│  Plugins                        [S]  ││                                                                                ││                                    │
-│  Tools aktualisieren            [P]  ││                                                                                ││                                    │
-│  Einstellungen                  [E]  ││                                                                                ││                                    │
-│  TUI schliessen                 [X]  ││                                                                                ││ B Browser   D Entfernen            │
-│  Alles beenden                  [Q]  ││                                                                                ││ N Neu suchen                       │
+│  Plugins                        [S]  ││                                                                                │╰────────────────────────────────────╯
+│  Tools aktualisieren            [P]  ││                                                                                │╭─ Aktionen: PR-Reviews ─────────────╮
+│  Einstellungen                  [E]  ││                                                                                ││  Browser                      [B]  │
+│  TUI schliessen                 [X]  ││                                                                                ││  Entfernen                    [D]  │
+│  Alles beenden                  [Q]  ││                                                                                ││  Neu suchen                   [N]  │
 ╰──────────────────────────────────────╯╰────────────────────────────────────────────────────────────────────────────────╯╰────────────────────────────────────╯
  ↑↓ wählen   Enter ausführen   Tab nächste Box   Esc zur Liste   Leertaste zuklappen

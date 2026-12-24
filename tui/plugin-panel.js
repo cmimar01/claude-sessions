@@ -1,5 +1,5 @@
 const { buttonFor, createPluginBoxes } = require('../client/plugin-boxes');
-const { boxAreas, buttonsOf, entryRows, visibleEntries } = require('./plugin-column');
+const { columnAreas, buttonsOf, entryRows, visibleEntries } = require('./plugin-column');
 
 // Whoever moves through the list does not want to load the boxes for every session on the way.
 const LOAD_DELAY_MS = 120;
@@ -57,8 +57,8 @@ function createPluginPanel({ request, onChange, onRun, onShow }) {
     all.forEach(settleSelection);
     if (!all.some(({ id }) => id === focusedId)) focusedId = (all.find(({ isOpen }) => isOpen) ?? all[0])?.id ?? null;
     if (!area) return;
-    boxAreas(boxes(), area, focusedId).forEach(({ box, isOpen, area: boxArea }) => {
-      if (isOpen && box.panel) placeOf(box).scroll = visibleEntries(box, entryRows(box, boxArea)).first;
+    columnAreas(boxes(), area, focusedId).places.forEach(({ box, isOpen, area: boxArea }) => {
+      if (isOpen && box.panel) placeOf(box).scroll = visibleEntries(box, entryRows(boxArea)).first;
     });
   }
 
@@ -78,9 +78,9 @@ function createPluginPanel({ request, onChange, onRun, onShow }) {
   }
 
   function pageLength() {
-    const place = area && boxAreas(boxes(), area, focusedId).find(({ box }) => box.id === focusedId);
+    const place = area && columnAreas(boxes(), area, focusedId).places.find(({ box }) => box.id === focusedId);
     if (!place?.isOpen || !place.box.panel) return 1;
-    return Math.max(1, visibleEntries(place.box, entryRows(place.box, place.area)).count);
+    return Math.max(1, visibleEntries(place.box, entryRows(place.area)).count);
   }
 
   function setOpen({ id, isOpen }, open) {
@@ -143,7 +143,7 @@ function createPluginPanel({ request, onChange, onRun, onShow }) {
     // Leaves the selected row, the next key goes back to it.
     scrollAt(y, step) {
       const isAt = ({ area: { y: top, height } }) => y >= top && y < top + height;
-      const place = area && boxAreas(boxes(), area, focusedId).find(isAt);
+      const place = area && columnAreas(boxes(), area, focusedId).places.find(isAt);
       if (!place?.isOpen) return;
       const kept = placeOf(place.box);
       kept.scroll = Math.max(0, kept.scroll + step);

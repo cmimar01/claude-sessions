@@ -6,33 +6,28 @@ const { styles } = require('./theme');
 const BORDER_ROWS = 2;
 const ENTRY_ROWS = 2;
 const CLOSED_ROWS = 1;
-// Its border, one entry and the line of the buttons.
-const MIN_OPEN_ROWS = BORDER_ROWS + ENTRY_ROWS + 1;
-const GAP = 3;
-const MAX_BUTTON_ROWS = 2;
+// Its border and one entry.
+const MIN_OPEN_ROWS = BORDER_ROWS + ENTRY_ROWS;
 
 const rect = (x, y, width, height) => ({ x, y, width, height });
-const labelOf = ({ key, label }) => (key ? `${key.toUpperCase()} ${label}` : label);
 
-// The buttons one behind the other as { button, x, y }, in as many lines as they need.
-function placeButtons(buttons, width) {
-  let [x, y] = [0, 0];
-  return buttons.map((button) => {
-    const buttonWidth = widthOf(labelOf(button));
-    if (x > 0 && x + buttonWidth > width) [x, y] = [0, y + 1];
-    const place = { button, x, y };
-    x += buttonWidth + GAP;
-    return place;
-  });
+// The box with the actions of the plugin with the focus, null if it has none. As high as the row with the most of them
+// needs, so that nothing moves with the selection. What there is no room for still has its key.
+function actionsArea(boxes, area, focusedId) {
+  const box = boxes.find(({ id, isOpen, panel }) => id === focusedId && isOpen && panel);
+  if (!box) return null;
+  const { panel } = box;
+  const count = panel.buttons.length + panel.rows.reduce((most, { buttons }) => Math.max(most, buttons.length), 0);
+  const height = Math.min(count + BORDER_ROWS, area.height - MIN_OPEN_ROWS);
+  if (count === 0 || height <= BORDER_ROWS) return null;
+  return { box, area: rect(area.x, area.y + area.height - height, area.width, height) };
 }
 
-// The same for every row, so that nothing moves with the selection.
-function buttonRows({ panel }, area) {
-  const lines = [{ buttons: [] }, ...panel.rows].map(({ buttons }) => {
-    const all = [...buttons, ...panel.buttons];
-    return all.length ? placeButtons(all, area.width - 4).at(-1).y + 1 : 0;
-  });
-  return Math.min(MAX_BUTTON_ROWS, lines.reduce((most, count) => Math.max(most, count), 0));
+// The column as { places, actions }: the boxes, and below them the actions.
+function columnAreas(boxes, area, focusedId) {
+  const actions = actionsArea(boxes, area, focusedId);
+  const height = area.height - (actions?.area.height ?? 0);
+  return { places: boxAreas(boxes, { ...area, height }, focusedId), actions };
 }
 
 // The area of each box. Those that are open share what the others leave. If not all of them have room, the last ones are
@@ -64,7 +59,7 @@ function boxAreas(allBoxes, area, focusedId) {
   });
 }
 
-const entryRows = (box, area) => Math.max(0, area.height - BORDER_ROWS - buttonRows(box, area));
+const entryRows = (area) => Math.max(0, area.height - BORDER_ROWS);
 
 // The rows that a box shows, as { items, first, count }.
 function visibleEntries({ panel, selected, scroll, isScrolled }, rows) {
@@ -106,19 +101,19 @@ function buttonsOf({ panel, selected }) {
   return [...(row?.buttons ?? []), ...panel.buttons];
 }
 
-// Without the focus nobody sees which row is selected, so its buttons are not there either.
-function drawButtons(grid, area, box, isFocused) {
-  const buttons = isFocused ? buttonsOf(box) : box.panel.buttons;
-  const rows = buttonRows(box, area);
-  const [left, top] = [area.x + 2, area.y + area.height - 1 - rows];
-  placeButtons(buttons, area.width - 4)
-    .filter(({ y }) => y < rows)
-    .forEach(({ button, x, y }) => {
-      const width = Math.min(widthOf(labelOf(button)), area.width - 4);
-      const index = buttonsOf(box).indexOf(button);
-      grid.target(rect(left + x, top + y, width, 1), 'plugin-button', `${box.id}\n${index}`);
-      const parts = [...(button.key ? [[`${button.key.toUpperCase()} `, styles.hint]] : []), [button.label, styles.text]];
-      drawLine(grid, left + x, top + y, width, parts);
+// As those of the app at the left. Without the focus no key works and nobody sees which row is selected, so they only
+// tell what there is, and a click gives the box the focus.
+function drawActions(grid, area, box, isFocused) {
+  const [border, title] = isFocused ? [styles.focus, styles.focus] : [styles.border, styles.text];
+  grid.box(area.x, area.y, area.width, area.height, cut(`Aktionen: ${box.name}`, area.width - 6), border, title);
+  grid.target(area, 'plugin-box', box.id);
+  buttonsOf(box)
+    .slice(0, area.height - BORDER_ROWS)
+    .forEach(({ key, label }, index) => {
+      const y = area.y + 1 + index;
+      if (isFocused) grid.target(rect(area.x + 1, y, area.width - 2, 1), 'plugin-button', `${box.id}\n${index}`);
+      grid.put(area.x + 3, y, cut(label, area.width - 10), isFocused ? styles.text : styles.secondary);
+      if (key) grid.put(area.x + area.width - 6, y, `[${key.toUpperCase()}]`, isFocused ? styles.hint : styles.secondary);
     });
 }
 
@@ -135,9 +130,9 @@ function drawOpen(grid, area, box, { isFocused, now }) {
   if (!panel) return;
   const x = area.x + 4;
   const width = area.width - 6;
-  const { items, first, count } = visibleEntries(box, entryRows(box, area));
+  const { items, first, count } = visibleEntries(box, entryRows(area));
   if (items.length === 0) {
-    wrap(panel.empty, width, entryRows(box, area)).forEach((line, index) =>
+    wrap(panel.empty, width, entryRows(area)).forEach((line, index) =>
       grid.put(x, area.y + 1 + index, line, styles.secondary),
     );
   }
@@ -148,7 +143,6 @@ function drawOpen(grid, area, box, { isFocused, now }) {
     if (isSelected) grid.put(x - 2, y, '▸', styles.focus);
     drawEntry(grid, x, y, width, row, { isSelected, now });
   });
-  drawButtons(grid, area, box, isFocused);
   drawHidden(grid, area, area.y, '↑', first);
   drawHidden(grid, area, area.y + area.height - 1, '↓', items.length - first - count);
 }
@@ -164,11 +158,13 @@ function drawPlugins(grid, area, plugins, { hasFocus, now }) {
   // It can stand above something else.
   for (let y = area.y; y < area.y + area.height; y++) grid.put(area.x, y, ' '.repeat(area.width), styles.text);
   if (!plugins.boxes.length) grid.put(area.x + 3, area.y, 'Hier gibt es nichts zu zeigen.', styles.secondary);
-  boxAreas(plugins.boxes, area, plugins.focusedId).forEach(({ box, isOpen, area: boxArea }) => {
+  const { places, actions } = columnAreas(plugins.boxes, area, plugins.focusedId);
+  places.forEach(({ box, isOpen, area: boxArea }) => {
     const isFocused = hasFocus && box.id === plugins.focusedId;
     grid.target(boxArea, 'plugin-box', box.id);
     (isOpen ? drawOpen : drawClosed)(grid, boxArea, box, { isFocused, now });
   });
+  if (actions) drawActions(grid, actions.area, actions.box, hasFocus);
 }
 
-module.exports = { boxAreas, buttonsOf, drawPlugins, entryRows, visibleEntries };
+module.exports = { columnAreas, buttonsOf, drawPlugins, entryRows, visibleEntries };

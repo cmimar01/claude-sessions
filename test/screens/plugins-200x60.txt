@@ -55,6 +55,6 @@
 │  Tools aktualisieren                [P]  ││                                                                                                                ││                                        │
 │  Einstellungen                      [E]  ││                                                                                                                ││                                        │
 │  TUI schliessen                     [X]  ││                                                                                                                ││                                        │
-│  Alles beenden                      [Q]  ││                                                                                                                ││ N Neu suchen                           │
+│  Alles beenden                      [Q]  ││                                                                                                                ││                                        │
 ╰──────────────────────────────────────────╯╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯╰────────────────────────────────────────╯
  F2 zur Liste   F3 nächste wartende Session   F4 Vollbild   F6 Plugins   alle anderen Tasten gehen an Claude

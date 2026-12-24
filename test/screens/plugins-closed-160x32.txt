@@ -26,7 +26,7 @@
 │  Plugins                        [S]  ││                                                                                ││                                    │
 │  Tools aktualisieren            [P]  ││                                                                                ││                                    │
 │  Einstellungen                  [E]  ││                                                                                ││                                    │
-│  TUI schliessen                 [X]  ││                                                                                ││ N Neu suchen                       │
+│  TUI schliessen                 [X]  ││                                                                                ││                                    │
 │  Alles beenden                  [Q]  ││                                                                                ││                                    │
 ╰──────────────────────────────────────╯╰────────────────────────────────────────────────────────────────────────────────╯╰────────────────────────────────────╯
  Enter aufklappen   Tab nächste Box   Esc zur Liste

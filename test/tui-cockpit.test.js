@@ -169,9 +169,10 @@ const usedSkills = [
   [12, 'user', 'review', 'ABC-821 --streng'],
   [2, 'claude', 'demo:übersetzen', '日本語 und Deutsch'],
 ].map(([age, by, skill, args]) => ({ at: isoBefore(age), by, skill, args }));
+const names = { 'skill-history': 'Skill-Verlauf', reviews: 'PR-Reviews' };
 const boxOf = (id, panel, fields) => {
   const { title, rows } = panel;
-  return { id, title, isOpen: true, panel, selected: rows[0]?.id ?? null, scroll: 0, isScrolled: false, ...fields };
+  return { id, name: names[id], title, isOpen: true, panel, selected: rows[0]?.id ?? null, scroll: 0, isScrolled: false, ...fields };
 };
 const skillBox = (fields, skills = usedSkills) => boxOf('skill-history', skillPanel(skills), fields);
 const reviewPanel = panelOf((c) =>

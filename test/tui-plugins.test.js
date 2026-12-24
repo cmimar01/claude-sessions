@@ -275,9 +275,10 @@ describe('the column of the plugins', { concurrency: true }, () => {
   });
 
   test('a click on a button runs it, one on a closed box opens that', async () => {
-    const { click, calls, later } = await open({ plugins: [skills({ isOpen: false }), reviews()] });
+    const { click, calls, later, press } = await open({ plugins: [skills({ isOpen: false }), reviews()] });
+    await press('f6');
     calls.length = 0;
-    click('N Neu');
+    click('Neu  ');
     await tick();
     assert.deepEqual(calls[0][1], { plugin: 'reviews', id: null, action: 'new', value: null });
     later(1000);
@@ -285,13 +286,22 @@ describe('the column of the plugins', { concurrency: true }, () => {
     assert.deepEqual(calls.at(-1), ['set-plugin-open', { plugin: 'skill-history', ui: 'tui', open: true }]);
   });
 
-  test('the buttons of a row are only there with the focus, as nobody sees before which row it is', async () => {
-    const { sees, press, click, calls, model } = await open({ plugins: [reviews()] });
-    assert.ok(!sees('D Entfernen') && sees('N Neu'));
-    await press('f6', 'down');
+  test('the actions of the plugin with the focus have a box of their own, that a click only runs with the focus', async () => {
+    const { sees, press, click, calls, model, view } = await open({ plugins: [skills(), reviews()] });
+    assert.ok(!sees('Aktionen: '), 'the history has none');
     calls.length = 0;
-    click('D Entfernen');
+    await press('f6', 'tab');
+    assert.ok(sees('─ Aktionen: Reviews ─') && sees('Neu  '));
+    await press('down');
+    click('Entfernen');
     assert.match(asked(model()), /zwei entfernen/);
+    await press('escape', 'escape');
+    assert.equal(view().focus, 'list');
+    assert.ok(sees('─ Aktionen: Reviews ─'), 'nothing moves');
+    click('Entfernen');
+    assert.equal(model().dialog, null, 'nobody saw before which row it is');
+    assert.equal(view().focus, 'plugins');
+    assert.deepEqual(calls, []);
   });
 
   test('the wheel scrolls the box below it and leaves the selection, until the next key', async () => {
@@ -315,7 +325,7 @@ test('names and texts cannot leave the box, in any size and with any number of t
   const view = {
     focus: 'plugins', focusBefore: 'list', selectedId: 'a', filter: '', isFiltering: false, scroll: 0, isArchiveOpen: false,
   };
-  const boxOf = (id) => ({ id, title: id, isOpen: true, panel: skillPanel(wild), selected: '1', scroll: 0, isScrolled: false });
+  const boxOf = (id) => ({ id, name: id, title: id, isOpen: true, panel: skillPanel(wild), selected: '1', scroll: 0, isScrolled: false });
   for (const [cols, rows] of [[60, 15], [80, 24], [120, 32], [200, 60]]) {
     for (const count of [1, 3, 20]) {
       const grid = createGrid(cols, rows);
