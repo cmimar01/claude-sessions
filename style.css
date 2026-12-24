@@ -347,7 +347,10 @@ li.editing .name {
 }
 
 #skill-history {
+  position: relative;
   width: 220px;
+  min-width: 160px;
+  max-width: 50vw;
   flex-shrink: 0;
   padding: 10px;
   display: flex;
@@ -357,6 +360,7 @@ li.editing .name {
 }
 
 #skill-history[hidden],
+#skill-history.closed #skill-resizer,
 #skill-history.closed ul,
 #skill-history.closed p,
 #no-skills:empty {
@@ -384,9 +388,24 @@ li.editing .name {
   color: #ddd;
 }
 
+#skill-resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 5px;
+  cursor: col-resize;
+}
+
+#skill-resizer:hover,
+#skill-resizer.dragging {
+  background: #007acc;
+}
+
 /* The whole strip opens the column. */
 #skill-history.closed {
   width: 26px;
+  min-width: 0;
   padding: 0;
 }
 
@@ -408,7 +427,14 @@ li.editing .name {
 }
 
 #skill-list li {
+  padding: 8px;
+  border-bottom: 1px solid #3c3c3c;
+  border-radius: 0;
   cursor: default;
+}
+
+#skill-list li:last-child {
+  border-bottom: none;
 }
 
 #skill-list li.has-args {
@@ -421,6 +447,8 @@ li.editing .name {
 }
 
 #skill-list .name {
+  color: #e8e8e8;
+  font-weight: 600;
   white-space: normal;
   overflow-wrap: anywhere;
 }

@@ -545,6 +545,8 @@ function renderSkills() {
   drawnSkills = drawn;
   $('skill-history').hidden = !selectedId;
   $('skill-history').classList.toggle('closed', !isOpen);
+  const width = state.store.skillHistoryWidth;
+  $('skill-history').style.width = isOpen && width ? `${width}px` : '';
   $('toggle-skills').textContent = skillList.skillHistoryTitle(entries);
   $('toggle-skills').setAttribute('aria-expanded', String(isOpen));
   $('no-skills').textContent = entries?.length === 0 ? skillList.noSkills : '';
@@ -597,6 +599,27 @@ function toggleSkill(index) {
 }
 
 const focusTerminal = () => terminals.get(selectedId)?.term.focus();
+
+// The width follows the pointer and is kept once it is let go.
+$('skill-resizer').addEventListener('pointerdown', (e) => {
+  const resizer = e.currentTarget;
+  const history = $('skill-history');
+  resizer.setPointerCapture(e.pointerId);
+  resizer.classList.add('dragging');
+  const right = history.getBoundingClientRect().right;
+  const widthAt = (x) => Math.round(Math.min(Math.max(right - x, 160), 1200, window.innerWidth / 2));
+  const onMove = (move) => (history.style.width = `${widthAt(move.clientX)}px`);
+  resizer.addEventListener('pointermove', onMove);
+  resizer.addEventListener(
+    'pointerup',
+    (up) => {
+      resizer.removeEventListener('pointermove', onMove);
+      resizer.classList.remove('dragging');
+      window.api.setSkillHistoryWidth(widthAt(up.clientX));
+    },
+    { once: true },
+  );
+});
 
 $('toggle-skills').addEventListener('click', (e) => {
   window.api.setSkillHistoryShown(!areSkillsOpen());

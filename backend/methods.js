@@ -43,6 +43,7 @@ const isPidList = (value) =>
   Array.isArray(value) && value.length <= maxPids && value.every((pid) => Number.isInteger(pid) && pid > 0);
 const isUi = (value) => value === 'gui' || value === 'tui';
 const isIdOrNull = (value) => value === null || isText(value);
+const isSkillHistoryWidth = (value) => Number.isInteger(value) && value >= 160 && value <= 1200;
 
 const session = { id: isText };
 const size = { cols: isLengthUpTo(maxCols), rows: isLengthUpTo(maxRows) };
@@ -137,6 +138,10 @@ function createMethods({
     'set-skill-history-shown': [
       { ui: isUi, shown: isFlag },
       ({ ui, shown }) => store.setOptions({ skillHistoryShown: { ...store.state.skillHistoryShown, [ui]: shown } }),
+    ],
+    'set-skill-history-width': [
+      { width: isSkillHistoryWidth },
+      ({ width }) => store.setOptions({ skillHistoryWidth: width }),
     ],
     'launch-plan': [{ ...session, text: isText }, launches.plan],
     launch: [{ ...session, plan: isObject }, launches.launch],
