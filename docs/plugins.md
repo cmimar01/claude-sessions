@@ -117,7 +117,7 @@ module.exports = (state, { panel, row, button, action }) =>
 | `text(text)` | Text in der zweiten Zeile |
 | `pill(text, tone)` | Text mit Farbe: `muted`, `ok`, `warn`, `error`, `accent` |
 | `time(at)` | Zeitpunkt, heute als Uhrzeit, sonst als Datum |
-| `expandable(text)` | Längerer Text. Zu sehen ist die erste Zeile, Klick oder Enter zeigt alles |
+| `expandable(text)` | Längerer Text. Zu sehen ist die erste Zeile, Klick oder Enter zeigt alles. Hat der Eintrag auch `onSelect`, lösen beide stattdessen die Aktion aus, und der Text bleibt gekürzt |
 | `button(label, action, { key, confirm })` | Knopf. `key` ist eine Taste von `a` bis `z` oder `0` bis `9`, `confirm` eine Frage, die vorher erscheint |
 | `action(name, value)` | Aufruf einer Aktion aus `backend.js`. `value` muss sich als JSON schreiben lassen |
 

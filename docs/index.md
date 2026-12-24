@@ -217,7 +217,7 @@ Aus dem Quellcode baut `npm run tray` das Programm nach `build/tray/`, dafür br
 
 | Datei | Inhalt | Zugriff |
 |---|---|---|
-| `%APPDATA%\claude-sessions\sessions.json` (Linux: `~/.config/claude-sessions/`) | Name, Notiz, Arbeitsverzeichnis, Session-ID, Link, Zeitstempel, Archiv-Flag und -Zeitpunkt, zusätzliche `claude`-Argumente und noch nicht ausgeführte Vorbereitungsbefehle pro Session, frühere Session-IDs nach `/clear`, welche Plugins eingeschaltet und offen sind, ihre Einstellungen und die Breite ihrer Spalte | lesen, schreiben |
+| `%APPDATA%\claude-sessions\sessions.json` (Linux: `~/.config/claude-sessions/`) | Name, Notiz, Arbeitsverzeichnis, Session-ID, Link, Zeitstempel, Archiv-Flag und -Zeitpunkt, zusätzliche `claude`-Argumente und noch nicht ausgeführte Vorbereitungsbefehle pro Session, bis zum Start der erste Prompt einer Session aus einem Plugin, frühere Session-IDs nach `/clear`, welche Plugins eingeschaltet und offen sind, ihre Einstellungen und die Breite ihrer Spalte | lesen, schreiben |
 | `%APPDATA%\claude-sessions\backend.json` | Adresse, Prozess-ID und Zugangstoken des laufenden Backends | lesen, schreiben |
 | `%APPDATA%\claude-sessions\running.json` | Prozess-ID, Session-ID und Startzeit der laufenden Prozesse, damit nach einem Absturz keiner übrig bleibt. Besteht nur, solange eine Session läuft | lesen, schreiben |
 | `%APPDATA%\claude-sessions\backend.log`, `gui.log` | Fehler und wichtige Ereignisse von Backend und Fenster, ohne Prompts und Terminal-Inhalte. Ab 1 MB beginnt eine neue Datei, die alte bleibt als `.log.1` | schreiben |
