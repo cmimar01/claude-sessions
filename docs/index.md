@@ -118,6 +118,8 @@ Das Kontextmenü (Rechtsklick auf einen Eintrag) bietet: Umbenennen, Notiz bearb
 
 Löscht man eine Session ausserhalb der App, etwa in Claude Desktop, verschwindet ihr Transcript. Die App entfernt solche Einträge selbst, beim Start des Backends und danach alle 4 Stunden, aus der Liste und aus dem Archiv. Ausgenommen sind laufende Sessions und solche, die noch keinen Prompt bekommen haben, denn Claude Code legt das Transcript erst mit dem ersten Prompt an. Fehlt der Ordner `~/.claude/projects` ganz, entfernt die App nichts.
 
+**Sessions im Hintergrund von Claude Code:** Mit `/background` gibt man eine Session an einen Dienst von Claude Code ab. Sie läuft dort weiter, auch wenn die App alle Sessions beendet oder aktualisiert wird. Beim Öffnen verbindet sich die App mit ihr (`claude attach`), statt sie neu zu starten. Beenden, Neu starten, Archivieren und Entfernen trennen nur die Verbindung. Ganz beendet sie `claude stop <id>`, danach setzt Enter sie wie gewohnt fort. Ob sie arbeitet oder auf eine Antwort wartet, liest die App jede Sekunde aus den Notizen von Claude Code. Statt des Werkzeugs steht bei einer Freigabe dann «Rückfrage».
+
 ## Terminal-Oberfläche
 
 `claude-sessions` zeigt die Sessions in einem Terminal, links die Liste, rechts Claude. Der Befehl geht in Windows Terminal, PowerShell, cmd und Git Bash. `claude-sessions --version` nennt die Version, `claude-sessions --help` die Aufrufe.
@@ -226,5 +228,6 @@ Aus dem Quellcode baut `npm run tray` das Programm nach `build/tray/`, dafür br
 | `%APPDATA%\claude-sessions\Crashpad\` | Minidumps bei Abstürzen. Sie enthalten Speicherinhalte der App und bleiben lokal | schreiben |
 | `~/.claude/projects/*/<id>.jsonl` | Transcripts von Claude Code | Existenzprüfung; Inhalt nur bei Strg+Klick auf `[Image #N]`, um das Bild zu lesen, und für den Skill-Verlauf der gewählten Session |
 | `~/.claude/history.jsonl` | Prompt-Verlauf von Claude Code | lesen bei Alt+Pfeil, gefiltert auf die eigene Session |
+| `~/.claude/sessions/*.json` | Laufende Prozesse von Claude Code | lesen beim Start einer Session: Läuft sie im Hintergrund von Claude Code? Wenn ja, danach jede Sekunde ihr Status |
 
 Die App schreibt nichts in `~/.claude` und ändert keine Einstellungen von Claude Code dauerhaft.

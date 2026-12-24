@@ -14,6 +14,7 @@ const session = { id: 'a', claudeSessionId: 'c1', name: 'Eins' };
 
 function openSessions(t, env) {
   const setup = claudeSetup(t, env);
+  const [jobs, noted, claudeStarts] = [new Map(), [], []];
   const events = [];
   const emit = (event, params) => events.push({ event, ...structuredClone(params) });
   const store = createStore({ dataDir: setup.dataDir, homeDir: setup.homeDir, onChange: () => {} });
@@ -26,11 +27,24 @@ function openSessions(t, env) {
     claude: setup.claude,
     env: setup.env,
     projectsDir: setup.projectsDir,
+    findBackgroundJob: (claudeSessionId) => jobs.get(claudeSessionId) ?? null,
+    jobCheckMs: 20,
     log: () => {},
+    runningFile: {
+      add: (entry) => {
+        noted.push(entry);
+        return () => {};
+      },
+      blockingPid: () => undefined,
+    },
+    onClaudeStart: ({ id }) => claudeStarts.push(id),
   });
   setup.cleanUp(() => sessions.stopAll());
   return {
     ...setup,
+    jobs,
+    noted,
+    claudeStarts,
     sessions,
     store,
     status,
@@ -111,6 +125,50 @@ test('a session with a transcript is resumed, skipped permissions apply', async 
   sessions.attach({ id, cols: 80, rows: 24 });
   const [start] = await until(() => claudeLog('start').length && claudeLog('start'));
   assert.deepEqual(start.args.slice(0, 3), ['--resume', id, '--dangerously-skip-permissions']);
+});
+
+test('a session that claude holds in the background is attached there, and resumed once it is not', async (t) => {
+  const { sessions, store, claudeLog, workDir, jobs, noted, claudeStarts } = openSessions(t);
+  const { id } = store.create({ name: 'Eins', cwd: workDir });
+  store.setOptions({ bypassPermissions: true });
+  jobs.set(id, { id: 'bf035196', status: 'idle' });
+  sessions.attach({ id, cols: 80, rows: 24 });
+  const [start] = await until(() => claudeLog('start').length && claudeLog('start'));
+  assert.deepEqual([start.args, start.cwd], [['attach', 'bf035196'], workDir]);
+  assert.equal(noted[0].claudeId, null, 'after a crash only this process is ended, not the session');
+  assert.deepEqual(claudeStarts, [], 'what claude has read at its start is not known');
+
+  jobs.clear();
+  sessions.restart({ id });
+  await until(() => claudeLog('start').length === 2);
+  assert.deepEqual(claudeLog('start')[1].args.slice(0, 2), ['--session-id', id]);
+  assert.deepEqual([noted[1].claudeId, claudeStarts], [id, [id]]);
+});
+
+test('a session in the background shows what claude notes about it, also right after opening', async (t) => {
+  const { sessions, store, status, workDir, jobs, eventsOf } = openSessions(t);
+  const { id } = store.create({ name: 'Eins', cwd: workDir });
+  const note = (value) => jobs.set(id, { id: 'bf035196', status: value });
+  note('waiting');
+  sessions.attach({ id, cols: 80, rows: 24 });
+  assert.deepEqual([status.hasPermission(id), status.isBusy(id)], [true, false]);
+  assert.equal(status.snapshot().permissions[0].tool, 'Rückfrage');
+
+  note('busy');
+  await until(() => status.isBusy(id));
+  assert.equal(status.hasPermission(id), false);
+  status.setPermission(id, 'Bash', 'ls');
+  note('waiting');
+  await until(() => !status.isBusy(id));
+  assert.equal(status.snapshot().permissions[0].tool, 'Bash', 'a hook knows more and stays');
+  note('idle');
+  await until(() => !status.hasPermission(id));
+
+  sessions.stop({ id });
+  const sent = eventsOf('permissions-changed').length;
+  note('waiting');
+  await delay(100);
+  assert.deepEqual([status.hasPermission(id), eventsOf('permissions-changed').length], [false, sent]);
 });
 
 test('input reaches claude and its own exit is reported', async (t) => {
