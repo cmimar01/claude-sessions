@@ -38,7 +38,7 @@ const windowMethods = new Set([
   ...incidentalMethods,
   'set-default-cwd', 'set-bypass-permissions', 'set-soft-terminal', 'create', 'rename', 'set-note', 'set-tags',
   'paste-image', 'prompt-history', 'find-file', 'restart-outdated', 'update-tools', 'check-app-update',
-  'skill-history', 'set-skill-history-shown',
+  'skill-history', 'set-skill-history-shown', 'set-skill-history-width',
 ]);
 let win;
 let isWindowReady = false;
@@ -337,6 +337,7 @@ app.whenReady().then(() => {
     height: 900,
     title: baseTitle(),
     backgroundColor: '#1e1e1e',
+    icon: path.join(__dirname, 'build', 'icon.png'),
     autoHideMenuBar: true,
     webPreferences: { preload: path.join(__dirname, 'preload.js') },
   });

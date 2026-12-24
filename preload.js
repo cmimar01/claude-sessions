@@ -21,6 +21,7 @@ contextBridge.exposeInMainWorld('api', {
   findFile: (id, candidates) => request('find-file', { id, candidates }),
   skillHistory: (id) => request('skill-history', { id }),
   setSkillHistoryShown: (shown) => request('set-skill-history-shown', { ui: 'gui', shown }),
+  setSkillHistoryWidth: (width) => request('set-skill-history-width', { width }),
   updateTools: () => request('update-tools'),
   readClipboard: () => ipcRenderer.invoke('read-clipboard'),
   writeClipboard: (text) => ipcRenderer.send('write-clipboard', text),

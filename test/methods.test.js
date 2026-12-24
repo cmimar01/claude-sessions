@@ -33,6 +33,7 @@ const validParams = {
   'pasted-image': { id: '', number: 1 },
   'skill-history': { id: '' },
   'set-skill-history-shown': { ui: 'tui', shown: true },
+  'set-skill-history-width': { width: 300 },
   'find-file': { id: '', candidates: ['main.js'] },
   'launch-plan': { id: '', text: 'claude' },
   launch: { id: '', plan: {} },
@@ -45,13 +46,15 @@ const wrongValues = {
   plan: [undefined, 5.5, null, 'x', ['x']],
   number: [undefined, 5.5, {}, '1', 0],
   pids: [undefined, 5.5, {}, 'x', ['1'], [0], [-1], Array(11).fill(1)],
+  width: [undefined, 300.5, '300', 159, 1201],
 };
 
 const methodNames = [
   'list', 'permissions', 'set-default-cwd', 'set-bypass-permissions', 'set-soft-terminal', 'create', 'rename',
   'set-note', 'set-tags', 'attach', 'mark-waiting', 'write', 'paste-image', 'resize', 'view', 'stop', 'restart',
   'remove', 'set-archived', 'set-cwd', 'fork', 'resume-command', 'restart-outdated', 'update-tools',
-  'prompt-history', 'pasted-image', 'find-file', 'skill-history', 'set-skill-history-shown', 'launch-plan', 'launch',
+  'prompt-history', 'pasted-image', 'find-file', 'skill-history', 'set-skill-history-shown',
+  'set-skill-history-width', 'launch-plan', 'launch',
   'list-dir', 'check-app-update', 'install-app-update', 'shutdown',
 ];
 

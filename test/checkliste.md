@@ -217,6 +217,7 @@ Vorher den `PATH` des Benutzers notieren («Umgebungsvariablen für dieses Konto
 | 125 | Einen Eintrag mit mehrzeiligen Argumenten anklicken: Sie stehen ganz da. TUI: Enter oder Doppelklick, ein einfacher Klick wählt nur aus. | | |
 | 126 | Die Session neu starten und `/clear` ausführen: Der Verlauf bleibt vollständig. Einen Fork anlegen: Seiner ist leer. | | |
 | 127 | Eine Session ohne Skills wählen: «Noch kein Skill benutzt.» In der GUI muss die Spalte dafür offen sein. | | |
+| 133 | Den linken Rand der Spalte ziehen: Sie wird breiter und schmaler, höchstens halb so breit wie das Fenster. Nach einem Neustart der App hat sie dieselbe Breite. | | — |
 
 ## Tray-Icon
 
@@ -227,3 +228,4 @@ Vorher den `PATH` des Benutzers notieren («Umgebungsvariablen für dieses Konto
 | 130 | «Claude Code und Plugins aktualisieren» im Menü: Der Eintrag zeigt die Schritte, danach steht das Ergebnis darunter, und veraltete Sessions starten neu wie nach dem Knopf in der Seitenleiste. | | |
 | 131 | «Alles beenden…», dann den Eintrag im Untermenü: Sessions, Backend und Icon enden. | | |
 | 132 | Terminal-Oberfläche über SSH ohne Display: Kein Icon, kein Eintrag in `backend.log`. | — | |
+| 134 | Fenster und Taskleiste zeigen das Icon der App (Kreis mit `>_`), unter Linux nach dem Eintragen des AppImage ins Menü. | | — |
