@@ -88,6 +88,7 @@ function createSessions({
   claude,
   env,
   projectsDir,
+  findBackgroundJob = () => null,
   log,
   runningFile = { add: () => () => {}, blockingPid: () => undefined },
   onClaudeStart = () => {},
@@ -189,6 +190,12 @@ function createSessions({
     const { id, cwd, claudeSessionId } = session;
     if (!isDirectory(cwd)) {
       reportFailure(id, `Pfad nicht gefunden: ${cwd}`);
+      return;
+    }
+    const jobId = findBackgroundJob(claudeSessionId);
+    if (jobId) {
+      // Only shows the session, which goes on when this process ends. So it is not noted as the claude of the session.
+      spawnTracked(id, claude.file, [...claude.args, 'attach', jobId], { cwd }, () => reportExit(id));
       return;
     }
     const args = claudeArgs(session, {
