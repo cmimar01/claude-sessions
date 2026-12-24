@@ -137,6 +137,21 @@ describe('the column of the plugins', { concurrency: true }, () => {
     assert.ok(sees('─ Skill-Verlauf (3) ─'));
   });
 
+  test('a box that is closed with the focus does not cover claude in a wide window', async () => {
+    const { press, screen, view } = await open();
+    // The right border of claude, the only one behind the list.
+    const claudeEnd = () => screen()[0].lastIndexOf('╮', 200 - 42);
+    await press('f6');
+    const before = claudeEnd();
+    assert.ok(before > 100);
+    await press('space');
+    assert.ok(screen()[0].includes('▸ + Skill-Verlauf (3)'));
+    assert.equal(claudeEnd(), before);
+    await press('escape');
+    assert.equal(view().focus, 'list');
+    assert.equal(screen()[0].lastIndexOf('╮'), 199, 'without the focus claude has the room');
+  });
+
   test('Tab goes through the boxes, of which only the one with the focus gets the letters', async () => {
     const { press, typed, selected, calls } = await open({ plugins: [skills(), reviews()] });
     await press('f6');

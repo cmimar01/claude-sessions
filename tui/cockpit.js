@@ -53,8 +53,7 @@ const isOnlyClaude = ({ cols, view }) => mainFocus(view) === 'claude' && (view.i
 function pluginColumn({ cols, view, hasOpenPlugin }) {
   const isBeside = cols >= PLUGIN_SPLIT_COLS && !isOnlyClaude({ cols, view });
   const width = clamp(PLUGIN_COLS + Math.floor((cols - PLUGIN_SPLIT_COLS) / 10), PLUGIN_COLS, MAX_PLUGIN_COLS);
-  if (isBeside && hasOpenPlugin) return { width, isBeside };
-  return view.focus === 'plugins' ? { width, isBeside: false } : null;
+  return view.focus === 'plugins' || (isBeside && hasOpenPlugin) ? { width, isBeside } : null;
 }
 
 // The areas of the screen, null for what is not shown. `isTooSmall` if nothing has room. The list and Claude have their
