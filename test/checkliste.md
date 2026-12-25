@@ -212,7 +212,7 @@ Vorher den `PATH` des Benutzers notieren («Umgebungsvariablen für dieses Konto
 
 | Nr. | Prüfung | GUI | TUI |
 |---|---|---|---|
-| 123 | Einen Skill mit `/name argumente` tippen und Claude einen aufrufen lassen: Beide stehen im Skill-Verlauf, die neusten zuoberst, mit Zeit, «Du» bzw. «Claude» und der ersten Zeile der Argumente. `/model` erscheint nicht. | | |
+| 123 | Einen Skill mit `/name argumente` tippen und Claude einen aufrufen lassen: Beide stehen im Skill-Verlauf, die neusten zuunterst, mit Zeit, «Du» bzw. «Claude» und der ersten Zeile der Argumente. Die Box scrollt mit, nach dem Hochscrollen bleibt sie stehen, bis man wieder ganz unten ist. `/model` erscheint nicht. | | |
 | 124 | Verlauf auf- und zuklappen (GUI: Titel der Box, TUI: `F6` und Leertaste): Zugeklappt bekommt das Terminal den Platz zurück. Nach einem Neustart der App ist es wie zuletzt. | | |
 | 125 | Einen Eintrag mit mehrzeiligen Argumenten anklicken: Sie stehen ganz da. TUI: Enter oder Doppelklick, ein einfacher Klick wählt nur aus. | | |
 | 126 | Die Session neu starten und `/clear` ausführen: Der Verlauf bleibt vollständig. Einen Fork anlegen: Seiner ist leer. | | |

@@ -140,7 +140,7 @@ test('claude gets the link of the session as the answer to its hook', async (t) 
 // What the history shows, the oldest first.
 async function skillRows(ui, id) {
   const { rows } = await ui.call('plugin-view', { plugin: 'skill-history', id });
-  return rows.map(({ title, parts }) => ({ skill: title, by: parts[1].text === 'Du' ? 'user' : 'claude' })).reverse();
+  return rows.map(({ title, parts }) => ({ skill: title, by: parts[1].text === 'Du' ? 'user' : 'claude' }));
 }
 
 test('a UI learns which skills run in a session, also over /clear and a restart', async (t) => {

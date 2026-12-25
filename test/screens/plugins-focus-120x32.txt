@@ -1,18 +1,18 @@
 ╭─ Freigaben (1) ──────────────────╮╭─ ABC-821 Haushalt lädt ───────────────────────╭─ Skill-Verlauf (7) ──────────────╮
-│ ■ ABC-821 Haushalt lädt · Bash   ││ ■ Braucht Freigabe                            │   demo:übersetzen                │
-│   npm test -- haushalt · 2 min   ││ Bash: npm test -- haushalt · 2 min            │   15:58 · Claude · 日本語 und D… │
-╰──────────────────────────────────╯│                                               │   review                         │
-╭─ Sessions ───────────────────────╮│ Ordner   C:\src\webclient                     │   15:48 · Du · ABC-821 --streng  │
-│ / filtern, #tag                  ││ Tags     #abc                                 │   test-driven-development        │
-│                                  ││ Notiz    Review bis Freitag                   │   15:30 · Claude · Zuerst den F… │
+│ ■ ABC-821 Haushalt lädt · Bash   ││ ■ Braucht Freigabe                            │   plan-ticket                    │
+│   npm test -- haushalt · 2 min   ││ Bash: npm test -- haushalt · 2 min            │   21.12. · Du · ABC-821          │
+╰──────────────────────────────────╯│                                               │ ▸ demo:brainstorming             │
+╭─ Sessions ───────────────────────╮│ Ordner   C:\src\webclient                     │   14:25 · Claude · Wie soll die… │
+│ / filtern, #tag                  ││ Tags     #abc                                 │   systematic-debugging           │
+│                                  ││ Notiz    Review bis Freitag                   │   15:13 · Claude                 │
 │ ▸ ■ ABC-821 Haushalt lädt        ││                                               │   …lement:relevante-repositories │
 │     #abc Review bis Freitag      ││                                               │   15:16 · Claude · ABC-821       │
-│   ● shop#38 Suche                ││                                               │   systematic-debugging           │
-│     #shop C:\src\shop            ││                                               │   15:13 · Claude                 │
-│   ◆ Doku überarbeiten            ││                                               │ ▸ demo:brainstorming             │
-│     #doku Kapitel 3 fehlt        ││                                               │   14:25 · Claude · Wie soll die… │
-│   ● Terraform Staging ↻          ││                                               │   plan-ticket                    │
-│     #infra C:\src\infra          ││                                               │   21.12. · Du · ABC-821          │
+│   ● shop#38 Suche                ││                                               │   test-driven-development        │
+│     #shop C:\src\shop            ││                                               │   15:30 · Claude · Zuerst den F… │
+│   ◆ Doku überarbeiten            ││                                               │   review                         │
+│     #doku Kapitel 3 fehlt        ││                                               │   15:48 · Du · ABC-821 --streng  │
+│   ● Terraform Staging ↻          ││                                               │   demo:übersetzen                │
+│     #infra C:\src\infra          ││                                               │   15:58 · Claude · 日本語 und D… │
 │                                  ││                                               │                                  │
 ╰──────────────────────────── ↓ 4 ─╯│                                               │                                  │
 ╭─ Aktionen ───────────────────────╮│                                               │                                  │

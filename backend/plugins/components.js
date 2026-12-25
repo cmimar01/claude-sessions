@@ -86,11 +86,15 @@ function checkPanel(tree) {
   if (tree === null || tree === undefined) return null;
   if (tree.type !== 'panel') throw wrong('Das Ergebnis muss ein panel sein.');
   const knownIds = new Set();
+  const followEnd = Boolean(tree.followEnd);
+  const rows = childrenOf(tree);
+  const kept = followEnd ? rows.slice(-MAX_ROWS) : rows.slice(0, MAX_ROWS);
   return {
     title: textOf(tree.title),
     empty: textOf(tree.empty),
+    followEnd,
     buttons: childrenOf({ children: tree.buttons }).map(checkButton),
-    rows: childrenOf(tree).slice(0, MAX_ROWS).map((row, index) => checkRow(row, index, knownIds)),
+    rows: kept.map((row, index) => checkRow(row, index, knownIds)),
   };
 }
 

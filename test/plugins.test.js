@@ -265,3 +265,9 @@ test('a panel is brought into one form', () => {
   assert.equal(panelOf(() => null), null);
   assert.throws(() => panelOf((c) => c.panel({}, c.row({ title: 'a' }, c.time('gestern')))), { code: 'plugin' });
 });
+
+test('of too many rows a history keeps the latest, any other box the first', () => {
+  const rowsWith = (props) => panelOf((c) => c.panel(props, Array.from({ length: 1001 }, (_, id) => c.row({ id })))).rows;
+  assert.equal(rowsWith({ followEnd: true })[0].id, '1');
+  assert.equal(rowsWith({})[0].id, '0');
+});

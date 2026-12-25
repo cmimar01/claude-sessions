@@ -96,7 +96,7 @@ describe('the column of the plugins', { concurrency: true }, () => {
   test('F6 and S lead to it, F6 and Esc back to where the keys were', async () => {
     const { press, typed, view, selected, footer, client, event } = await open();
     await press('f6');
-    assert.match(selected(), /demo:brainstorming/, 'the latest one is at the top');
+    assert.match(selected(), /demo:brainstorming/, 'the latest one is at the bottom');
     assert.match(footer(), /↑↓ wählen {3}Enter ganz lesen {3}Esc zur Liste {3}Leertaste zuklappen/);
     await press('f6');
     assert.equal(view().focus, 'list');
@@ -217,7 +217,7 @@ describe('the column of the plugins', { concurrency: true }, () => {
 
   test('Enter shows a text in full, and the place is kept', async () => {
     const { press, model, selected } = await open();
-    await press('f6', 'end', 'enter');
+    await press('f6', 'home', 'enter');
     const { dialog } = model();
     assert.equal(dialog.title, 'demo:review');
     assert.equal(asked({ dialog }), '22.12.2026, 09:01 · von dir getippt\n\nABC-1\nund genau hinsehen');
@@ -228,7 +228,7 @@ describe('the column of the plugins', { concurrency: true }, () => {
 
   test('it follows the selected session and new entries, the place stays', async () => {
     const { press, sees, event, loaded, selected } = await open({ histories: { a: history, b: [entry(5, 'nur-b')] } });
-    await press('f6', 'down');
+    await press('f6', 'up');
     assert.match(selected(), /plan/);
     loaded.a = [...history, entry(4, 'neu')];
     event('plugin-changed', { plugin: 'skill-history', id: 'a' });
@@ -242,14 +242,41 @@ describe('the column of the plugins', { concurrency: true }, () => {
 
   test('all of a long list can be reached, with a mark for what is hidden', async () => {
     const { press, selected, sees } = await open({ histories: { a: long } });
-    assert.ok(sees(' ↓ 46 '));
-    await press('f6', 'end');
-    assert.match(selected(), /skill-0\b/);
     assert.ok(sees(' ↑ 46 '));
-    await press('pageup');
+    await press('f6', 'home');
+    assert.match(selected(), /skill-0\b/);
+    assert.ok(sees(' ↓ 46 '));
+    await press('pagedown');
     assert.match(selected(), /skill-14\b/);
-    await press('home');
+    await press('end');
     assert.match(selected(), /skill-59\b/);
+  });
+
+  test('a history goes on with new entries as long as its end is shown', async () => {
+    const { press, mouse, placeOf, sees, event, loaded, selected } = await open({ histories: { a: long } });
+    const { x, y } = placeOf('skill-59');
+    const turn = (action) => mouse(action, x, y, { button: null });
+    const add = async (name) => {
+      loaded.a = [...loaded.a, entry(59, name)];
+      event('plugin-changed', { plugin: 'skill-history', id: 'a' });
+      await tick();
+    };
+    await add('neu-1');
+    assert.ok(sees('neu-1'));
+    turn('wheel-up');
+    await add('neu-2');
+    assert.ok(!sees('neu-2'), 'whoever has scrolled up stays there');
+    turn('wheel-down');
+    turn('wheel-down');
+    assert.ok(sees('neu-2'));
+    await add('neu-3');
+    assert.ok(sees('neu-3'));
+    await press('f6');
+    assert.match(selected(), /neu-3/);
+    await press('up');
+    await add('neu-4');
+    assert.ok(sees('neu-4'));
+    assert.match(selected(), /neu-2/, 'the selection stays');
   });
 
   test('without a plugin that is on it says where to switch one on', async () => {
@@ -323,12 +350,12 @@ describe('the column of the plugins', { concurrency: true }, () => {
     const { mouse, placeOf, sees, selected, press, view } = await open({ histories: { a: long } });
     const { x, y } = placeOf('skill-59');
     const turn = (action, count) => Array.from({ length: count }, () => mouse(action, x, y, { button: null }));
-    turn('wheel-down', 2);
-    assert.ok(sees(' ↑ 2 ') && !sees('skill-59'));
+    turn('wheel-up', 2);
+    assert.ok(sees(' ↓ 2 ') && !sees('skill-59'));
     assert.equal(view().scroll, 0, 'the list stays');
-    turn('wheel-down', 80);
-    assert.ok(sees('skill-0 ') && sees(' ↑ 46 '));
-    await press('f6', 'down');
+    turn('wheel-up', 80);
+    assert.ok(sees('skill-0 ') && sees(' ↓ 46 '));
+    await press('f6', 'up');
     assert.match(selected(), /skill-58/);
   });
 });

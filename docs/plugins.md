@@ -112,7 +112,7 @@ module.exports = (state, { panel, row, button, action }) =>
 
 | Baustein | Bedeutung |
 |---|---|
-| `panel({ title, empty, buttons }, ...rows)` | Die Box. `empty` steht da, wenn sie keine Einträge hat, `buttons` gelten für die ganze Box |
+| `panel({ title, empty, buttons, followEnd }, ...rows)` | Die Box. `empty` steht da, wenn sie keine Einträge hat, `buttons` gelten für die ganze Box. `followEnd` ist für Verläufe mit dem neusten Eintrag unten: Die Box beginnt am Ende und scrollt mit, solange das Ende zu sehen ist |
 | `row({ id, title, hint, keepEnd, onSelect }, ...parts)` | Ein Eintrag. Mit einer festen `id` bleibt die Auswahl beim Neuladen. `hint` ergänzt den Tooltip, `keepEnd` kürzt einen langen Titel vorne statt hinten, `onSelect` ist die Aktion für Klick und Enter |
 | `text(text)` | Text in der zweiten Zeile |
 | `pill(text, tone)` | Text mit Farbe: `muted`, `ok`, `warn`, `error`, `accent` |

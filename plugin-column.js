@@ -6,8 +6,8 @@ function createPluginColumn({ column, api, leave }) {
   const list = column.querySelector('#plugin-boxes');
   const resizer = column.querySelector('#plugin-resizer');
   const boxes = createPluginBoxes({ ui: 'gui', load: api.pluginView, onChange: render });
-  // By plugin as { section, drawn, openRows, sessionId, message, running }: its element with what it shows, the ids of
-  // the rows that are shown in full, and the button whose action has not ended yet.
+  // By plugin as { section, drawn, openRows, sessionId, message, running, isAtEnd }: its element with what it shows, the
+  // ids of the rows that are shown in full, the button whose action has not ended yet, and whether the last row is seen.
   const views = new Map();
   let width;
 
@@ -35,12 +35,26 @@ function createPluginColumn({ column, api, leave }) {
     });
     const message = element('p', 'plugin-message');
     const empty = element('p', 'plugin-empty');
-    section.append(toggle, message, empty, element('ul', 'plugin-rows'), element('div', 'plugin-buttons'));
+    const rows = element('ul', 'plugin-rows');
+    section.append(toggle, message, empty, rows, element('div', 'plugin-buttons'));
     section.addEventListener('keydown', (e) => pressKey(id, e));
-    return { section, drawn: '', openRows: new Set(), sessionId: null, message: '', running: null };
+    const view = { section, drawn: '', openRows: new Set(), sessionId: null, message: '', running: null, isAtEnd: true };
+    rows.addEventListener('scroll', () => (view.isAtEnd = showsEnd(rows)));
+    // Also when the box is opened.
+    new ResizeObserver(() => followEnd(id, view)).observe(rows);
+    return view;
   }
 
   const boxOf = (id) => boxes.boxes().find((box) => box.id === id);
+  const rowsOf = ({ section }) => section.querySelector('.plugin-rows');
+  // Browsers round the height, but not the position.
+  const showsEnd = ({ scrollHeight, scrollTop, clientHeight }) => scrollHeight - scrollTop - clientHeight < 2;
+
+  function followEnd(id, view) {
+    const rows = rowsOf(view);
+    if (view.isAtEnd && boxOf(id)?.panel?.followEnd) rows.scrollTop = rows.scrollHeight;
+  }
+
   const setOpen = (id, isOpen) => api.setPluginOpen(id, isOpen);
 
   function render() {
@@ -69,6 +83,7 @@ function createPluginColumn({ column, api, leave }) {
     const { panel, sessionId, title, isOpen } = box;
     if (view.sessionId !== sessionId) {
       view.sessionId = sessionId;
+      view.isAtEnd = true;
       openRows.clear();
     }
     const today = new Date().toDateString();
@@ -89,8 +104,9 @@ function createPluginColumn({ column, api, leave }) {
     if (focused && !focused.isConnected) {
       const row = focusedRow === undefined ? null : [...rows.children].find((li) => li.dataset.row === focusedRow);
       const labels = (row ?? buttons).querySelectorAll('button');
-      ([...labels].find((one) => one.dataset.label === focusedLabel) ?? row ?? firstIn(section)).focus();
+      ([...labels].find((one) => one.dataset.label === focusedLabel) ?? row ?? entryIn(section)).focus();
     }
+    followEnd(box.id, view);
   }
 
   function rowItem(box, row, view) {
@@ -154,9 +170,15 @@ function createPluginColumn({ column, api, leave }) {
       return;
     }
     if (!row.expandable.trim()) return;
-    const { openRows } = views.get(box.id);
+    const view = views.get(box.id);
+    const { openRows } = view;
     if (!openRows.delete(row.id)) openRows.add(row.id);
+    // The row that was pressed stays in sight, not the end.
+    view.isAtEnd = false;
     render();
+    const rows = rowsOf(view);
+    [...rows.children].find((li) => li.dataset.row === row.id)?.scrollIntoView({ block: 'nearest' });
+    view.isAtEnd = showsEnd(rows);
   }
 
   async function run({ id, sessionId }, button) {
@@ -177,9 +199,11 @@ function createPluginColumn({ column, api, leave }) {
     }, MESSAGE_MS);
   }
 
-  function firstIn(section) {
+  // Where the keyboard starts in a box.
+  function entryIn(section) {
     const isClosed = section.classList.contains('closed');
-    const entry = isClosed ? null : section.querySelector('li, .plugin-buttons button');
+    const row = boxOf(section.dataset.plugin)?.panel?.followEnd ? 'li:last-child' : 'li';
+    const entry = isClosed ? null : section.querySelector(`${row}, .plugin-buttons button`);
     return entry ?? section.querySelector('.plugin-toggle');
   }
 
@@ -189,13 +213,13 @@ function createPluginColumn({ column, api, leave }) {
   function focus() {
     const sections = [...list.children];
     const section = sections.find((one) => !one.classList.contains('closed')) ?? sections[0];
-    if (section) firstIn(section).focus();
+    if (section) entryIn(section).focus();
   }
 
   function focusBox(section, step) {
     const sections = [...list.children];
     const index = (sections.indexOf(section) + step + sections.length) % sections.length;
-    firstIn(sections[index]).focus();
+    entryIn(sections[index]).focus();
   }
 
   function moveRow(section, to) {

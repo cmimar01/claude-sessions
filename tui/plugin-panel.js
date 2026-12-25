@@ -8,8 +8,9 @@ const LOAD_DELAY_MS = 120;
 // `request(method, params)` resolves to undefined if it has failed, `onRun(box, button)` runs what a button does, and
 // `onShow(row)` shows a row in full.
 function createPluginPanel({ request, onChange, onRun, onShow }) {
-  // By plugin as { sessionId, selected, index, scroll, isScrolled }. `selected` is null for the first row, whichever that
-  // will be, `index` where it was last, and `isScrolled` says that the wheel has moved the box away from it.
+  // By plugin as { sessionId, selected, index, scroll, isScrolled, endId }. `selected` is null for the first row, or the
+  // last one with `followEnd`, whichever that will be, `index` where it was last, and `isScrolled` says that the box has
+  // moved away from it. `endId` is the last row as long as the box shows it, else null.
   const places = new Map();
   let focusedId = null;
   let area = null;
@@ -20,7 +21,7 @@ function createPluginPanel({ request, onChange, onRun, onShow }) {
     delayMs: LOAD_DELAY_MS,
   });
 
-  const newPlace = (sessionId) => ({ sessionId, selected: null, index: 0, scroll: 0, isScrolled: false });
+  const newPlace = (sessionId) => ({ sessionId, selected: null, index: 0, scroll: 0, isScrolled: false, endId: null });
 
   function placeOf({ id, sessionId }) {
     if (places.get(id)?.sessionId !== sessionId) places.set(id, newPlace(sessionId));
@@ -37,10 +38,21 @@ function createPluginPanel({ request, onChange, onRun, onShow }) {
     place.selected = rows[place.index].id;
   }
 
+  const lastRow = ({ panel }) => panel?.rows.at(-1);
+  const defaultRow = (box) => (box.panel?.followEnd ? lastRow(box) : box.panel?.rows[0]);
+
+  // A box that has shown its end goes on to the new one.
+  function followEnd(box) {
+    const place = placeOf(box);
+    if (!box.panel?.followEnd || place.endId === null || place.endId === lastRow(box)?.id) return;
+    place.scroll = Infinity;
+    place.isScrolled = true;
+  }
+
   function boxes() {
     return loaded.boxes().map((box) => {
       const { selected, scroll, isScrolled } = placeOf(box);
-      return { ...box, selected: selected ?? box.panel?.rows[0]?.id ?? null, scroll, isScrolled };
+      return { ...box, selected: selected ?? defaultRow(box)?.id ?? null, scroll, isScrolled };
     });
   }
 
@@ -57,8 +69,13 @@ function createPluginPanel({ request, onChange, onRun, onShow }) {
     all.forEach(settleSelection);
     if (!all.some(({ id }) => id === focusedId)) focusedId = (all.find(({ isOpen }) => isOpen) ?? all[0])?.id ?? null;
     if (!area) return;
+    all.forEach(followEnd);
     columnAreas(boxes(), area, focusedId).places.forEach(({ box, isOpen, area: boxArea }) => {
-      if (isOpen && box.panel) placeOf(box).scroll = visibleEntries(box, entryRows(boxArea)).first;
+      if (!isOpen || !box.panel) return;
+      const { items, first, count } = visibleEntries(box, entryRows(boxArea));
+      const place = placeOf(box);
+      place.scroll = first;
+      place.endId = first + count >= items.length ? (lastRow(box)?.id ?? null) : null;
     });
   }
 
@@ -67,7 +84,8 @@ function createPluginPanel({ request, onChange, onRun, onShow }) {
     const rows = box.panel?.rows ?? [];
     if (!rows.length) return;
     place.index = Math.max(0, Math.min(index, rows.length - 1));
-    place.selected = rows[place.index].id;
+    const isFollowing = box.panel.followEnd && place.index === rows.length - 1;
+    place.selected = isFollowing ? null : rows[place.index].id;
     place.isScrolled = false;
   }
 
@@ -149,7 +167,7 @@ function createPluginPanel({ request, onChange, onRun, onShow }) {
       kept.scroll = Math.max(0, kept.scroll + step);
       kept.isScrolled = true;
       // The one it has been scrolled away from.
-      kept.selected ??= place.box.selected;
+      if (!place.box.panel?.followEnd) kept.selected ??= place.box.selected;
     },
     view: () => ({ boxes: boxes(), focusedId }),
   };

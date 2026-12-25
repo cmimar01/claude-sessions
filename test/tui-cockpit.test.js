@@ -171,8 +171,9 @@ const usedSkills = [
 ].map(([age, by, skill, args]) => ({ at: isoBefore(age), by, skill, args }));
 const names = { 'skill-history': 'Skill-Verlauf', reviews: 'PR-Reviews' };
 const boxOf = (id, panel, fields) => {
-  const { title, rows } = panel;
-  return { id, name: names[id], title, isOpen: true, panel, selected: rows[0]?.id ?? null, scroll: 0, isScrolled: false, ...fields };
+  const { title, rows, followEnd } = panel;
+  const selected = rows.at(followEnd ? -1 : 0)?.id ?? null;
+  return { id, name: names[id], title, isOpen: true, panel, selected, scroll: 0, isScrolled: false, ...fields };
 };
 const skillBox = (fields, skills = usedSkills) => boxOf('skill-history', skillPanel(skills), fields);
 const reviewPanel = panelOf((c) =>

@@ -1,14 +1,14 @@
-╭─ ABC-821 Haushalt lädt ───────────────────╭─ Skill-Verlauf (7) ──────────────╮
-│ ■ Braucht Freigabe                        │ ▸ demo:übersetzen                │
-│ Bash: npm test -- haushalt · 2 min        │   15:58 · Claude · 日本語 und D… │
-│                                           │   review                         │
-│ Ordner   C:\src\webclient                 │   15:48 · Du · ABC-821 --streng  │
-│ Tags     #abc                             │   test-driven-development        │
-│ Notiz    Review bis Freitag               │   15:30 · Claude · Zuerst den F… │
-│                                           │   …lement:relevante-repositories │
-│                                           │   15:16 · Claude · ABC-821       │
+╭─ ABC-821 Haushalt lädt ───────────────────╭─ Skill-Verlauf (7) ──────── ↑ 3 ─╮
+│ ■ Braucht Freigabe                        │   …lement:relevante-repositories │
+│ Bash: npm test -- haushalt · 2 min        │   15:16 · Claude · ABC-821       │
+│                                           │   test-driven-development        │
+│ Ordner   C:\src\webclient                 │   15:30 · Claude · Zuerst den F… │
+│ Tags     #abc                             │   review                         │
+│ Notiz    Review bis Freitag               │   15:48 · Du · ABC-821 --streng  │
+│                                           │ ▸ demo:übersetzen                │
+│                                           │   15:58 · Claude · 日本語 und D… │
 │                                           │                                  │
-│                                           ╰──────────────────────────── ↓ 3 ─╯
+│                                           ╰──────────────────────────────────╯
 │                                           ╭─ PR-Reviews (2) ─────────────────╮
 │                                           │   #7 Artikelsuche findet Bindes… │
 │                                           │   in nvim offen                  │

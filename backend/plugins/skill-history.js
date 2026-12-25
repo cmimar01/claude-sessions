@@ -19,7 +19,7 @@ function view(entries, { panel, row, time, text, expandable }) {
     const props = { id: index, title: skill, hint: longOrigins[by], keepEnd: true };
     return row(props, time(at), text(origins[by]), expandable(args));
   });
-  return panel({ title: `Skill-Verlauf (${entries.length})`, empty: 'Noch kein Skill benutzt.' }, rows.reverse());
+  return panel({ title: `Skill-Verlauf (${entries.length})`, empty: 'Noch kein Skill benutzt.', followEnd: true }, rows);
 }
 
 // Comes with the app and runs in the backend, as it shares the transcripts with it.
