@@ -628,15 +628,15 @@ describe('the app', { concurrency: 4 }, () => {
     await app.say(hook({ hook_event_name: 'PostToolUse', tool_name: 'Skill' }));
     await title('Skill-Verlauf (2)');
     const items = () => app.evaluate(`[...document.querySelectorAll('.plugin-rows li')].map((li) => li.innerText)`);
-    const [latest, first] = await items();
+    const [first, latest] = await items();
     assert.match(latest, /^plan\n\d\d:\d\d · Claude$/);
     assert.equal(first, 'demo:review\n02.01. · Du\nABC-1 <b>prüfen</b>');
-    await pointAt('.plugin-rows li:last-child');
-    await app.click('.plugin-rows li:last-child');
-    assert.match((await items())[1], /ABC-1 <b>prüfen<\/b>\nund genau hinsehen$/);
+    await pointAt('.plugin-rows li:first-child');
+    await app.click('.plugin-rows li:first-child');
+    assert.match((await items())[0], /ABC-1 <b>prüfen<\/b>\nund genau hinsehen$/);
     assert.ok(await isTyping());
     await app.evaluate('terminals.get(selectedId).term.blur()');
-    await app.click('.plugin-rows li:first-child');
+    await app.click('.plugin-rows li:last-child');
     assert.ok(await isTyping(), 'also behind an entry without arguments');
     await app.evaluate(`document.querySelector('.plugin-rows li').wasThere = true`);
     await app.say(hook({ hook_event_name: 'UserPromptSubmit', prompt: 'weiter' }));
@@ -645,22 +645,42 @@ describe('the app', { concurrency: 4 }, () => {
     write(called(today, 'test'));
     await app.say(stop);
     await title('Skill-Verlauf (3)');
-    assert.match((await items())[2], /und genau hinsehen$/, 'it stays open');
+    assert.match((await items())[0], /und genau hinsehen$/, 'it stays open');
     for (const isOpen of [false, true, false]) {
-      await pointAt('.plugin-rows li:last-child');
+      await pointAt('.plugin-rows li:first-child');
       // Real keys take seconds in a hidden window.
       await app.evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))`);
-      await until(async () => /genau/.test((await items())[2]) === isOpen);
-      assert.ok(await app.evaluate(`document.activeElement.matches('.plugin-rows li:last-child')`), 'the keyboard stays there');
+      await until(async () => /genau/.test((await items())[0]) === isOpen);
+      assert.ok(await app.evaluate(`document.activeElement.matches('.plugin-rows li:first-child')`), 'the keyboard stays there');
     }
+
+    const showsEnd = () =>
+      app.evaluate(`(({ scrollHeight, scrollTop, clientHeight }) => scrollHeight - scrollTop - clientHeight < 2)(
+        document.querySelector('.plugin-rows'))`);
+    const useSkills = async (count, total) => {
+      for (let index = 0; index < count; index++) write(called(today, `skill-${index}`));
+      await app.say(stop);
+      await title(`Skill-Verlauf (${total})`);
+    };
+    await useSkills(40, 43);
+    await until(showsEnd, () => 'it goes on to the new entries');
+    // A hidden window draws no frames, and only with one of them the scrolling is reported.
+    await app.evaluate(`(() => {
+      const rows = document.querySelector('.plugin-rows');
+      rows.scrollTop = 0;
+      rows.dispatchEvent(new Event('scroll'));
+    })()`);
+    await useSkills(1, 44);
+    assert.equal(await app.evaluate(`document.querySelector('.plugin-rows').scrollTop`), 0, 'whoever has scrolled up stays there');
 
     await app.createSession('Zwei', setup.workDir);
     await title('Skill-Verlauf (0)');
     await app.evaluate('location.reload()');
     await until(async () => (await app.evaluate(`typeof select === 'function' && selectedId === null`)) && (await app.list()).length);
     await app.select('Eins');
-    await title('Skill-Verlauf (3)');
+    await title('Skill-Verlauf (44)');
     assert.ok(await app.isVisible('.plugin-rows'), 'it is remembered');
+    await until(showsEnd, () => 'it begins at the end');
     const { plugins } = JSON.parse(fs.readFileSync(path.join(setup.dataDir, 'sessions.json'), 'utf8'));
     assert.deepEqual(plugins, { 'skill-history': { open: { gui: true, tui: false } } });
     await app.click('.plugin-toggle');
