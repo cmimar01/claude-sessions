@@ -132,8 +132,8 @@
     };
   }
 
-  // For one that a plugin has created while the user was doing something else.
-  const sessionCreated = ({ name }) => `«${name}» ist angelegt und startet, sobald du sie öffnest.`;
+  // For one that a plugin has created or wanted to open while the user was doing something else.
+  const sessionReady = ({ name }) => `«${name}» steht in der Liste bereit.`;
 
   // For a button of a plugin that wants to be confirmed.
   function pluginActionQuestion({ label, confirm }) {
@@ -212,8 +212,8 @@
     permissionNotice,
     pluginActionQuestion,
     removeQuestion,
-    sessionCreated,
     sessionEnded,
+    sessionReady,
     sessionsGoOnNotice,
     settings,
     stateLabels,

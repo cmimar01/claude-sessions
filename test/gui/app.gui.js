@@ -798,7 +798,7 @@ describe('the app', { concurrency: 4 }, () => {
     await press('l');
     await press('Escape');
     await app.say('weiter getippt');
-    await until(async () => (await app.textOf('#failure')).includes('«Spät» ist angelegt'));
+    await until(async () => (await app.textOf('#failure')).includes('«Spät» steht in der Liste bereit'));
     assert.ok(await isTyping());
     assert.equal(await app.textOf(`${box} .plugin-toggle`), 'Salü Review', 'nobody is taken away while typing');
     assert.equal(setup.claudeLog('start').length, 2);
