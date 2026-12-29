@@ -396,7 +396,7 @@ function createController({
     ask,
     request,
     attempt,
-    say: showMessage,
+    say,
     openSession,
     onChange,
     desktop,
