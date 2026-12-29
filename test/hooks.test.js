@@ -13,7 +13,7 @@ const hookNames = [
 ];
 
 // Records what the handler does to the status and the store, in order.
-function handle(event, fields = {}) {
+function handle(event, fields = {}, hasPermission = false) {
   const session = { id: 'a', claudeSessionId: 'c1', name: 'Ordner', ...fields };
   const calls = [];
   const record = (name) => (...args) => calls.push([name, ...args]);
@@ -24,6 +24,8 @@ function handle(event, fields = {}) {
       setBusy: record('setBusy'),
       setPermission: record('setPermission'),
       clearPermission: record('clearPermission'),
+      noteToolEnd: record('noteToolEnd'),
+      hasPermission: () => hasPermission,
     },
     store: { update: record('update') },
     onStop: record('onStop'),
@@ -101,8 +103,10 @@ test('slash commands, empty prompts and named sessions keep the name', () => {
 
 for (const name of ['PostToolUse', 'PostToolUseFailure']) {
   test(`${name} means the permission was answered and work goes on`, () => {
-    const { calls } = handle({ hook_event_name: name, tool_name: 'Bash' });
-    assert.deepEqual(calls, [['clearPermission', 'a'], ['setBusy', 'a', true], ['onProgress', 'a']]);
+    const event = { hook_event_name: name, tool_name: 'Bash', agent_id: 'x1' };
+    const noted = ['noteToolEnd', 'a', 'Bash', 'x1'];
+    assert.deepEqual(handle(event).calls, [noted, ['setBusy', 'a', true], ['onProgress', 'a']]);
+    assert.deepEqual(handle(event, {}, true).calls, [noted, ['onProgress', 'a']], 'another one is still open');
   });
 }
 
@@ -119,20 +123,22 @@ test('PermissionRequest ends work and names tool and target', () => {
   ];
   for (const [input, summary] of summaries) {
     const { calls } = handle({ hook_event_name: 'PermissionRequest', tool_name: 'Tool', tool_input: input });
-    assert.deepEqual(calls, [['setBusy', 'a', false], ['setPermission', 'a', 'Tool', summary]]);
+    assert.deepEqual(calls, [['setBusy', 'a', false], ['setPermission', 'a', 'Tool', summary, undefined]]);
   }
 });
 
 test('PermissionRequest without a tool name still shows something', () => {
   const { calls } = handle({ hook_event_name: 'PermissionRequest' });
-  assert.deepEqual(calls.at(-1), ['setPermission', 'a', 'Werkzeug', '']);
+  assert.deepEqual(calls.at(-1), ['setPermission', 'a', 'Werkzeug', '', undefined]);
+  const ofAgent = handle({ hook_event_name: 'PermissionRequest', tool_name: 'Bash', agent_id: 'x1' });
+  assert.deepEqual(ofAgent.calls.at(-1), ['setPermission', 'a', 'Bash', '', 'x1']);
 });
 
 test('Notification about a permission only ends work, an elicitation asks', () => {
   const permission = handle({ hook_event_name: 'Notification', notification_type: 'permission_prompt', message: 'x' });
   assert.deepEqual(permission.calls, [['setBusy', 'a', false]]);
   const question = handle({ hook_event_name: 'Notification', notification_type: 'elicitation_dialog', message: 'Wer?' });
-  assert.deepEqual(question.calls, [['setBusy', 'a', false], ['setPermission', 'a', 'Rückfrage', 'Wer?']]);
+  assert.deepEqual(question.calls, [['setBusy', 'a', false], ['setPermission', 'a', 'Rückfrage', 'Wer?', null]]);
 });
 
 test('Stop clears the permission, ends work and is passed on afterwards', () => {
