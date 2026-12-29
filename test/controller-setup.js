@@ -21,6 +21,7 @@ function setup({ state = {}, answers = {}, size = { cols: 120, rows: 32 }, repea
   const opened = [];
   const copied = [];
   let bells = 0;
+  let drawnMessage = null;
   let clock = 1000000;
   const answer = async (method, params) => {
     calls.push([method, params]);
@@ -55,7 +56,7 @@ function setup({ state = {}, answers = {}, size = { cols: 120, rows: 32 }, repea
   const controller = createController({
     client,
     size: () => size,
-    onChange: () => {},
+    onChange: () => (drawnMessage = controller.model().message),
     onBell: () => bells++,
     leave: (code, text) => left.push([code, text]),
     shell: {
@@ -109,6 +110,8 @@ function setup({ state = {}, answers = {}, size = { cols: 120, rows: 32 }, repea
     opened,
     copied,
     bells: () => bells,
+    // The message as of the last time that the controller has asked for a drawing.
+    drawnMessage: () => drawnMessage,
     view: () => controller.model().view,
     model: () => controller.model(),
     later: (ms) => (clock += ms),

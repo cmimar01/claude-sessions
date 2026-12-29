@@ -288,6 +288,19 @@ test('a folder that cannot be opened is reported', async () => {
   assert.match(ui.model().notice.detail, /C:\\src liess sich nicht öffnen: nicht gefunden/);
 });
 
+test('what an entry of the menu reports is drawn, also if nothing else changes after the answer', async () => {
+  for (const [letter, answers, message] of [
+    ["'e", {}, '«Name a» entfernt'],
+    ["'k", { 'resume-command': 'claude --resume a' }, 'Resume-Befehl kopiert'],
+  ]) {
+    const ui = setupDialogs({ answers });
+    ui.press("'m", letter);
+    if (ui.model().dialog) ui.press("'j");
+    await ui.settled();
+    assert.equal(ui.drawnMessage(), message);
+  }
+});
+
 test('removing is asked first, and only J or the choice of it removes', async () => {
   for (const keys of [["'n"], ['enter'], ['escape'], ['left', 'right', 'enter']]) {
     const ui = setupDialogs();
