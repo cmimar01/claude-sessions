@@ -132,3 +132,27 @@ test('only an existing permission is cleared with an event', () => {
   assert.deepEqual(events.at(-1), ['permissions-changed', { entries: [] }]);
   assert.equal(status.hasPermission('a'), false);
 });
+
+test('only a tool of whoever has asked answers a permission', () => {
+  const { status, newPermissions, events } = openStatus();
+  const shown = () => status.snapshot().permissions.map(({ tool }) => tool);
+  status.setPermission('a', 'AskUserQuestion', '');
+  events.length = 0;
+  status.noteToolEnd('a', 'Bash', 'agent');
+  status.noteToolEnd('a', 'Agent');
+  assert.deepEqual([shown(), events], [['AskUserQuestion'], []], 'claude can go on with others beside its question');
+  status.setPermission('a', 'Bash', 'ls', 'agent');
+  assert.deepEqual(shown(), ['Bash']);
+  assert.deepEqual(newPermissions.map(({ tool }) => tool), ['AskUserQuestion', 'Bash']);
+  status.noteToolEnd('a', 'Bash', 'agent');
+  assert.deepEqual(shown(), ['AskUserQuestion']);
+  status.noteToolEnd('a', 'AskUserQuestion');
+  assert.deepEqual([shown(), status.hasPermission('a')], [[], false]);
+
+  status.setPermission('a', 'Bash', 'ls');
+  status.noteToolEnd('a', 'Read');
+  assert.deepEqual(shown(), [], 'as after a refusal');
+  status.setPermission('a', 'Rückfrage', 'Wer?', null);
+  status.noteToolEnd('a', 'mcp__x', 'agent');
+  assert.deepEqual(shown(), [], 'nobody knows who has asked');
+});

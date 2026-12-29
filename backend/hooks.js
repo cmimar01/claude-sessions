@@ -57,17 +57,20 @@ function handleHookEvent({ session, event, status, store, onStop, onProgress }) 
       return;
     case 'PostToolUse':
     case 'PostToolUseFailure':
-      status.clearPermission(id);
-      status.setBusy(id, true);
+      status.noteToolEnd(id, event.tool_name, event.agent_id);
+      if (!status.hasPermission(id)) status.setBusy(id, true);
       onProgress(id);
       return;
     case 'PermissionRequest':
       status.setBusy(id, false);
-      status.setPermission(id, event.tool_name ?? 'Werkzeug', permissionSummary(event.tool_input));
+      status.setPermission(id, event.tool_name ?? 'Werkzeug', permissionSummary(event.tool_input), event.agent_id);
       return;
     case 'Notification':
       status.setBusy(id, false);
-      if (event.notification_type === 'elicitation_dialog') status.setPermission(id, 'Rückfrage', event.message ?? '');
+      if (event.notification_type === 'elicitation_dialog') {
+        // It does not say whether an agent asks.
+        status.setPermission(id, 'Rückfrage', event.message ?? '', null);
+      }
       return;
     case 'Stop':
       status.clearPermission(id);
