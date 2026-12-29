@@ -123,6 +123,18 @@ test('an action can start a session', async (t) => {
   assert.equal(created.length, 1);
 });
 
+test('an action can open a session that is there', async (t) => {
+  const backend = backendWith("load: () => 'da', actions: { open: ({ value }) => ({ openSession: value }) }");
+  const { store, enable, run } = openPlugins(t, { found: { eins: { backend } } });
+  enable('eins');
+  const { id } = store.create({ name: 'Review', cwd: '/work' });
+  assert.equal((await run('eins', 'open', id)).openSession, id);
+  assert.equal((await run('eins', 'open', 7)).openSession, null);
+  store.update(id, { archived: true });
+  await assert.rejects(run('eins', 'open', id), { code: 'plugin', message: 'Probe: «Review» ist archiviert.' });
+  await assert.rejects(run('eins', 'open', 'weg'), { message: /gibt es nicht mehr/ });
+});
+
 test('a plugin that ends only shows that in its box, which starts it again', async (t) => {
   const backend = backendWith(`
     load: () => 'da',

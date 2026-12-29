@@ -172,7 +172,7 @@ async function remove(session) {
 }
 
 // Resolves to what the plugin says about it, null if the user does not want it. The window gets its `inputCount` back
-// with a new session, to see whether the user has gone on meanwhile.
+// with a session to open, to see whether the user has gone on meanwhile.
 async function runPluginAction({ plugin, id, button, inputCount }) {
   if (button.confirm && !(await isConfirmed('warning', messages.pluginActionQuestion(button)))) return null;
   const { name, value } = button.action;

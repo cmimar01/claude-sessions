@@ -200,7 +200,7 @@ describe('the column of the plugins', { concurrency: true }, () => {
     assert.ok(calls.some(([method, { id }]) => method === 'attach' && id === 'b'));
   });
 
-  test('whoever has gone on meanwhile stays there, and is told of the new session', async () => {
+  test('whoever has gone on meanwhile stays there, and is told of the session', async () => {
     let finish;
     const answers = { 'plugin-action': () => new Promise((resolve) => (finish = resolve)) };
     const { press, type, view, model, calls, event } = await open({ plugins: [reviews()], answers });
@@ -208,7 +208,7 @@ describe('the column of the plugins', { concurrency: true }, () => {
     await press('f6', 'enter', 'escape', 'down', 'enter');
     assert.deepEqual([view().focus, view().selectedId], ['claude', 'b']);
     finish({ message: 'Erledigt', openLink: null, openFolder: null, openSession: 'c' });
-    await until(() => /Name c.* ist angelegt.* Erledigt/.test(model().message));
+    await until(() => /Name c.* steht in der Liste bereit.* Erledigt/.test(model().message));
     assert.deepEqual([view().focus, view().selectedId], ['claude', 'b']);
     type('x');
     await until(() => calls.some(([method]) => method === 'write'));

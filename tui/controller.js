@@ -422,11 +422,11 @@ function createController({
     const result = await request('plugin-action', { plugin, id: sessionId, action: name, value });
     if (!result) return;
     await attempt(() => desktop.openResult(result));
-    const created = findSession(client.state, result.openSession);
-    // It can have taken minutes. Whoever has gone on must not end up typing into the new session.
+    const session = findSession(client.state, result.openSession);
+    // It can have taken minutes. Whoever has gone on must not end up typing into the other session.
     const isUnchanged = place() === placeBefore;
-    if (created && isUnchanged) openSession(created.id);
-    const news = [created && !isUnchanged && messages.sessionCreated(created), result.message].filter(Boolean);
+    if (session && isUnchanged) openSession(session.id);
+    const news = [session && !isUnchanged && messages.sessionReady(session), result.message].filter(Boolean);
     if (news.length) say(news.join(' '));
   }
 
