@@ -623,12 +623,12 @@ function showPlugins() {
   pluginColumn.show({ plugins: state.plugins ?? [], sessionId: selectedId, width: state.store.pluginWidth });
 }
 
-// An action can take minutes. Whoever has gone on meanwhile must not end up typing into the new session.
+// An action can take minutes. Whoever has gone on meanwhile must not end up typing into the other session.
 function openFromPlugin({ id, inputCount: countBefore }) {
   const session = findSession(state, id);
   if (!session) return;
   if (inputCount === countBefore) select(id);
-  else showNotice($('failure'), { title: 'Neue Session', detail: messages.sessionCreated(session) });
+  else showNotice($('failure'), { title: 'Session', detail: messages.sessionReady(session) });
 }
 
 const focusTerminal = () => terminals.get(selectedId)?.term.focus();

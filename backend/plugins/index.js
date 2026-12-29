@@ -186,13 +186,23 @@ function createPlugins({
 
   // What an action wants to be started, as { cwd, name, link, prompt }. Gives the id of the session, which the UI opens.
   function startSession(wanted) {
-    if (!wanted) return null;
     const [cwd, name, link, prompt] = ['cwd', 'name', 'link', 'prompt'].map((field) => textOrNull(wanted[field]));
     if (!cwd) throw new Error('newSession braucht cwd.');
     if (link && !isWebUrl(link)) throw new Error(`newSession bekam mit «${link}» keinen Link.`);
     const created = createSession({ cwd, name, link, prompt });
     if (!created) throw new Error(`Ordner nicht gefunden: ${cwd}`);
     return created;
+  }
+
+  // The id of the session that the UI opens: a new one, or one that is there.
+  function sessionToOpen({ newSession, openSession }) {
+    if (newSession) return startSession(newSession);
+    const id = textOrNull(openSession);
+    if (!id) return null;
+    const session = store.find(id);
+    if (!session) throw new Error('Diese Session gibt es nicht mehr.');
+    if (session.archived) throw new Error(`«${session.name}» ist archiviert.`);
+    return id;
   }
 
   async function run({ plugin, id, action, value }) {
@@ -207,7 +217,7 @@ function createPlugins({
     try {
       const params = { ...contextOf(definition, id), action, value };
       const result = await entry.runner.call('run', params, actionTimeoutMs);
-      return resultOf(result, startSession(result?.newSession));
+      return resultOf(result, sessionToOpen(result ?? {}));
     } catch (error) {
       throw pluginError(`${definition.name}: ${error.message}`);
     } finally {
