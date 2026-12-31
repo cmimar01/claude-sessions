@@ -29,6 +29,7 @@ function openSessions(t, env) {
     projectsDir: setup.projectsDir,
     findBackgroundJob: (claudeSessionId) => jobs.get(claudeSessionId) ?? null,
     jobCheckMs: 20,
+    confirmMs: 3000,
     log: () => {},
     runningFile: {
       add: (entry) => {
@@ -567,4 +568,110 @@ test('archive drops the old screen', async (t) => {
   await until(() => output(id).includes('von vorher'));
   sessions.archive({ id, archived: true });
   assert.doesNotMatch(await shownText(await sessions.attach({ id, cols: 100, rows: 30 })), /von vorher/);
+});
+
+test('a program starts a session that nobody has opened', async (t) => {
+  const { sessions, store, claudeLog, workDir } = openSessions(t);
+  const link = 'https://tickets.test/issue/ABC-12';
+  const id = sessions.startNew({ cwd: workDir, name: 'Titel', link, tags: ['ABC-12'], prompt: '/tu-es ABC-12' });
+  const { name, tags, link: kept } = store.find(id);
+  assert.deepEqual([name, tags, kept], ['Titel', ['ABC-12'], link]);
+  await until(() => claudeLog('start').length === 1);
+  assert.equal(claudeLog('start')[0].args.at(-1), '/tu-es ABC-12');
+  assert.throws(() => sessions.startNew({ cwd: path.join(workDir, 'fehlt') }), /Pfad nicht gefunden/);
+  assert.equal(store.state.sessions.length, 1);
+});
+
+// The fake claude turns on what the real one does at its start.
+async function openReady(t) {
+  const context = await openRunning(t);
+  const { sessions, id, output } = context;
+  sessions.write({ id, data: `print ${JSON.stringify('\x1b[?2004hgeht')}\r` });
+  await until(() => output(id).includes('geht'));
+  sessions.noteHook(id, 'SessionStart');
+  const typed = () => context.claudeLog('input').map(({ line }) => line).slice(1);
+  return { ...context, typed };
+}
+
+test('a message is typed into a session that waits, and is sent once claude says so', async (t) => {
+  const { sessions, id, typed } = await openReady(t);
+  let isSent = false;
+  const sending = sessions.sendMessage({ id, text: 'Zeile 1\x1b[201~\x07 Ende' }).then(() => (isSent = true));
+  await until(() => typed().length === 1);
+  assert.deepEqual(typed(), ['\x1b[200~Zeile 1[201~ Ende\x1b[201~']);
+  assert.equal(isSent, false);
+  sessions.noteHook(id, 'UserPromptSubmit');
+  await sending;
+});
+
+test('a message that claude does not confirm has failed', async (t) => {
+  const { sessions, id } = await openReady(t);
+  await assert.rejects(sessions.sendMessage({ id, text: 'x' }), { code: 'unconfirmed' });
+});
+
+test('a message does not get in the way of claude or of what the user has typed', async (t) => {
+  const { sessions, status, id, typed } = await openReady(t);
+  const refused = (code) => assert.rejects(sessions.sendMessage({ id, text: 'x' }), { code });
+  status.setBusy(id, true);
+  await refused('session-busy');
+  status.setBusy(id, false);
+  status.setPermission(id, 'Bash', 'ls');
+  await refused('session-asks');
+  status.clearPermission(id);
+
+  // What the terminal says by itself is not typed: focus, mouse, answers to queries.
+  ['\x1b[I', '\x1b[<0;3;4M', '\x1b[?1;2c', '\x1b]11;rgb:0000/0000/0000\x1b\\'].forEach((data) => sessions.write({ id, data }));
+  sessions.write({ id, data: 'angefangen' });
+  await refused('input-unclear');
+  sessions.noteHook(id, 'UserPromptSubmit');
+  await refused('input-unclear');
+  sessions.write({ id, data: '\r' });
+  await refused('input-unclear');
+  await until(() => typed().length === 1);
+  sessions.noteHook(id, 'UserPromptSubmit');
+  sessions.write({ id, data: '\x1b[O' });
+  const sending = sessions.sendMessage({ id, text: 'y' });
+  await until(() => typed().length === 2);
+  sessions.noteHook(id, 'UserPromptSubmit');
+  await sending;
+
+  sessions.write({ id, data: 'k' });
+  const forced = sessions.sendMessage({ id, text: 'z', isInputEmpty: true });
+  await until(() => typed().length === 3);
+  sessions.noteHook(id, 'UserPromptSubmit');
+  await forced;
+});
+
+test('a session that is still starting takes no message', async (t) => {
+  const { sessions, id } = await openRunning(t);
+  await assert.rejects(sessions.sendMessage({ id, text: 'x' }), { code: 'not-ready' });
+});
+
+test('a message continues a session that has ended, once', async (t) => {
+  const { sessions, store, claudeLog, claudesGone, projectsDir, workDir } = openSessions(t);
+  const { id, claudeSessionId } = store.create({ name: 'Eins', cwd: workDir });
+  fs.mkdirSync(path.join(projectsDir, 'p'), { recursive: true });
+  fs.writeFileSync(path.join(projectsDir, 'p', `${claudeSessionId}.jsonl`), '');
+  await sessions.sendMessage({ id, text: '- weiter' });
+  await until(() => claudeLog('start').length === 1);
+  const { args } = claudeLog('start')[0];
+  assert.deepEqual([args.slice(0, 2), args.slice(-2)], [['--resume', claudeSessionId], ['--', '- weiter']]);
+  sessions.stop({ id });
+  await claudesGone();
+  sessions.attach({ id, cols: 80, rows: 24 });
+  await until(() => claudeLog('start').length === 2);
+  assert.notEqual(claudeLog('start')[1].args.at(-1), '- weiter');
+});
+
+test('a message that cannot start its session is not kept for later', async (t) => {
+  const { sessions, store, claudeLog, jobs, workDir } = openSessions(t);
+  const { id, claudeSessionId } = store.create({ name: 'Eins', cwd: path.join(workDir, 'fehlt') });
+  await assert.rejects(sessions.sendMessage({ id, text: 'alt' }), { code: 'not-started' });
+  store.update(id, { cwd: workDir });
+  sessions.attach({ id, cols: 80, rows: 24 });
+  await until(() => claudeLog('start').length === 1);
+  assert.notEqual(claudeLog('start')[0].args.at(-1), 'alt');
+  sessions.stop({ id });
+  jobs.set(claudeSessionId, { id: 'job', status: 'idle' });
+  await assert.rejects(sessions.sendMessage({ id, text: 'x' }), { code: 'in-background' });
 });

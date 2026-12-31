@@ -40,6 +40,8 @@ function createScreen({ maxSnapshotLength = MAX_SNAPSHOT_LENGTH, ...options }) {
     snapshot: async () => `${writeSnapshot(model.term, maxSnapshotLength)}${model.colorSequence()}${tail}`,
     // Output for this screen and for a UI that shows the same, see there.
     freshStart: () => writeFreshStart(model.term),
+    // Whether the program tells a paste from typing.
+    takesPaste: () => model.term.modes.bracketedPasteMode,
     dispose: model.dispose,
   };
 }

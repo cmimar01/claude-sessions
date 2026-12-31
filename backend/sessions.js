@@ -7,6 +7,7 @@ const { isDirectory } = require('./files');
 const { setupShell } = require('./launch-plan');
 const { isWebUrl, linkLabels } = require('./link');
 const { describeError } = require('./log');
+const { createPromptBoxes } = require('./prompt-boxes');
 const { runFile } = require('./run-file');
 const { softColors, standardColors } = require('./terminal-model');
 const { spawnTerminal } = require('./terminal');
@@ -18,6 +19,12 @@ const linkTitleSchema = JSON.stringify({ type: 'object', properties: { title: { 
 const DEFAULT_SIZE = { cols: 80, rows: 24 };
 const END_TIMEOUT_MS = 3000;
 const KILL_TIMEOUT_MS = 1000;
+const CONFIRM_TIMEOUT_MS = 10000;
+// Claude takes a return that follows a paste at once as a part of it.
+const SUBMIT_DELAY_MS = 50;
+
+const errorWith = (code, message) => Object.assign(new Error(message), { code });
+const pasted = (text) => `\x1b[200~${text.replace(/[\0-\x08\x0b-\x1f\x7f-\x9f]/g, '')}\x1b[201~`;
 
 function sessionEnv(env) {
   const { CLAUDE_CODE_CHILD_SESSION, ...rest } = env;
@@ -25,7 +32,8 @@ function sessionEnv(env) {
   return { ...rest, CLAUDE_CODE_NO_FLICKER: '1' };
 }
 
-function claudeArgs(session, { hasTranscript, bypassPermissions, settings }) {
+// `message` is a prompt that the session goes on with, `firstPrompt` only the one it begins with.
+function claudeArgs(session, { hasTranscript, bypassPermissions, settings, message }) {
   const { claudeSessionId } = session;
   const sessionArgs = hasTranscript
     ? ['--resume', claudeSessionId]
@@ -34,8 +42,8 @@ function claudeArgs(session, { hasTranscript, bypassPermissions, settings }) {
       : ['--session-id', claudeSessionId, ...(session.autoNamed ? [] : ['-n', session.name])];
   const permissionArgs = bypassPermissions ? ['--dangerously-skip-permissions'] : [];
   // Without `--` claude takes a prompt that begins with a dash for an option.
-  const prompt = !hasTranscript && session.firstPrompt ? ['--', session.firstPrompt] : [];
-  return [...sessionArgs, ...permissionArgs, ...(session.extraArgs ?? []), '--settings', settings, ...prompt];
+  const prompt = message ?? (hasTranscript ? undefined : session.firstPrompt);
+  return [...sessionArgs, ...permissionArgs, ...(session.extraArgs ?? []), '--settings', settings, ...(prompt ? ['--', prompt] : [])];
 }
 
 function resumeCommand(session) {
@@ -93,6 +101,7 @@ function createSessions({
   projectsDir,
   findBackgroundJob = () => null,
   jobCheckMs = 1000,
+  confirmMs = CONFIRM_TIMEOUT_MS,
   log,
   runningFile = { add: () => () => {}, blockingPid: () => undefined },
   onClaudeStart = () => {},
@@ -107,6 +116,9 @@ function createSessions({
     colors: () => (store.state.softTerminal ? softColors : standardColors),
     log,
   });
+  const promptBoxes = createPromptBoxes();
+  // What a session gets as soon as claude starts. A setup can come before that.
+  const messages = new Map();
   const titleProcesses = new Set();
   // Every process with the promise of its end, also those already killed but not gone yet.
   const processes = new Map();
@@ -162,6 +174,7 @@ function createSessions({
   }
 
   function reportFailure(id, text) {
+    messages.delete(id);
     displays.print(id, `\x1b[31m${text}\x1b[0m\r\n`);
     reportExit(id);
   }
@@ -205,12 +218,15 @@ function createSessions({
       hasTranscript: hasTranscript(claudeSessionId),
       bypassPermissions: store.state.bypassPermissions,
       settings: hooks.settingsFor(id),
+      message: messages.get(id),
     });
     // A new fork starts with the id of its source. What it had before without a transcript was never used, so it is
     // again as it was created, until claude reports the new id.
     if (args.includes('--fork-session') && claudeSessionId !== id) store.update(id, { claudeSessionId: id });
     const claudeId = args[1];
     spawnTracked(id, claude.file, [...claude.args, ...args], { cwd, claudeId }, () => reportExit(id));
+    promptBoxes.start(id);
+    messages.delete(id);
     // Only once, also if /clear leaves the session without a transcript again. Not before, as the start can fail.
     if (session.firstPrompt) store.update(id, { firstPrompt: undefined });
     onClaudeStart({ id, cwd });
@@ -270,6 +286,7 @@ function createSessions({
 
   function write({ id, data }) {
     displays.noteInput(id, data);
+    promptBoxes.noteInput(id, data);
     ptys.get(id)?.write(data);
   }
 
@@ -324,6 +341,7 @@ function createSessions({
     ids.forEach((id) => {
       kill(id);
       displays.remove(id);
+      promptBoxes.remove(id);
       sizes.delete(id);
     });
     store.remove(...ids);
@@ -399,18 +417,63 @@ function createSessions({
   }
 
   // Creates a session that begins with a prompt. Null if the folder does not exist, otherwise the id.
-  function createWithPrompt({ cwd, name, link, prompt }) {
+  function createWithPrompt({ cwd, name, link, tags = [], prompt }) {
     if (!isDirectory(cwd)) return null;
     const labels = link ? linkLabels(link) : {};
     const ownName = name || labels.name;
+    const ownTags = tags.length || !labels.tag ? tags : [labels.tag];
     return store.create({
       name: ownName ?? (path.basename(cwd) || cwd),
       cwd,
       ...(!ownName && { autoNamed: true }),
       ...(link && { link }),
-      ...(labels.tag && { tags: [labels.tag] }),
+      ...(ownTags.length && { tags: ownTags }),
       ...(prompt && { firstPrompt: prompt }),
     }).id;
+  }
+
+  // Without a UI that would show why it does not start.
+  function startUnseen(id) {
+    displays.startOver(id);
+    start(id);
+    if (!ptys.has(id)) throw errorWith('not-started', 'Die Session startet nicht. Öffne sie, dort steht der Grund.');
+  }
+
+  // As `createWithPrompt`, but it also starts without a UI that opens it.
+  function startNew(wanted) {
+    const id = createWithPrompt(wanted);
+    if (!id) throw new Error(`Pfad nicht gefunden: ${wanted.cwd}`);
+    startUnseen(id);
+    return id;
+  }
+
+  // Resolves once claude has taken the text. It never mixes with what the user has typed: if something may stand there,
+  // it is refused unless `isInputEmpty` says that the user has looked.
+  async function sendMessage({ id, text, isInputEmpty = false }) {
+    const session = getActive(id);
+    if (status.isBusy(id)) throw errorWith('session-busy', 'Claude arbeitet noch.');
+    if (status.hasPermission(id)) throw errorWith('session-asks', 'Claude wartet auf eine Antwort.');
+    if (findBackgroundJob(session.claudeSessionId)) {
+      throw errorWith('in-background', 'Claude Code führt diese Session im Hintergrund weiter. Öffne sie zum Schreiben.');
+    }
+    if (!ptys.has(id)) {
+      messages.set(id, text);
+      startUnseen(id);
+      return;
+    }
+    if (!promptBoxes.isReady(id) || !displays.takesPaste(id)) {
+      throw errorWith('not-ready', 'Claude ist noch nicht bereit. Öffne die Session, falls es dort etwas fragt.');
+    }
+    if (!promptBoxes.isEmpty(id) && !isInputEmpty) {
+      throw errorWith('input-unclear', 'In der Eingabe der Session steht vielleicht schon Text.');
+    }
+    const taken = promptBoxes.nextPrompt(id, confirmMs);
+    write({ id, data: pasted(text) });
+    await delay(SUBMIT_DELAY_MS);
+    write({ id, data: '\r' });
+    if (!(await taken)) {
+      throw errorWith('unconfirmed', 'Claude hat die Nachricht nicht bestätigt. Öffne die Session und sieh nach.');
+    }
   }
 
   // Creates a session from a plan of `launches`.
@@ -463,6 +526,9 @@ function createSessions({
     fork,
     launch,
     createWithPrompt,
+    startNew,
+    sendMessage,
+    noteHook: promptBoxes.noteHook,
     runningIds,
     isRunning: (id) => ptys.has(id),
     hasProcesses,

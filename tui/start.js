@@ -3,7 +3,8 @@
 const { spawn, spawnSync } = require('child_process');
 const os = require('os');
 const path = require('path');
-const { answerTo } = require('./arguments');
+const { answerTo, isForBackground } = require('./arguments');
+const { connect } = require('../client/connection');
 const { resetSequence } = require('./terminal');
 
 const uiPath = path.join(__dirname, 'index.js');
@@ -39,9 +40,21 @@ function start() {
   });
 }
 
-const answer = answerTo(process.argv.slice(2));
+// Whoever needs the backend connects next, otherwise it soon ends by itself.
+async function startBackend() {
+  try {
+    (await connect({ kind: 'program' })).close();
+  } catch (error) {
+    process.stderr.write(`${error.message}\n`);
+    process.exitCode = 1;
+  }
+}
+
+const args = process.argv.slice(2);
+const answer = answerTo(args);
 if (answer) {
   (answer.exitCode ? process.stderr : process.stdout).write(`${answer.text}\n`);
   process.exitCode = answer.exitCode;
-} else if (process.stdin.isTTY && process.stdout.isTTY) start();
+} else if (isForBackground(args)) startBackend();
+else if (process.stdin.isTTY && process.stdout.isTTY) start();
 else require('./index');

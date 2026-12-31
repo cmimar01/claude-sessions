@@ -474,3 +474,22 @@ test('a tray sits beside the UI, gets only the events about the state and calls 
   await ui.closed;
   assert.deepEqual([server.connectedKind(), kinds], [null, ['gui', null]]);
 });
+
+test('a program sits beside the UI like a tray, and may also start, message and remove sessions', async () => {
+  const names = ['list', 'start-session', 'send-message', 'remove', 'write', 'shutdown'];
+  const { server, kinds } = serve({ methods: Object.fromEntries(names.map((name) => [name, () => name])) });
+  const program = openPeer(server);
+  program.send(hello({ kind: 'program' }));
+  assert.deepEqual(await program.next(), { id: 0, result: { version: '1.2.3', occupiedBy: null, proof } });
+  assert.deepEqual([server.connectedKind(), kinds], [null, []]);
+  server.emit('pty-data', { data: 'x' });
+  server.emit('attention-changed', { ids: ['a'] });
+  assert.deepEqual(await program.next(), { event: 'attention-changed', params: { ids: ['a'] } });
+  const answers = [];
+  for (const method of names) {
+    program.send({ id: 1, method });
+    const { result, error } = await program.next();
+    answers.push(result ?? error.code);
+  }
+  assert.deepEqual(answers, ['list', 'start-session', 'send-message', 'remove', 'unknown-method', 'unknown-method']);
+});

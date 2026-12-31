@@ -126,6 +126,19 @@ Löscht man eine Session ausserhalb der App, etwa in Claude Desktop, verschwinde
 
 Fenster und Terminal-Oberfläche benutzen dasselbe Backend, aber nur eine der beiden ist verbunden. Ist die andere offen, fragt die neue, ob sie übernehmen soll. Beim Wechsel beendet sich die bisherige, die Sessions laufen weiter. Wer die Terminal-Oberfläche oder das Terminal schliesst, beendet ebenfalls keine Session.
 
+### Andere Programme
+
+Ein eigenes Programm kann sich neben Fenster oder Terminal-Oberfläche mit dem Backend verbinden, ohne sie zu verdrängen. Es meldet sich wie sie mit dem Token aus `backend.json`, aber als `kind: 'program'` (siehe `client/connection.js`). Läuft kein Backend, startet `claude-sessions --background` eines. Ohne Verbindung und ohne laufende Session endet es nach einer Minute.
+
+| Aufruf | Wirkung |
+|---|---|
+| `list` | Sessions und ihr Status. Änderungen meldet das Backend als Ereignis |
+| `start-session` mit `cwd`, wahlweise `name`, `link`, `tags`, `prompt` | legt eine Session an und startet sie, auch wenn niemand sie öffnet. Antwortet mit der Kennung |
+| `send-message` mit `id`, `text` | schickt Claude eine Nachricht. Eine beendete Session geht damit weiter |
+| `remove` mit `id` | beendet die Session und entfernt den Eintrag, wie «Entfernen» |
+
+`send-message` antwortet, sobald Claude die Nachricht angenommen hat. Abgelehnt wird sie, wenn Claude arbeitet (`session-busy`), auf eine Antwort wartet (`session-asks`), noch nicht bereit ist (`not-ready`) oder die Session im Hintergrund von Claude Code läuft (`in-background`). Hat jemand seit der letzten Nachricht in der Session getippt, lautet der Code `input-unclear`, damit sich nichts vermischt. Mit `isInputEmpty: true` geht sie trotzdem hinein. `unconfirmed` heisst, dass sie getippt ist, Claude sie aber nicht bestätigt hat.
+
 Das Terminal muss mindestens 60 Spalten und 15 Zeilen haben. Ab 100 Spalten stehen Liste und Claude nebeneinander, darunter ist nur eines davon zu sehen.
 
 ### Tasten
