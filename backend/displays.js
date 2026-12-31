@@ -114,7 +114,9 @@ function createDisplays({ emit, input, colors, log, openScreen = createScreen })
     viewers.delete(id);
   }
 
-  return { open, resize, print, reportExit, noteInput, attach, detachAll, startOver, remove };
+  const takesPaste = (id) => screens.get(id)?.takesPaste() ?? false;
+
+  return { open, takesPaste, resize, print, reportExit, noteInput, attach, detachAll, startOver, remove };
 }
 
 module.exports = { createDisplays };

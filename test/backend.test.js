@@ -72,6 +72,32 @@ async function openBackend(t, { useTools = false, ...options } = {}) {
   return { ...setup, backend, toasts, standby, openUi, openSession };
 }
 
+test('a program starts a session and continues it over the pipe, while no UI is there', async (t) => {
+  const { workDir, claudeLog, backend, openUi } = await openBackend(t);
+  const program = await openUi('program');
+  const id = await program.call('start-session', { cwd: workDir, name: 'Eins', tags: ['A-1'], prompt: '/tu-es' });
+  await until(() => claudeLog('start').length);
+  assert.equal(claudeLog('start')[0].args.at(-1), '/tu-es');
+  const { store, running } = await program.call('list');
+  assert.deepEqual([store.sessions[0].tags, running], [['A-1'], [id]]);
+
+  const type = (line) => backend.sessions.write({ id, data: `${line}\r` });
+  type(`print ${JSON.stringify('\x1b[?2004h')}`);
+  type(`hook ${JSON.stringify({ hook_event_name: 'UserPromptSubmit', prompt: 'x' })}`);
+  await until(() => program.last('busy-changed')?.ids.length);
+  await assert.rejects(program.call('send-message', { id, text: 'weiter' }), { code: 'session-busy' });
+  type(`hook ${JSON.stringify({ hook_event_name: 'Stop' })}`);
+  await until(() => program.last('attention-changed')?.ids.length);
+  // The keys of this test are still unconfirmed, as claude took no prompt since.
+  await assert.rejects(program.call('send-message', { id, text: 'weiter' }), { code: 'input-unclear' });
+  const sending = program.call('send-message', { id, text: 'weiter', isInputEmpty: true });
+  await until(() => claudeLog('input').some(({ line }) => line.includes('weiter')));
+  type(`hook ${JSON.stringify({ hook_event_name: 'UserPromptSubmit', prompt: 'weiter' })}`);
+  await sending;
+  await program.call('remove', { id });
+  assert.deepEqual((await program.call('list')).store.sessions, []);
+});
+
 test('a UI follows a session over the pipe from start to end', async (t) => {
   const { openUi, openSession, standby, toasts } = await openBackend(t);
   const ui = await openUi();

@@ -270,8 +270,9 @@ async function startSessionBackend({
   let stopCleanups = () => {};
   const hooks = createHooks({
     onEvent: (id, event) => {
-      const { store, status, outdatedRestart, plugins } = services;
+      const { store, status, sessions, outdatedRestart, plugins } = services;
       const session = store.find(id);
+      sessions.noteHook(id, event.hook_event_name);
       const onStop = (sessionId) => void outdatedRestart.onReplyEnd(sessionId);
       return session && handleHookEvent({ session, event, status, store, onStop, onProgress: plugins.noteProgress });
     },

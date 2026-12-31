@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const { isFolder } = require('./files');
+const { isWebUrl } = require('./link');
 const { resumeCommand } = require('./sessions');
 
 const imagePasteKey = process.platform === 'win32' ? '\x1bv' : '\x16';
@@ -33,6 +34,10 @@ const isOptionalText = (value) => value === undefined || isText(value);
 const isTextList = (value) => Array.isArray(value) && value.every(isText);
 const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
 const isFlag = (value) => typeof value === 'boolean';
+const isOptionalFlag = (value) => value === undefined || isFlag(value);
+const isOptionalLink = (value) => value === undefined || (isText(value) && isWebUrl(value));
+const isOptionalTextList = (value) => value === undefined || isTextList(value);
+const isMessage = (value) => isText(value) && value.trim() !== '';
 // Far more than any screen shows. The memory for the screen of a session grows with it.
 const maxCols = 2000;
 const maxRows = 1000;
@@ -148,6 +153,11 @@ function createMethods({
     'scan-plugins': [{}, plugins.scan],
     'launch-plan': [{ ...session, text: isText }, launches.plan],
     launch: [{ ...session, plan: isObject }, launches.launch],
+    'start-session': [
+      { cwd: isText, name: isOptionalText, link: isOptionalLink, tags: isOptionalTextList, prompt: isOptionalText },
+      ({ tags = [], ...wanted }) => sessions.startNew({ ...wanted, tags: parseTags(tags.join(' ')) }),
+    ],
+    'send-message': [{ ...session, text: isMessage, isInputEmpty: isOptionalFlag }, sessions.sendMessage],
     'list-dir': [{ path: isText }, (params) => folderNames(params.path)],
     'check-app-update': [{}, () => appUpdate.check()],
     'install-app-update': [{ pids: isPidList, restart: isFlag, endSessions: isFlag }, installAppUpdate],

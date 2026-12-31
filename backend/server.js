@@ -14,8 +14,7 @@ const HELLO_TIMEOUT_MS = 5000;
 const MAX_WAITING_BYTES = 64 * 1024 * 1024;
 const noncePattern = /^[0-9a-f]{64}$/;
 const uiKinds = ['gui', 'tui'];
-// The tray icon only shows how the backend is doing. It neither takes the place of a UI nor keeps the backend alive.
-const trayEvents = new Set([
+const stateEvents = [
   'list-changed',
   'running-changed',
   'busy-changed',
@@ -23,8 +22,16 @@ const trayEvents = new Set([
   'outdated-changed',
   'update-tools-progress',
   'update-tools-ended',
+];
+// They sit beside the UI: neither takes its place or keeps the backend alive. The tray icon shows how the backend is
+// doing, a program of the user works with the sessions without showing them.
+const companions = new Map([
+  ['tray', { events: stateEvents, methods: ['list', 'update-tools', 'restart-outdated', 'shutdown'] }],
+  [
+    'program',
+    { events: [...stateEvents, 'attention-changed'], methods: ['list', 'start-session', 'send-message', 'remove'] },
+  ],
 ]);
-const trayMethods = new Set(['list', 'update-tools', 'restart-outdated', 'shutdown']);
 
 function errorAnswer(error) {
   return { message: error?.message ?? String(error), code: error?.code };
@@ -41,7 +48,7 @@ function createServer({
   maxWaitingBytes = MAX_WAITING_BYTES,
 }) {
   const connections = new Set();
-  const trays = new Set();
+  const beside = new Set();
   let connected = null;
 
   function knowsToken({ nonce, proof }) {
@@ -111,9 +118,11 @@ function createServer({
       refuse(connection, id, { message, code: 'protocol', version, proof });
       return;
     }
-    if (params.kind === 'tray') {
-      connection.state = 'tray';
-      trays.add(connection);
+    if (companions.has(params.kind)) {
+      connection.state = 'beside';
+      connection.kind = params.kind;
+      connection.reader.setMaxLineBytes(Infinity);
+      beside.add(connection);
       send(connection, { id, result: { version, occupiedBy: connectedKind(), proof } });
       return;
     }
@@ -135,7 +144,7 @@ function createServer({
   }
 
   async function handleCall(connection, { id, method, params = {} }) {
-    const isAllowed = connection.state !== 'tray' || trayMethods.has(method);
+    const isAllowed = connection.state !== 'beside' || companions.get(connection.kind).methods.includes(method);
     if (typeof method !== 'string' || !Object.hasOwn(methods, method) || !isAllowed) {
       const name = typeof method === 'string' ? method : JSON.stringify(method);
       send(connection, { id, error: { message: `Unbekannte Methode: ${name}`, code: 'unknown-method' } });
@@ -161,7 +170,7 @@ function createServer({
 
   async function handleMessage(connection, message) {
     if (['ending', 'ended'].includes(connection.state)) return;
-    if (['connected', 'tray'].includes(connection.state)) await handleCall(connection, message);
+    if (['connected', 'beside'].includes(connection.state)) await handleCall(connection, message);
     else if (message.method === 'hello') await handleHello(connection, message);
     else if (connection.state === 'waiting') {
       const error = { message: 'Eine andere Oberfläche ist verbunden.', code: 'not-connected' };
@@ -179,7 +188,7 @@ function createServer({
     stream.on('close', () => {
       clearTimeout(connection.helloTimer);
       connections.delete(connection);
-      trays.delete(connection);
+      beside.delete(connection);
       if (connected === connection) setConnected(null);
     });
     connection.reader = readMessages(stream, (message) => handleSafely(connection, message), {
@@ -189,7 +198,7 @@ function createServer({
 
   function emit(event, params = {}) {
     if (connected) send(connected, { event, params });
-    if (trayEvents.has(event)) trays.forEach((tray) => send(tray, { event, params }));
+    beside.forEach((one) => companions.get(one.kind).events.includes(event) && send(one, { event, params }));
   }
 
   function connectedKind() {

@@ -40,6 +40,8 @@ const validParams = {
   'find-file': { id: '', candidates: ['main.js'] },
   'launch-plan': { id: '', text: 'claude' },
   launch: { id: '', plan: {} },
+  'start-session': { cwd: '/work' },
+  'send-message': { id: '', text: 'x' },
   'list-dir': { path: '/work' },
   'install-app-update': { pids: [1], restart: true, endSessions: false },
 };
@@ -58,7 +60,7 @@ const methodNames = [
   'set-note', 'set-tags', 'attach', 'mark-waiting', 'write', 'paste-image', 'resize', 'view', 'stop', 'restart',
   'remove', 'set-archived', 'set-cwd', 'fork', 'resume-command', 'restart-outdated', 'update-tools',
   'prompt-history', 'pasted-image', 'find-file', 'plugin-view', 'plugin-action', 'set-plugin-enabled',
-  'set-plugin-open', 'set-plugin-setting', 'set-plugin-width', 'scan-plugins', 'launch-plan', 'launch',
+  'set-plugin-open', 'set-plugin-setting', 'set-plugin-width', 'scan-plugins', 'launch-plan', 'launch', 'start-session', 'send-message',
   'list-dir', 'check-app-update', 'install-app-update', 'shutdown',
 ];
 
@@ -314,4 +316,15 @@ test('every method that takes a session refuses an unknown one', (t) => {
     assert.throws(() => methods[name]({ ...params, id: 'gone' }), { code: 'unknown-session' }, name);
   }
   assert.deepEqual(calls, []);
+});
+
+test('what a program wants to start or send is checked, also what it may leave out', (t) => {
+  const { methods, calls, session } = openMethods(t);
+  const wrong = [{ link: 'file:///x' }, { link: 5 }, { tags: 'x' }, { prompt: 5 }, { name: 5 }];
+  wrong.forEach((params) => assert.throws(() => methods['start-session']({ cwd: '/work', ...params }), { code: 'bad-params' }));
+  for (const params of [{ text: ' \n' }, { text: 'x', isInputEmpty: 'ja' }]) {
+    assert.throws(() => methods['send-message']({ id: session.id, ...params }), { code: 'bad-params' });
+  }
+  methods['start-session']({ cwd: '/work', tags: ['#A-1', 'a-1'] });
+  assert.deepEqual(calls, [['startNew', { cwd: '/work', tags: ['a-1'] }]]);
 });
