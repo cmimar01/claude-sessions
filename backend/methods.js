@@ -72,6 +72,7 @@ function createMethods({
   plugins,
   launches,
   appUpdate,
+  canRunAsAdmin,
   shutdown,
 }) {
   function refuseDuringToolsUpdate() {
@@ -108,12 +109,14 @@ function createMethods({
         updatingTools: toolsUpdate.isRunning(),
         appUpdate: appUpdate.state(),
         plugins: plugins.list(),
+        canRunAsAdmin,
         warning: [store.warning, appUpdate.warning()].filter(Boolean).join(' ') || null,
       }),
     ],
     permissions: [{}, () => status.snapshot().permissions],
     'set-default-cwd': [{ cwd: isText }, ({ cwd }) => store.setOptions({ defaultCwd: cwd })],
     'set-bypass-permissions': [{ enabled: isFlag }, ({ enabled }) => store.setOptions({ bypassPermissions: enabled })],
+    'set-run-as-admin': [{ enabled: isFlag }, ({ enabled }) => store.setOptions({ runAsAdmin: enabled })],
     'set-soft-terminal': [{ enabled: isFlag }, ({ enabled }) => store.setOptions({ softTerminal: enabled })],
     create: [{ cwd: isText, name: isOptionalText, note: isOptionalText }, sessions.create],
     rename: [{ ...session, name: isText }, ({ id, name }) => store.update(id, { name, autoNamed: false })],

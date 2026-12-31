@@ -224,6 +224,16 @@ test('an answer for a path that has changed since is ignored, and Enter waits fo
   assert.equal(ui.changes()[0][1].cwd, 'C:\\src\\webclient');
 });
 
+test('the switch for administrator rights is only there where they can be had', async () => {
+  const without = setupDialogs();
+  without.press("'e");
+  assert.doesNotMatch(asked(without.model()), /Als Administrator/);
+  const ui = setupDialogs({ state: { canRunAsAdmin: true } });
+  ui.press("'e", 'down', 'down', "' ", 'enter');
+  await ui.settled();
+  assert.deepEqual(ui.changes(), [['set-run-as-admin', { enabled: true }]]);
+});
+
 test('E changes the settings, the switch with the space bar', async () => {
   const ui = setupDialogs();
   ui.press("'e");

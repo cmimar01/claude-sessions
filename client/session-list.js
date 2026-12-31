@@ -12,6 +12,7 @@
     toolsProgress: null,
     appUpdate: null,
     plugins: [],
+    canRunAsAdmin: false,
     warning: null,
   };
 
@@ -28,7 +29,7 @@
     'app-update-changed': (appUpdate) => ({ appUpdate }),
     'plugins-changed': ({ plugins }) => ({ plugins }),
     close: () => {
-      const { store, plugins, warning, ...nothingRuns } = emptyState;
+      const { store, plugins, canRunAsAdmin, warning, ...nothingRuns } = emptyState;
       return nothingRuns;
     },
   };

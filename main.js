@@ -36,7 +36,7 @@ const incidentalMethods = new Set(['write', 'resize', 'view', 'mark-waiting']);
 // What the window may ask of the backend itself. Everything else goes through this process, which may ask the user.
 const windowMethods = new Set([
   ...incidentalMethods,
-  'set-default-cwd', 'set-bypass-permissions', 'set-soft-terminal', 'create', 'rename', 'set-note', 'set-tags',
+  'set-default-cwd', 'set-bypass-permissions', 'set-run-as-admin', 'set-soft-terminal', 'create', 'rename', 'set-note', 'set-tags',
   'paste-image', 'prompt-history', 'find-file', 'restart-outdated', 'update-tools', 'check-app-update',
   'plugin-view', 'set-plugin-open', 'set-plugin-setting', 'set-plugin-width', 'scan-plugins',
 ]);

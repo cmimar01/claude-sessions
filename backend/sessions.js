@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const { setTimeout: delay } = require('timers/promises');
+const { asAdmin } = require('./admin-rights');
 const { createRepeater } = require('./background');
 const { createDisplays } = require('./displays');
 const { isDirectory } = require('./files');
@@ -102,6 +103,7 @@ function createSessions({
   findBackgroundJob = () => null,
   jobCheckMs = 1000,
   confirmMs = CONFIRM_TIMEOUT_MS,
+  canRunAsAdmin = false,
   log,
   runningFile = { add: () => () => {}, blockingPid: () => undefined },
   onClaudeStart = () => {},
@@ -122,6 +124,9 @@ function createSessions({
   const titleProcesses = new Set();
   // Every process with the promise of its end, also those already killed but not gone yet.
   const processes = new Map();
+  // The ends of killed sessions with administrator rights, and the sessions that start again after that.
+  const adminEnds = new Map();
+  const waitingStarts = new Set();
   let isEnding = false;
 
   function track(proc, ended) {
@@ -149,8 +154,8 @@ function createSessions({
   }
 
   // `claudeId` is the session id in `args`, if this is claude.
-  function spawnTracked(id, file, args, { cwd, claudeId = null }, onExit) {
-    const proc = spawnTerminal(file, args, { cwd, ...sizeOf(id), env: sessionEnv(env), log });
+  function spawnTracked(id, file, args, { cwd, claudeId = null, isAdmin = false }, onExit) {
+    const proc = spawnTerminal(file, args, { cwd, ...sizeOf(id), env: sessionEnv(env), log, isAdmin });
     proc.onExit(runningFile.add({ pid: proc.pid, id, claudeId }));
     const isCurrentProcess = () => ptys.get(id) === proc;
     // After a restart the rest of the old output must not get between the new one.
@@ -162,9 +167,24 @@ function createSessions({
       ptys.delete(id);
       onExit(event);
     });
-    track(proc, new Promise((resolve) => proc.onExit(resolve)));
+    track(proc, new Promise((resolve) => proc.onExit(resolve)).then(() => proc.adminEnded));
     ptys.set(id, proc);
     sendRunning();
+  }
+
+  function spawnClaude(id, args, options, onExit) {
+    const isAdmin = canRunAsAdmin && Boolean(store.state.runAsAdmin);
+    const command = [claude.file, [...claude.args, ...args]];
+    const [file, fileArgs] = isAdmin ? asAdmin(...command) : command;
+    spawnTracked(id, file, fileArgs, { ...options, isAdmin }, onExit);
+  }
+
+  // Two claude at the same time would spoil the conversation.
+  async function startAfter(id, ended) {
+    waitingStarts.add(id);
+    sendRunning();
+    await ended;
+    if (waitingStarts.delete(id)) start(id);
   }
 
   function reportExit(id) {
@@ -184,6 +204,11 @@ function createSessions({
     if (isEnding) return;
     const session = store.get(id);
     displays.open(id, sizeOf(id));
+    const adminEnd = adminEnds.get(id);
+    if (adminEnd) {
+      void startAfter(id, adminEnd);
+      return;
+    }
     const blockingPid = runningFile.blockingPid(id);
     if (blockingPid) {
       reportFailure(
@@ -224,7 +249,7 @@ function createSessions({
     // again as it was created, until claude reports the new id.
     if (args.includes('--fork-session') && claudeSessionId !== id) store.update(id, { claudeSessionId: id });
     const claudeId = args[1];
-    spawnTracked(id, claude.file, [...claude.args, ...args], { cwd, claudeId }, () => reportExit(id));
+    spawnClaude(id, args, { cwd, claudeId }, () => reportExit(id));
     promptBoxes.start(id);
     messages.delete(id);
     // Only once, also if /clear leaves the session without a transcript again. Not before, as the start can fail.
@@ -234,7 +259,7 @@ function createSessions({
 
   // Only shows the session, which goes on when this process ends. So it is not noted as the claude of the session.
   function attachJob({ id, cwd, claudeSessionId }, job) {
-    spawnTracked(id, claude.file, [...claude.args, 'attach', job.id], { cwd }, () => reportExit(id));
+    spawnClaude(id, ['attach', job.id], { cwd }, () => reportExit(id));
     const proc = ptys.get(id);
     let shown = null;
     // Its hooks can belong to a backend that has gone, so the status comes from what claude notes. Only a change counts:
@@ -275,12 +300,12 @@ function createSessions({
   async function attach({ id, cols, rows }) {
     const hadSize = sizes.get(id);
     if (hadSize?.cols !== cols || hadSize.rows !== rows) resize({ id, cols, rows });
-    if (!ptys.has(id)) {
+    if (!isRunning(id)) {
       displays.startOver(id);
       start(id);
     }
     displays.open(id, { cols, rows });
-    const running = ptys.has(id);
+    const running = isRunning(id);
     return { snapshot: await displays.attach(id), cols, rows, running };
   }
 
@@ -301,16 +326,23 @@ function createSessions({
   }
 
   function kill(id, { keepsAttention } = {}) {
+    if (!isRunning(id)) return;
+    waitingStarts.delete(id);
     const proc = ptys.get(id);
-    if (!proc) return;
     ptys.delete(id);
-    proc.kill();
+    proc?.kill();
+    if (proc?.adminEnded) noteAdminEnd(id, processes.get(proc));
     status.end(id, { keepsAttention });
     sendRunning();
   }
 
+  function noteAdminEnd(id, ended) {
+    adminEnds.set(id, ended);
+    void ended.then(() => adminEnds.delete(id));
+  }
+
   function stop({ id }) {
-    if (!ptys.has(id)) return;
+    if (!isRunning(id)) return;
     kill(id);
     displays.reportExit(id);
   }
@@ -362,7 +394,7 @@ function createSessions({
   function setCwd({ id, cwd }) {
     if (!isDirectory(cwd)) throw new Error(`Pfad nicht gefunden: ${cwd}`);
     store.update(id, { cwd });
-    if (ptys.has(id)) restart({ id });
+    if (isRunning(id)) restart({ id });
   }
 
   // Null if the folder does not exist, otherwise the id.
@@ -436,7 +468,7 @@ function createSessions({
   function startUnseen(id) {
     displays.startOver(id);
     start(id);
-    if (!ptys.has(id)) throw errorWith('not-started', 'Die Session startet nicht. Öffne sie, dort steht der Grund.');
+    if (!isRunning(id)) throw errorWith('not-started', 'Die Session startet nicht. Öffne sie, dort steht der Grund.');
   }
 
   // As `createWithPrompt`, but it also starts without a UI that opens it.
@@ -456,7 +488,7 @@ function createSessions({
     if (findBackgroundJob(session.claudeSessionId)) {
       throw errorWith('in-background', 'Claude Code führt diese Session im Hintergrund weiter. Öffne sie zum Schreiben.');
     }
-    if (!ptys.has(id)) {
+    if (!isRunning(id)) {
       messages.set(id, text);
       startUnseen(id);
       return;
@@ -487,8 +519,12 @@ function createSessions({
     }).id;
   }
 
+  function isRunning(id) {
+    return ptys.has(id) || waitingStarts.has(id);
+  }
+
   function runningIds() {
-    return [...ptys.keys()];
+    return [...ptys.keys(), ...waitingStarts];
   }
 
   async function processesEnded(timeoutMs) {
@@ -530,7 +566,7 @@ function createSessions({
     sendMessage,
     noteHook: promptBoxes.noteHook,
     runningIds,
-    isRunning: (id) => ptys.has(id),
+    isRunning,
     hasProcesses,
     stopAll,
   };

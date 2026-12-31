@@ -60,6 +60,10 @@
       label: 'Berechtigungen überspringen',
       hint: 'Startet Sessions mit --dangerously-skip-permissions. Gilt ab dem nächsten Start einer Session.',
     },
+    runAsAdmin: {
+      label: 'Als Administrator starten',
+      hint: 'Startet Sessions über sudo von Windows. Gilt ab dem nächsten Start einer Session.',
+    },
   };
 
   const folderMissing = (cwd) => `Ordner nicht gefunden: ${cwd}`;
