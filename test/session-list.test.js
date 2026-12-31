@@ -192,6 +192,7 @@ test('events replace the part of the state they belong to', () => {
     toolsProgress: '1/4 Claude Code',
     appUpdate: { state: 'current', installed: '0.7.0' },
     plugins: ['eins'],
+    canRunAsAdmin: false,
     warning: null,
   });
 });

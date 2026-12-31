@@ -1,9 +1,14 @@
 const childProcess = require('child_process');
 const path = require('path');
+const { setTimeout: delay } = require('timers/promises');
 const pty = require('node-pty');
 const { describeError } = require('./log');
+const { isAlive } = require('./processes');
 
 const LIST_TIMEOUT_MS = 5000;
+// Windows ends what is attached to a closed console after 5 s at the latest.
+const CONSOLE_END_MS = 6000;
+const END_CHECK_MS = 50;
 const listHelperPath = path.join(path.dirname(require.resolve('node-pty')), 'conpty_console_list_agent.js');
 const isWindows = process.platform === 'win32';
 
@@ -29,9 +34,14 @@ function consoleProcesses(pid, { hasExited, log, listTimeoutMs }) {
   });
 }
 
+async function untilGone(pids) {
+  const deadline = Date.now() + CONSOLE_END_MS;
+  while (pids.some(isAlive) && Date.now() < deadline) await delay(END_CHECK_MS);
+}
+
 // node-pty does much of its work in callbacks of its own, where nobody can catch an error: it would end the backend and
 // with it all sessions. There is no public way in, hence its private fields and the exact version in package.json.
-function guardWindowsTerminal(proc, { log, listTimeoutMs }) {
+function guardWindowsTerminal(proc, { log, listTimeoutMs, isAdmin }) {
   const agent = proc._agent;
   // node-pty learns of the end up to a second before it reports it.
   const hasExited = () => agent.exitCode !== undefined;
@@ -54,14 +64,26 @@ function guardWindowsTerminal(proc, { log, listTimeoutMs }) {
   };
 
   const kill = agent.kill.bind(agent);
-  agent.kill = () => {
-    if (isClosed) return;
-    isClosed = true;
+  const close = () => {
     try {
       kill();
     } catch (error) {
       log(`Terminal nicht geschlossen: ${describeError(error)}`);
     }
+  };
+  // The backend may not end a process with administrator rights. That one only ends with its console, later than the
+  // sudo that node-pty reports. Its number has to be read before the console is gone.
+  async function closeAsAdmin() {
+    const pids = await consoleProcesses(agent.innerPid, { hasExited, log, listTimeoutMs });
+    close();
+    const isListed = pids.some((pid) => pid !== agent.innerPid);
+    await (isListed ? untilGone(pids) : delay(CONSOLE_END_MS));
+  }
+  agent.kill = () => {
+    if (isClosed) return;
+    isClosed = true;
+    if (isAdmin && !hasExited()) proc.adminEnded = closeAsAdmin();
+    else close();
   };
 
   agent._getConsoleProcessList = () =>
@@ -104,13 +126,14 @@ function guardLinuxTerminal(proc) {
   proc.on('close', dropInput);
 }
 
-function spawnTerminal(file, args, { cwd, cols, rows, env, log, listTimeoutMs = LIST_TIMEOUT_MS }) {
+// With `isAdmin` the file is sudo. After a kill `adminEnded` resolves once what it has started is gone too.
+function spawnTerminal(file, args, { cwd, cols, rows, env, log, isAdmin = false, listTimeoutMs = LIST_TIMEOUT_MS }) {
   const proc = pty.spawn(file, args, { name: 'xterm-256color', cwd, cols, rows, env });
   // With a listener besides its own node-pty does not throw. Linux reports the regular end as EIO.
   proc.on('error', (error) => {
     if (!['EIO', 'EAGAIN'].includes(error.code)) log(`Fehler am Terminal: ${describeError(error)}`);
   });
-  if (isWindows) guardWindowsTerminal(proc, { log, listTimeoutMs });
+  if (isWindows) guardWindowsTerminal(proc, { log, listTimeoutMs, isAdmin });
   else guardLinuxTerminal(proc);
   return proc;
 }

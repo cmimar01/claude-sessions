@@ -811,6 +811,7 @@ describe('the app', { concurrency: 4 }, () => {
     const app = await setup.start();
     await app.createSession('Eins', setup.workDir);
     await app.click('#toggle-settings');
+    assert.equal(await app.isVisible('#run-as-admin-row'), await app.evaluate('state.canRunAsAdmin'));
     await app.click('#soft-terminal');
     await until(() => app.evaluate(`terminals.get(selectedId).term.options.theme.background === '#1e1e1e'`));
     await app.click('#bypass-permissions');

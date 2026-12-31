@@ -11,6 +11,7 @@ const {
   removeBackendInfo,
   writeBackendInfo,
 } = require('./address');
+const { canRunAsAdmin } = require('./admin-rights');
 const { createAppUpdate } = require('./app-update');
 const { createRepeater } = require('./background');
 const { findBackgroundJob } = require('./background-job');
@@ -173,6 +174,7 @@ function createServices({
   startupCheckMs,
   runningFile,
   appUpdate,
+  canRunAsAdmin,
   log,
 }) {
   const store = createStore({ dataDir, homeDir, onChange: (state) => emit('list-changed', { store: state }) });
@@ -208,6 +210,7 @@ function createServices({
     projectsDir,
     findBackgroundJob: (claudeSessionId) => findBackgroundJob({ homeDir, claudeSessionId }),
     log,
+    canRunAsAdmin,
     runningFile,
     onClaudeStart: (session) => void startupContext.noteStart(session),
     onRunningChange: startupContext.noteRunning,
@@ -236,6 +239,7 @@ function createServices({
     plugins,
     launches: createLaunches({ store, homeDir, env, create: sessions.launch }),
     appUpdate: createAppUpdate({ version, dataDir, emit, log, ...appUpdate }),
+    canRunAsAdmin,
     shutdown,
   };
 }
@@ -264,8 +268,10 @@ async function startSessionBackend({
   cleanupMs = CLEANUP_INTERVAL_MS,
   endLeftovers: endOldProcesses = endLeftovers,
   appUpdate = { app: findInstalledApp() },
+  checkAdminRights = canRunAsAdmin,
 }) {
   let services;
+  let hasAdminRights;
   let runningFile;
   let stopCleanups = () => {};
   const hooks = createHooks({
@@ -283,7 +289,9 @@ async function startSessionBackend({
     dataDir,
     idleMs,
     prepare: async () => {
-      runningFile = createRunningFile({ dataDir, log, blocked: await endOldProcesses({ dataDir, log }) });
+      const [blocked, isAllowed] = await Promise.all([endOldProcesses({ dataDir, log }), checkAdminRights({ log })]);
+      runningFile = createRunningFile({ dataDir, log, blocked });
+      hasAdminRights = isAllowed;
     },
     // Not before this process has won the folder: reading the list can move it aside.
     createMethods: (connection) => {
@@ -300,6 +308,7 @@ async function startSessionBackend({
         startupCheckMs,
         runningFile,
         appUpdate,
+        canRunAsAdmin: hasAdminRights,
         log,
       });
       return createMethods(services);

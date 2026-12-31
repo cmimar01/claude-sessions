@@ -11,6 +11,7 @@ const { claudeSetup } = require('./claude-setup');
 const validParams = {
   'set-default-cwd': { cwd: '/work' },
   'set-bypass-permissions': { enabled: true },
+  'set-run-as-admin': { enabled: true },
   'set-soft-terminal': { enabled: true },
   create: { cwd: '/work' },
   rename: { id: '', name: 'Eins' },
@@ -56,7 +57,7 @@ const wrongValues = {
 };
 
 const methodNames = [
-  'list', 'permissions', 'set-default-cwd', 'set-bypass-permissions', 'set-soft-terminal', 'create', 'rename',
+  'list', 'permissions', 'set-default-cwd', 'set-bypass-permissions', 'set-run-as-admin', 'set-soft-terminal', 'create', 'rename',
   'set-note', 'set-tags', 'attach', 'mark-waiting', 'write', 'paste-image', 'resize', 'view', 'stop', 'restart',
   'remove', 'set-archived', 'set-cwd', 'fork', 'resume-command', 'restart-outdated', 'update-tools',
   'prompt-history', 'pasted-image', 'find-file', 'plugin-view', 'plugin-action', 'set-plugin-enabled',
@@ -85,6 +86,7 @@ function openMethods(t, { isUpdating = false, running = ['running'], appUpdate }
     plugins: recorder({ list: () => 'the plugins' }),
     launches: recorder(),
     appUpdate: appUpdate ?? recorder({ state: () => 'the update', warning: () => null }),
+    canRunAsAdmin: true,
     shutdown: () => calls.push(['shutdown']),
   });
   const session = store.create({ name: 'work', cwd: setup.workDir, archived: false });
@@ -110,6 +112,7 @@ test('list returns the whole state', (t) => {
     permissions,
     outdated: ['outdated'],
     updatingTools: false,
+    canRunAsAdmin: true,
     appUpdate: 'the update',
     plugins: 'the plugins',
     warning: null,
@@ -126,9 +129,10 @@ test('settings are saved', (t) => {
   const { methods, store } = openMethods(t);
   methods['set-default-cwd']({ cwd: '/work' });
   methods['set-bypass-permissions']({ enabled: true });
+  methods['set-run-as-admin']({ enabled: true });
   methods['set-soft-terminal']({ enabled: false });
-  const { defaultCwd, bypassPermissions, softTerminal } = store.state;
-  assert.deepEqual([defaultCwd, bypassPermissions, softTerminal], ['/work', true, false]);
+  const { defaultCwd, bypassPermissions, runAsAdmin, softTerminal } = store.state;
+  assert.deepEqual([defaultCwd, bypassPermissions, runAsAdmin, softTerminal], ['/work', true, true, false]);
 });
 
 test('the plugins are only opened for a UI that there is, and may be asked without a session', (t) => {

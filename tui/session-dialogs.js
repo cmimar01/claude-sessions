@@ -167,8 +167,8 @@ function createSessionDialogs({
   }
 
   function editSettings() {
-    const { store } = client.state;
-    const { defaultCwd, bypassPermissions } = messages.settings;
+    const { store, canRunAsAdmin } = client.state;
+    const { defaultCwd, bypassPermissions, runAsAdmin } = messages.settings;
     const entry = appUpdate.entry();
     const update = {
       label: () => appUpdate.entry()?.label ?? '',
@@ -185,6 +185,9 @@ function createSessionDialogs({
           note: bypassPermissions.hint,
           isChecked: Boolean(store.bypassPermissions),
         },
+        ...(canRunAsAdmin
+          ? [{ name: 'runAsAdmin', label: runAsAdmin.label, note: runAsAdmin.hint, isChecked: Boolean(store.runAsAdmin) }]
+          : []),
         ...(client.state.plugins?.length ? [{ label: () => 'Plugins…', isAllowed: () => true, run: showPlugins }] : []),
         ...(entry ? [update] : []),
       ],
@@ -196,6 +199,7 @@ function createSessionDialogs({
           ...(changed.includes('bypassPermissions')
             ? [['set-bypass-permissions', { enabled: values.bypassPermissions }]]
             : []),
+          ...(changed.includes('runAsAdmin') ? [['set-run-as-admin', { enabled: values.runAsAdmin }]] : []),
         ]),
     });
   }

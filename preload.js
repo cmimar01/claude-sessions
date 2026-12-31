@@ -6,6 +6,7 @@ const request = (method, params) => ipcRenderer.invoke('request', method, params
 contextBridge.exposeInMainWorld('api', {
   setDefaultCwd: (cwd) => request('set-default-cwd', { cwd }),
   setBypassPermissions: (enabled) => request('set-bypass-permissions', { enabled }),
+  setRunAsAdmin: (enabled) => request('set-run-as-admin', { enabled }),
   setSoftTerminal: (enabled) => request('set-soft-terminal', { enabled }),
   create: ({ name, cwd, note }) => request('create', { name, cwd, note }),
   rename: (id, name) => request('rename', { id, name }),

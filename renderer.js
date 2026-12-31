@@ -475,6 +475,8 @@ function showStore() {
 function showSettings() {
   $('default-cwd').value = state.store.defaultCwd;
   $('bypass-permissions').checked = Boolean(state.store.bypassPermissions);
+  $('run-as-admin-row').hidden = !state.canRunAsAdmin;
+  $('run-as-admin').checked = Boolean(state.store.runAsAdmin);
   $('soft-terminal').checked = Boolean(state.store.softTerminal);
   showPluginSettings();
 }
@@ -684,6 +686,8 @@ $('list-filter').addEventListener('input', renderList);
 $('default-cwd-label').textContent = messages.settings.defaultCwd.label;
 $('bypass-permissions-row').append(messages.settings.bypassPermissions.label);
 $('bypass-permissions-row').title = messages.settings.bypassPermissions.hint;
+$('run-as-admin-row').append(messages.settings.runAsAdmin.label);
+$('run-as-admin-row').title = messages.settings.runAsAdmin.hint;
 
 // If the backend has not taken it, the setting must not look as if it had.
 async function changeSetting(change) {
@@ -757,6 +761,7 @@ $('app-update').addEventListener('click', () => {
 });
 
 $('bypass-permissions').addEventListener('change', (e) => changeSetting(window.api.setBypassPermissions(e.target.checked)));
+$('run-as-admin').addEventListener('change', (e) => changeSetting(window.api.setRunAsAdmin(e.target.checked)));
 $('soft-terminal').addEventListener('change', (e) => changeSetting(window.api.setSoftTerminal(e.target.checked)));
 $('failure')
   .querySelector('button')

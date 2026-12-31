@@ -47,6 +47,10 @@ button {
   cursor: pointer;
 }
 
+.checkbox-row[hidden] {
+  display: none;
+}
+
 .checkbox-row input {
   margin: 0;
   padding: 0;
