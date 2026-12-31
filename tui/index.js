@@ -1,6 +1,7 @@
 const os = require('os');
 const { connect, endBackend } = require('../client/connection');
 const { createSessionClient } = require('../client/session-client');
+const { sessionIn } = require('./arguments');
 const { drawCockpit } = require('./cockpit');
 const { createController } = require('./controller');
 const { createDesktopShell } = require('./desktop-shell');
@@ -53,6 +54,7 @@ function start() {
     client,
     size: terminal.size,
     onChange: requestDraw,
+    startSession: sessionIn(process.argv.slice(2)),
     onBell: () => terminal.write(BELL),
     leave,
     shell: createDesktopShell({ say: (text) => controller.say(text) }),

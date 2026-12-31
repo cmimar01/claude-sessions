@@ -15,7 +15,7 @@ const sessions = [
 
 // The controller with a client that notes the calls. `answers` are the results by method, an error is thrown and a
 // function gets the params.
-function setup({ state = {}, answers = {}, size = { cols: 120, rows: 32 }, repeatMs } = {}) {
+function setup({ state = {}, answers = {}, size = { cols: 120, rows: 32 }, repeatMs, startSession } = {}) {
   const calls = [];
   const left = [];
   const opened = [];
@@ -67,6 +67,7 @@ function setup({ state = {}, answers = {}, size = { cols: 120, rows: 32 }, repea
     copy: (text) => copied.push(text),
     now: () => clock,
     ...(repeatMs && { repeatMs }),
+    startSession,
   });
   function event(name, params) {
     const before = client.state;

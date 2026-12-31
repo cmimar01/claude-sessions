@@ -23,7 +23,7 @@ function endInputMode() {
 
 function start() {
   const reset = resetSequence();
-  const ui = spawn(process.execPath, [uiPath], { stdio: 'inherit' });
+  const ui = spawn(process.execPath, [uiPath, ...process.argv.slice(2)], { stdio: 'inherit' });
   // The terminal sends these to the UI too, and it needs time to give the terminal back.
   ['SIGINT', 'SIGHUP', 'SIGBREAK'].forEach((signal) => process.on(signal, () => {}));
   // Others send them to this process alone. On Windows nobody can, and there passing on SIGHUP would throw.

@@ -122,7 +122,7 @@ Löscht man eine Session ausserhalb der App, etwa in Claude Desktop, verschwinde
 
 ## Terminal-Oberfläche
 
-`claude-sessions` zeigt die Sessions in einem Terminal, links die Liste, rechts Claude. Der Befehl geht in Windows Terminal, PowerShell, cmd und Git Bash. `claude-sessions --version` nennt die Version, `claude-sessions --help` die Aufrufe.
+`claude-sessions` zeigt die Sessions in einem Terminal, links die Liste, rechts Claude. Der Befehl geht in Windows Terminal, PowerShell, cmd und Git Bash. `claude-sessions --session <Kennung>` öffnet gleich diese Session und übernimmt dafür von einer anderen offenen Oberfläche, ohne zu fragen. Das ist für andere Programme gedacht, die Kennungen stehen als `id` in `sessions.json`. `claude-sessions --version` nennt die Version, `claude-sessions --help` die Aufrufe.
 
 Fenster und Terminal-Oberfläche benutzen dasselbe Backend, aber nur eine der beiden ist verbunden. Ist die andere offen, fragt die neue, ob sie übernehmen soll. Beim Wechsel beendet sich die bisherige, die Sessions laufen weiter. Wer die Terminal-Oberfläche oder das Terminal schliesst, beendet ebenfalls keine Session.
 

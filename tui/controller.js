@@ -37,6 +37,7 @@ const waitingIds = ({ permissions, attention }) => new Set([...permissions.map((
 // What the keys and the events of the backend do to the view, without any drawing. `client` is a session client,
 // `size` gives the size of the terminal, `leave(exitCode, text)` ends the UI, `onChange` asks for a new drawing.
 // `shell` opens things as in client/desktop.js, `copy(text)` puts a text into the clipboard.
+// `startSession` is the id of a session to open as soon as there are any, null for none.
 // A letter that comes again within `repeatMs` is taken for a held key.
 function createController({
   client,
@@ -48,6 +49,7 @@ function createController({
   copy,
   now = Date.now,
   repeatMs = REPEAT_MS,
+  startSession = null,
 }) {
   const view = {
     focus: 'list',
@@ -73,6 +75,7 @@ function createController({
   let isLinked = false;
   let isTerminalFocused = true;
   let isEnding = false;
+  let hasOpenedStart = false;
   let reportedId = null;
   let failure = null;
   // The open dialog as { dialog, sessionId, isAboutConnection, onDropped }: the session it belongs to, whether it does
@@ -246,6 +249,16 @@ function createController({
     // First, so that a session in view is not marked.
     reportView();
     pane.open(session.id, claudeSize());
+  }
+
+  function openStartSession() {
+    hasOpenedStart = true;
+    if (!findSession(client.state, startSession)) {
+      showMessage('Die gewünschte Session gibt es nicht mehr');
+      return;
+    }
+    select(startSession);
+    open();
   }
 
   function openNextWaiting() {
@@ -850,6 +863,10 @@ function createController({
     dropOldDialogs(event, before);
     if (event === 'permissions-changed' || event === 'attention-changed') ringIfWaiting(before);
     changed();
+    if (event === 'state' && startSession && !hasOpenedStart) {
+      openStartSession();
+      changed();
+    }
   }
 
   function changed() {
@@ -917,7 +934,8 @@ function createController({
     handleInput,
     handleEvent,
     handleResize: changed,
-    confirmTakeOver: (kind) => confirm(messages.otherUiQuestion(kind)),
+    // Whoever names a session has already chosen to go on here.
+    confirmTakeOver: async (kind) => Boolean(startSession) || confirm(messages.otherUiQuestion(kind)),
     confirmReplace: (answer) => confirm(messages.otherVersionQuestion(answer)),
     launchFromText: dialogs.launchFromText,
     say,

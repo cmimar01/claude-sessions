@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
 const path = require('node:path');
-const { answerTo } = require('../tui/arguments');
+const { answerTo, sessionIn } = require('../tui/arguments');
 const { version } = require('../package.json');
 
 const startPath = path.join(__dirname, '..', 'tui', 'start.js');
@@ -11,12 +11,24 @@ test('without arguments the terminal UI starts', () => {
   assert.equal(answerTo([]), null);
 });
 
+test('with the id of a session the terminal UI starts there', () => {
+  assert.equal(answerTo(['--session', 'a-1']), null);
+  assert.equal(sessionIn(['--session', 'a-1']), 'a-1');
+  assert.equal(sessionIn([]), null);
+  for (const args of [['--session'], ['--session', ''], ['--session', '--help']]) {
+    const { text, exitCode } = answerTo(args);
+    assert.equal(exitCode, 2);
+    assert.match(text, /^Nach --session fehlt die Kennung/);
+  }
+  assert.match(answerTo(['--session', 'a', 'b']).text, /^Unbekanntes Argument: b\n/);
+});
+
 test('version and help are only printed', () => {
   assert.deepEqual(answerTo(['--version']), { text: version, exitCode: 0 });
   const { text, exitCode } = answerTo(['--help']);
   assert.equal(exitCode, 0);
   assert.match(text, /^Aufruf: claude-sessions /m);
-  ['--help', '--version'].forEach((option) => assert.ok(text.includes(option), option));
+  ['--help', '--version', '--session'].forEach((option) => assert.ok(text.includes(option), option));
 });
 
 test('an unknown argument is an error with the help, also beside a known one', () => {

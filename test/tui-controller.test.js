@@ -441,3 +441,24 @@ test('Ctrl+C closes a question like Esc, and nothing hides its keys', async () =
   await tick();
   assert.deepEqual([model().dialog, calls, left], [null, [], []]);
 });
+
+test('a session given at the start is open right away, without asking whether to take over', async () => {
+  const { calls, view, controller, event, client } = setup({ state: running, startSession: 'b' });
+  assert.deepEqual([view().selectedId, view().focus], ['b', 'claude']);
+  assert.equal(await controller.confirmTakeOver('tui'), true);
+  controller.handleInput({ type: 'key', name: 'f2' });
+  controller.handleInput({ type: 'key', name: 'up' });
+  const { selectedId } = view();
+  event('state', client.state);
+  assert.equal(view().selectedId, selectedId);
+  assert.ok(!calls.some(([method]) => method === 'restart'));
+});
+
+test('a session given at the start that is gone or archived leaves the list', () => {
+  const gone = setup({ startSession: 'nope' });
+  assert.equal(gone.view().focus, 'list');
+  assert.match(gone.model().message, /gibt es nicht mehr/);
+  const archived = setup({ startSession: 'old' });
+  assert.equal(archived.view().focus, 'list');
+  assert.match(archived.model().message, /archiviert/);
+});
